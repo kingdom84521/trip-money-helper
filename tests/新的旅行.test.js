@@ -124,26 +124,6 @@ test('說好多出一點的人先多出，剩下的平分', () => {
   assert(g.sheet('分帳結果').data.flat().some(v => String(v).includes('分帳消費 第 2 列')));
 });
 
-test('還沒付的先記下來，付了才算誰欠誰', () => {
-  const g = fakeGoogle(bank), all = ['小明', '小華'], s = g.sheet('分帳消費'), at = h => s.data[0].indexOf(h) + 1;
-  let r = g.spend({ amount: 10000, payer: '', planned: true, share: all, extra: { 小華: jp(2000) }, item: '旅館' });
-  assert.equal(r.state.debts.length, 0); assert.equal(r.state.planned.length, 1);
-  assert(g.sheet('分帳結果').data.flat().includes('1,200 元')); // (10000-2000)/2+2000 日圓
-  assert(!g.sheet('分帳結果').data.flat().some(v => String(v).includes('不完整')));
-  s.getRange(2, at('備註')).setValue('訂單');
-  const plan = JSON.parse(JSON.stringify(r.state.planned[0])), paid = { type: '餐飲', pay: '刷卡', currency: '日圓', item: '旅館', date: '2027-02-22', amount: 11000, payer: '小明', share: all, extra: { 小華: jp(2000) } };
-  s.getRange(2, at('誰多出多少')).setValue('小華  2,000日圓'); // 自己改過寫法也找得到
-  r = g.spend({ ...paid, plan });
-  assert.equal(s.getLastRow(), 2); assert.equal(s.getRange(2, at('備註')).getValue(), '訂單'); assert.equal(s.getRange(2, at('匯率')).getValue(), 0.198);
-  assert.equal(r.state.planned.length, 0); near(r.state.debts[0].amounts['日圓'], 6500);
-  r = g.spend({ ...plan, plan: paid }); assert.equal(r.state.debts.length, 0); assert.equal(r.state.planned.length, 1); // 反悔
-  g.post('webUndoExpense', 'u3', plan); assert.equal(g.post('webLoad').planned.length, 0);
-  assert.throws(() => g.spend({ ...paid, planned: true }), /還沒付錢/);
-  g.spend({ ...plan }); const cell = s.getRange(2, at('誰先付')); cell.setValue('小明');
-  g.context.X.onEdit({ range: cell, oldValue: '還沒付', value: '小明' }); assert.equal(s.getRange(2, at('匯率')).getValue(), '');
-  assert.equal(g.post('webLoad').debts.length, 1);
-});
-
 test('同一筆送兩次只記一次', () => {
   const g = fakeGoogle(bank), x = { amount: 100, payer: '小明', share: ['小明', '小華'], type: '餐飲', pay: '現金', date: '2027-02-21', currency: '日圓', item: '水' };
   g.post('webSaveExpense', 'same', x); g.post('webSaveExpense', 'same', x);

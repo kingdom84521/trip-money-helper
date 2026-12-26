@@ -39,7 +39,6 @@ main{flex:1;padding:16px 20px;display:flex;flex-direction:column;gap:16px}
 .light{flex:none;background:#dfe8f3}
 .light button{min-width:50px;height:42px;font-size:15px;color:#46556e}
 .light button[aria-pressed=true]{background:#1d3f72;color:#fff}
-.drop{align-self:flex-start;padding:0}
 .line{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px}
 .line b{font-size:17px}
 .muted{font-size:15px;color:#46556e;font-variant-numeric:tabular-nums}

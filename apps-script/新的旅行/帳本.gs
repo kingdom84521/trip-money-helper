@@ -7,7 +7,7 @@
 
 const BOOK = {
   SETTING: '分帳設定', EXPENSE: '分帳消費', REPAY: '分帳還錢', RESULT: '分帳結果',
-  NOBODY: '當場結清', PLANNED: '還沒付',
+  NOBODY: '當場結清',
   LISTS: { MEMBER: '成員', TYPE: '消費類別', METHOD: '還錢方式', NAME: '設定', VALUE: '內容', ABOUT: '說明' },
   ROWS: 1000
 };
@@ -60,14 +60,14 @@ function ledgerSetUp_() {
     sheet.setColumnWidth(EXPENSE_HEADERS.indexOf('項目') + 1, 200).setColumnWidth(EXPENSE_HEADERS.indexOf('誰要一起分') + 1, 260);
     sheet.getRange(1, position_(sheet, '誰要一起分')).setNote('名字中間用「、」隔開');
     sheet.getRange(1, position_(sheet, '誰多出多少')).setNote('說好要多出錢的人、金額和幣別，例如加價住單人房，寫成「小明 3000 日圓、小華 500 台幣」，沒有就空著。金額是比其他人多出多少。先扣掉多出的，剩下的大家平分');
-    sheet.getRange(1, position_(sheet, '誰先付')).setNote('大家當場各付各的，就填「' + BOOK.NOBODY + '」。先記下來但還沒付錢，就填「' + BOOK.PLANNED + '」，付了再改成付錢的人');
+    sheet.getRange(1, position_(sheet, '誰先付')).setNote('大家當場各付各的，就填「' + BOOK.NOBODY + '」');
     chooseFrom_(column_(sheet, '類別'), names.getRange('B2:B'));
   });
   makeSheet_(book, BOOK.REPAY, REPAY_HEADERS, sheet => {
     chooseFrom_(column_(sheet, '誰給'), names.getRange('A2:A'));
     chooseFrom_(column_(sheet, '給誰'), names.getRange('A2:A'));
   });
-  makeSheet_(book, BOOK.RESULT, ['成員', '已經先付', '應該分擔', '已還（收到是負數）', '結果', '還沒付的要分擔', '', '誰給', '給誰', '還要給', ''], () => {});
+  makeSheet_(book, BOOK.RESULT, ['成員', '已經先付', '應該分擔', '已還（收到是負數）', '結果', '', '誰給', '給誰', '還要給', ''], () => {});
   SpreadsheetApp.flush();
   writeResult_();
 }
@@ -134,7 +134,7 @@ function setting_() {
   const members = list(BOOK.LISTS.MEMBER);
   while (members.length && !members[members.length - 1]) members.pop();
   members.filter(Boolean).forEach((n, i, all) => {
-    if (n.includes('、') || n === BOOK.NOBODY || n === BOOK.PLANNED) throw new Error('「' + n + '」不能當作名字，請換一個寫法。');
+    if (n.includes('、') || n === BOOK.NOBODY) throw new Error('「' + n + '」不能當作名字，請換一個寫法。');
     if (all.indexOf(n) !== i) throw new Error('有兩個人都叫「' + n + '」，請改成分得出來的名字。');
   });
   return {
@@ -227,7 +227,7 @@ function fillRates_() {
 // 每個人在兩種幣別各算一次餘額，正的是可以收回，負的是要給別人
 function balance_() {
   const s = setting_();
-  const people = Object.fromEntries(s.members.filter(Boolean).map(n => [n, { paid: 0, share: 0, back: 0, plan: 0, home: 0, there: 0 }]));
+  const people = Object.fromEntries(s.members.filter(Boolean).map(n => [n, { paid: 0, share: 0, back: 0, home: 0, there: 0 }]));
   const skipped = [];
   let total = 0;
   const both = r => {
@@ -244,9 +244,8 @@ function balance_() {
     const more = n => !extra[n] ? 0 : extra[n].currency === r['幣別'] ? extra[n].amount : extra[n].currency === s.there.name ? extra[n].amount * rate : extra[n].amount / rate;
     const each = (r['金額'] - Object.keys(extra).reduce((sum, n) => sum + more(n), 0)) / share.length; // 沒有多出的人要分擔多少
     const agreed = Object.keys(extra).every(n => share.includes(n) && [s.there.name, s.home.name].includes(extra[n].currency)) && each >= 0;
-    if (!m || !agreed || !share.length || share.some(n => !people[n]) || (![BOOK.NOBODY, BOOK.PLANNED].includes(payer) && !people[payer])) return skipped.push(BOOK.EXPENSE + ' 第 ' + r.row + ' 列');
+    if (!m || !agreed || !share.length || share.some(n => !people[n]) || (payer !== BOOK.NOBODY && !people[payer])) return skipped.push(BOOK.EXPENSE + ' 第 ' + r.row + ' 列');
     const part = n => (each + more(n)) / r['金額'];
-    if (payer === BOOK.PLANNED) return share.forEach(n => { people[n].plan += m.home * part(n); }); // 還沒付錢，先不算誰欠誰
     total += m.home;
     share.forEach(n => {
       const p = people[n];
@@ -316,24 +315,24 @@ function writeResult_() {
   const show = (n, c) => Number(n).toLocaleString('en-US', { maximumFractionDigits: c.digits }) + ' ' + c.unit;
   const tiny = 0.5 / 10 ** s.home.digits;
   const people = Object.entries(b.people).map(([n, p]) => [n, show(p.paid, s.home), show(p.share, s.home), show(p.back, s.home),
-    Math.abs(p.home) < tiny ? '已經打平' : (p.home > 0 ? '可以收回 ' : '還要給 ') + show(Math.abs(p.home), s.home), show(p.plan, s.home)]);
+    Math.abs(p.home) < tiny ? '已經打平' : (p.home > 0 ? '可以收回 ' : '還要給 ') + show(Math.abs(p.home), s.home)]);
   const debts = debts_(b).map(d => [d.from, d.to, show(d.amounts[s.home.name], s.home), s.single ? '' : '或 ' + show(d.amounts[s.there.name], s.there)]);
   const notes = ['總花費 ' + show(b.total, s.home)];
   if (b.skipped.length) notes.push('這幾列資料不完整，沒有算進去：' + b.skipped.join('、') + '。只缺匯率的話，打開網站就會補上。');
   const height = Math.max(people.length, debts.length, 1) + 1 + notes.length;
   if (sheet.getMaxRows() < height + 1) sheet.insertRowsAfter(sheet.getMaxRows(), height + 1 - sheet.getMaxRows());
-  sheet.getRange(2, 1, sheet.getMaxRows() - 1, 11).clearContent();
-  if (people.length) sheet.getRange(2, 1, people.length, 6).setValues(people);
-  if (debts.length) sheet.getRange(2, 8, debts.length, 4).setValues(debts);
+  sheet.getRange(2, 1, sheet.getMaxRows() - 1, 10).clearContent();
+  if (people.length) sheet.getRange(2, 1, people.length, 5).setValues(people);
+  if (debts.length) sheet.getRange(2, 7, debts.length, 4).setValues(debts);
   sheet.getRange(height - notes.length + 2, 1, notes.length, 1).setValues(notes.map(n => [n]));
 }
 
 // ----- 寫入 -----
 
 // 內容前面加單引號，試算表才不會把文字當成公式或日期
-function addRow_(name, headers, values, at) { // at 有值就改寫那一列
+function addRow_(name, headers, values) {
   const sheet = sheet_(name);
-  const row = at || Math.max(1, ...readRows_(name, headers).filter(r => headers.some(h => r[h] !== '')).map(r => r.row)) + 1;
+  const row = Math.max(1, ...readRows_(name, headers).filter(r => headers.some(h => r[h] !== '')).map(r => r.row)) + 1;
   if (row > sheet.getMaxRows()) sheet.insertRowAfter(sheet.getMaxRows());
   Object.entries(values).forEach(([header, value]) => {
     sheet.getRange(row, position_(sheet, header)).setValue(typeof value === 'string' && header !== '日期' ? "'" + value : value);
@@ -352,9 +351,9 @@ function ledgerAddExpense_(x) {
   addRow_(BOOK.EXPENSE, EXPENSE_HEADERS, {
     '日期': x.date, '項目': x.item, '類別': x.type, '金額': x.amount, '幣別': x.currency, '付款方式': x.pay,
     '匯率': found ? found.rate : '', '匯率來源': found ? found.source : '',
-    '誰先付': payerText_(x), '誰要一起分': x.share.join('、'),
+    '誰先付': x.payer || BOOK.NOBODY, '誰要一起分': x.share.join('、'),
     '誰多出多少': writeExtra_(x)
-  }, x.plan ? findRow_(BOOK.EXPENSE, EXPENSE_HEADERS, x.plan.date, expenseMatch_(x.plan)) : 0);
+  });
   writeResult_();
 }
 
@@ -371,42 +370,19 @@ function ledgerAddRepayment_(x) {
   writeResult_();
 }
 
-function findRow_(name, headers, day, wanted) {
-  const found = readRows_(name, headers).reverse().find(r => sameDay_(r['日期'], day) &&
-    Object.entries(wanted).every(([h, v]) => typeof v === 'function' ? v(r[h]) : typeof v === 'number' ? Math.abs(r[h] - v) < 0.001 : String(r[h]) === v));
-  if (!found) throw new Error('找不到這一筆，可能已經有人在試算表改過了。');
-  return found.row;
-}
-
 function removeRow_(name, headers, day, wanted) {
-  sheet_(name).deleteRow(findRow_(name, headers, day, wanted));
+  const found = readRows_(name, headers).reverse().find(r => sameDay_(r['日期'], day) &&
+    Object.entries(wanted).every(([h, v]) => typeof v === 'number' ? Math.abs(r[h] - v) < 0.001 : String(r[h]) === v));
+  if (!found) throw new Error('找不到這一筆，可能已經有人在試算表改過了。');
+  sheet_(name).deleteRow(found.row);
   writeResult_();
 }
 
-function payerText_(x) {
-  return x.planned ? BOOK.PLANNED : x.payer || BOOK.NOBODY;
-}
-
-function ledgerPlans_() {
-  const names = ledgerMembers_().filter(Boolean);
-  return readRows_(BOOK.EXPENSE, EXPENSE_HEADERS)
-    .filter(r => r['誰先付'] === BOOK.PLANNED && isDate_(r['日期']) && r['金額'] > 0)
-    .map(r => ({
-      date: webDate_(r['日期']), item: String(r['項目']), type: String(r['類別']), amount: r['金額'], currency: String(r['幣別']), pay: String(r['付款方式']),
-      payer: '', planned: true, rate: Number(r['匯率']) || 0, share: names.filter(n => splitNames_(r['誰要一起分']).includes(n)), extra: readExtra_(r['誰多出多少']) || {}
-    }))
-    .filter(x => x.share.length);
-}
-
 function ledgerRemoveExpense_(x) {
-  removeRow_(BOOK.EXPENSE, EXPENSE_HEADERS, x.date, expenseMatch_(x));
-}
-
-function expenseMatch_(x) {
-  return {
-    '項目': x.item, '類別': x.type, '金額': x.amount, '幣別': x.currency, '付款方式': x.pay, '誰先付': payerText_(x),
-    '誰多出多少': text => writeExtra_({ extra: readExtra_(text) || {} }) === writeExtra_(x) // 自己填的寫法可能有逗號或空格
-  };
+  removeRow_(BOOK.EXPENSE, EXPENSE_HEADERS, x.date, {
+    '項目': x.item, '類別': x.type, '金額': x.amount, '幣別': x.currency, '付款方式': x.pay, '誰先付': x.payer || BOOK.NOBODY,
+    '誰多出多少': writeExtra_(x)
+  });
 }
 
 function ledgerRemoveRepayment_(x) {
@@ -426,18 +402,8 @@ function onEdit(e) {
   if (![BOOK.SETTING, BOOK.EXPENSE, BOOK.REPAY].includes(name)) return;
   withLock_(() => {
     if (name === BOOK.SETTING) renameMember_(e);
-    if (name === BOOK.EXPENSE) payPlan_(e);
     writeResult_();
   });
-}
-
-// 把「還沒付」改成付錢的人：日期改成今天，匯率清掉，打開網站時會補上今天的
-function payPlan_(e) {
-  const sheet = e.range.getSheet(), row = e.range.getRow();
-  if (e.oldValue !== BOOK.PLANNED || !e.value || e.range.getColumn() !== position_(sheet, '誰先付')) return;
-  sheet.getRange(row, position_(sheet, '日期')).setValue(Utilities.formatDate(new Date(), SpreadsheetApp.getActive().getSpreadsheetTimeZone(), 'yyyy/M/d'));
-  sheet.getRange(row, position_(sheet, '匯率')).clearContent();
-  sheet.getRange(row, position_(sheet, '匯率來源')).clearContent();
 }
 
 // 在「分帳設定」改名字時，把之前記過的名字一起改掉

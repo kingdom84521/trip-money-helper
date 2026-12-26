@@ -9,8 +9,6 @@
 //   ledgerRate_(x)              這筆消費會用的匯率，查不到就回傳 0
 //   ledgerDebts_()              [{ from, to, amounts }]
 //   ledgerAddExpense_(x)        寫一筆消費。x.extra 是說好要多出的人各多出多少，例如 { 小明: { amount: 3000, currency: '日圓' } }。
-//                               x.planned 是先記下來、還沒付錢。x.plan 有值，代表要改寫這筆原本還沒付的消費
-//   ledgerPlans_()              還沒付錢的消費，格式跟 x 一樣，日期寫成 2027-02-21
 //   ledgerRemoveExpense_(x)     刪掉內容一樣的最後一筆消費
 //   ledgerAddRepayment_(x)      寫一筆還錢。x.settles 有值，代表剛好把那筆欠款還清
 //   ledgerRemoveRepayment_(x)   刪掉內容一樣的最後一筆還錢
@@ -73,8 +71,6 @@ function webSaveExpense(key, id, data) {
     pick_(x.currency, options.currencies.map(c => c.name));
     pick_(x.pay, PAYS);
     if (x.payer) pick_(x.payer, names);
-    if (x.planned && x.payer) throw new Error('還沒付錢的消費不能選誰先付。');
-    if (data.plan) x.plan = cleanExpense_(data.plan);
     x.share = names.filter(n => (data.share || []).includes(n));
     if (!x.share.length) throw new Error('請選誰要一起分。');
     if (Object.keys(x.extra).some(n => !x.share.includes(n))) throw new Error('多出錢的人也要在一起分的名單裡。');
@@ -164,7 +160,6 @@ function webState_() {
     title: SpreadsheetApp.getActive().getName(),
     names: ledgerMembers_().filter(Boolean),
     debts: ledgerDebts_(),
-    planned: ledgerPlans_(),
     pushKey: PropertiesService.getScriptProperties().getProperty(PUSH.PUBLIC) || ''
   }, ledgerOptions_(), ledgerRates_());
 }
@@ -172,7 +167,7 @@ function webState_() {
 function cleanExpense_(data) {
   return {
     date: cleanDate_(data.date), item: cleanText_(data.item, 40), type: cleanText_(data.type, 20), amount: cleanAmount_(data.amount),
-    currency: cleanText_(data.currency, 20), pay: cleanText_(data.pay, 20), payer: cleanText_(data.payer, 40), planned: data.planned === true,
+    currency: cleanText_(data.currency, 20), pay: cleanText_(data.pay, 20), payer: cleanText_(data.payer, 40),
     extra: cleanExtra_(data.extra)
   };
 }
@@ -209,10 +204,6 @@ function cleanDate_(value) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value));
   if (!m) throw new Error('請選哪一天。');
   return m[1] + '/' + Number(m[2]) + '/' + Number(m[3]);
-}
-
-function webDate_(value) {
-  return Utilities.formatDate(value, SpreadsheetApp.getActive().getSpreadsheetTimeZone(), 'yyyy-MM-dd');
 }
 
 function isDate_(value) {

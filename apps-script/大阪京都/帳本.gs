@@ -6,7 +6,6 @@
 const LEDGER = {
   METHOD: 12, // 還錢紀錄的「怎麼給」
   NOBODY: '當場結清',
-  PLANNED: '還沒付',
   TYPES: ['餐飲', '交通', '門票活動', '購物', '住宿', '機票', '其他'],
   METHODS: ['現金', '銀行轉帳', 'LINE Pay', '街口支付'],
   CURRENCIES: [{ name: '日圓', unit: '日圓', digits: 0 }, { name: '台幣', unit: '元', digits: 0 }]
@@ -41,28 +40,10 @@ function ledgerDebts_() {
     .map(v => ({ from: String(v[0]), to: String(v[1]), amounts: { '日圓': Number(v[3]) || 0, '台幣': v[2] } }));
 }
 
-function ledgerPlans_() {
-  const sheet = SpreadsheetApp.getActive().getSheetByName(EXPENSE.SHEET), names = ledgerMembers_();
-  return sheet.getRange(EXPENSE.FIRST_ROW, 1, sheet.getMaxRows() - EXPENSE.FIRST_ROW + 1, EXPENSE.EXTRA + MEMBER_COUNT * 2 - 1).getValues()
-    .map(v => c => v[c - 1])
-    .filter(at => at(EXPENSE.PAYER) === LEDGER.PLANNED && isDate_(at(EXPENSE.DATE)) && at(EXPENSE.AMOUNT) > 0)
-    .map(at => ({
-      date: webDate_(at(EXPENSE.DATE)), item: String(at(EXPENSE.ITEM)), type: String(at(EXPENSE.TYPE)), amount: at(EXPENSE.AMOUNT),
-      currency: String(at(EXPENSE.CURRENCY)), pay: String(at(EXPENSE.PAY)), payer: '', planned: true, rate: Number(at(EXPENSE.RATE)) || 0,
-      share: names.filter((n, i) => at(EXPENSE.MEMBER + i) === true),
-      extra: Object.fromEntries(names.map((n, i) => [n, { amount: at(EXPENSE.EXTRA + i * 2), currency: String(at(EXPENSE.EXTRA + i * 2 + 1)) }]).filter(([, e]) => e.amount > 0))
-    }))
-    .filter(x => x.share.length);
-}
-
-function payerText_(x) {
-  return x.planned ? LEDGER.PLANNED : x.payer || LEDGER.NOBODY;
-}
-
 function expenseRow_(sheet, x) {
   return lastMatch_(sheet, EXPENSE.FIRST_ROW, EXPENSE.EXTRA + MEMBER_COUNT * 2 - 1, x.date, [
     [EXPENSE.ITEM, x.item], [EXPENSE.TYPE, x.type], [EXPENSE.AMOUNT, x.amount],
-    [EXPENSE.CURRENCY, x.currency], [EXPENSE.PAY, x.pay], [EXPENSE.PAYER, payerText_(x)]]
+    [EXPENSE.CURRENCY, x.currency], [EXPENSE.PAY, x.pay], [EXPENSE.PAYER, x.payer || LEDGER.NOBODY]]
     .concat(extraCells_(x).map((v, i) => [EXPENSE.EXTRA + i, v])));
 }
 
@@ -74,11 +55,10 @@ function extraCells_(x) {
 function ledgerAddExpense_(x) {
   const book = SpreadsheetApp.getActive();
   const sheet = book.getSheetByName(EXPENSE.SHEET);
-  const row = x.plan ? expenseRow_(sheet, x.plan) : emptyRow_(sheet, EXPENSE.FIRST_ROW, [EXPENSE.DATE, EXPENSE.ITEM, EXPENSE.AMOUNT, EXPENSE.PAYER]);
-  sheet.getRange(row, EXPENSE.RATE).clearContent().clearNote(); // 匯率用付錢那一天的
+  const row = emptyRow_(sheet, EXPENSE.FIRST_ROW, [EXPENSE.DATE, EXPENSE.ITEM, EXPENSE.AMOUNT, EXPENSE.PAYER]);
   // 項目前面加單引號，試算表才不會把文字當成公式或日期
   sheet.getRange(row, EXPENSE.DATE, 1, 6).setValues([[x.date, "'" + x.item, x.type, x.amount, x.currency, x.pay]]);
-  sheet.getRange(row, EXPENSE.PAYER, 1, 1 + MEMBER_COUNT).setValues([[payerText_(x)].concat(ledgerMembers_().map(n => x.share.includes(n)))]);
+  sheet.getRange(row, EXPENSE.PAYER, 1, 1 + MEMBER_COUNT).setValues([[x.payer || LEDGER.NOBODY].concat(ledgerMembers_().map(n => x.share.includes(n)))]);
   sheet.getRange(row, EXPENSE.EXTRA, 1, MEMBER_COUNT * 2).setValues([extraCells_(x)]);
   completeExpense_(book, sheet, row, false, false);
 }
