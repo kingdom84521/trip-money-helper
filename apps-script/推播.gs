@@ -46,7 +46,7 @@ function webTestPush(key, name) {
   checkKey_(key);
   const slot = memberNames_(SpreadsheetApp.getActive()).indexOf(name);
   const result = pushTo_(slot, '通知可以用了', '有人給你錢的時候，會像這樣通知你。');
-  if (result !== 'sent') throw new Error('沒有送出去，請關掉通知再重新允許一次。');
+  if (result.status !== 'sent') throw new Error('沒有送出去（' + (result.codes.join('、') || '這個人還沒有允許通知') + '）。請關掉通知，再重新允許一次。');
   return {};
 }
 
@@ -61,28 +61,31 @@ function notifyPayee_(book, names, r) {
     const amount = n => Math.round(n).toLocaleString('en-US');
     return pushTo_(names.indexOf(r.to),
       r.from + '給了你 ' + amount(r.amount) + ' ' + WEB.CURRENCIES.find(c => c.name === r.currency).unit,
-      '用' + r.method + '給的。' + (debt ? '還要給你 ' + amount(debt.jpy) + ' ' + WEB.CURRENCIES[0].unit + '，或 ' + amount(debt.twd) + ' ' + WEB.CURRENCIES[1].unit + '。' : '現在沒有欠你錢了。'));
+      '用' + r.method + '給的。' + (debt ? '還要給你 ' + amount(debt.jpy) + ' ' + WEB.CURRENCIES[0].unit + '，或 ' + amount(debt.twd) + ' ' + WEB.CURRENCIES[1].unit + '。' : '現在沒有欠你錢了。')).status;
   } catch (err) {
     console.error(err);
     return 'failed';
   }
 }
 
+// 送到這個人允許過的每一支手機。codes 是失敗時通知伺服器回的代碼
 function pushTo_(slot, title, body) {
   const props = PropertiesService.getScriptProperties();
   const all = props.getProperties();
   const phones = Object.keys(all).filter(k => k.startsWith(PUSH.PHONE)).map(k => ({ key: k, sub: JSON.parse(all[k]) })).filter(p => p.sub.slot === slot);
-  if (!phones.length) return 'none';
+  if (!phones.length) return { status: 'none', codes: [] };
   const text = JSON.stringify({ title: title, body: body });
   const responses = UrlFetchApp.fetchAll(phones.map(p => pushRequest_(p.sub, text, all[PUSH.PRIVATE], all[PUSH.PUBLIC], Date.now())));
   let sent = false;
+  const codes = [];
   responses.forEach((res, i) => {
     const code = res.getResponseCode();
     if (code >= 200 && code < 300) { sent = true; return; }
+    codes.push(code + ' ' + res.getContentText().replace(/\s+/g, ' ').slice(0, 80));
     console.error('通知送不出去：' + code + ' ' + res.getContentText().slice(0, 200));
     if (code === 404 || code === 410) props.deleteProperty(phones[i].key); // 那支手機已經關掉通知
   });
-  return sent ? 'sent' : 'failed';
+  return { status: sent ? 'sent' : 'failed', codes: codes };
 }
 
 function phoneKey_(endpoint) {
