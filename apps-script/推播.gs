@@ -1,8 +1,11 @@
 // ===== 手機通知 =====
 // 用瀏覽器標準的 Web Push 送通知，不需要信箱、電話或其他帳號。
-// 每支手機按下「允許通知」後，瀏覽器會給一組只能送到那支手機的代碼，存在指令碼屬性 push_ 開頭的項目。
+// 每支手機按下「允許通知」後，瀏覽器會給一組只能送到那支手機的代碼，存在指令碼屬性 phone_ 開頭的項目。
 // Apps Script 沒有內建需要的加密，所以下半部照標準自己算：
 //   RFC 8292（證明是我們送的）、RFC 8291 和 RFC 8188（內容加密，中間的伺服器看不到內容）。
+
+// Apps Script 不支援 0n 這種寫法，所以先把用到的大整數準備好
+const N0 = BigInt(0), N1 = BigInt(1), N2 = BigInt(2), N3 = BigInt(3), N4 = BigInt(4), N8 = BigInt(8), N127 = BigInt(127);
 
 const PUSH = {
   SITE: 'https://kingdom84521.github.io/trip-split/',
@@ -121,16 +124,16 @@ function aesGcm_(key, nonce, plain) {
     plain.slice(i, i + 16).forEach((b, j) => out.push(b ^ stream[j]));
   }
   const h = bytesToBig_(encrypt(new Array(16).fill(0)));
-  const R = 0xe1n << 120n;
+  const R = BigInt(0xe1) << BigInt(120);
   const times = x => {
-    let z = 0n, v = h;
-    for (let i = 127n; i >= 0n; i--) {
-      if (x >> i & 1n) z ^= v;
-      v = v & 1n ? v >> 1n ^ R : v >> 1n;
+    let z = N0, v = h;
+    for (let i = N127; i >= N0; i--) {
+      if (x >> i & N1) z ^= v;
+      v = v & N1 ? v >> N1 ^ R : v >> N1;
     }
     return z;
   };
-  let y = 0n;
+  let y = N0;
   for (let i = 0; i < out.length; i += 16) {
     const block = out.slice(i, i + 16);
     while (block.length < 16) block.push(0);
@@ -180,20 +183,20 @@ function aesBlock_(key) {
 // ----- 橢圓曲線 P-256 -----
 
 const EC = {
-  p: 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffffn,
-  n: 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n,
-  b: 0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604bn,
-  G: [0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296n,
-    0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5n]
+  p: BigInt('0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff'),
+  n: BigInt('0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551'),
+  b: BigInt('0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b'),
+  G: [BigInt('0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296'),
+    BigInt('0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5')]
 };
 
 function mod_(a, m) {
   const r = a % m;
-  return r < 0n ? r + m : r;
+  return r < N0 ? r + m : r;
 }
 
 function inverse_(a, m) {
-  let [r, s, x, y] = [m, mod_(a, m), 0n, 1n];
+  let [r, s, x, y] = [m, mod_(a, m), N0, N1];
   while (s) {
     const q = r / s;
     [r, s, x, y] = [s, r - q * s, y, x - q * y];
@@ -204,20 +207,20 @@ function inverse_(a, m) {
 function ecMul_(k, point) {
   const p = EC.p;
   const [x2, y2] = point;
-  let X = 0n, Y = 1n, Z = 0n;
+  let X = N0, Y = N1, Z = N0;
   for (const bit of k.toString(2)) {
     if (Z) {
-      const yy = mod_(Y * Y, p), s = mod_(4n * X * yy, p), zz = mod_(Z * Z, p);
-      const m = mod_(3n * (X - zz) * (X + zz), p);
-      const x = mod_(m * m - 2n * s, p);
-      [X, Y, Z] = [x, mod_(m * (s - x) - 8n * yy * yy, p), mod_(2n * Y * Z, p)];
+      const yy = mod_(Y * Y, p), s = mod_(N4 * X * yy, p), zz = mod_(Z * Z, p);
+      const m = mod_(N3 * (X - zz) * (X + zz), p);
+      const x = mod_(m * m - N2 * s, p);
+      [X, Y, Z] = [x, mod_(m * (s - x) - N8 * yy * yy, p), mod_(N2 * Y * Z, p)];
     }
     if (bit !== '1') continue;
-    if (!Z) { [X, Y, Z] = [x2, y2, 1n]; continue; }
+    if (!Z) { [X, Y, Z] = [x2, y2, N1]; continue; }
     const zz = mod_(Z * Z, p), h = mod_(x2 * zz - X, p), r = mod_(y2 * zz * Z - Y, p);
     if (!h) throw new Error('橢圓曲線計算失敗');
     const hh = mod_(h * h, p), hhh = mod_(h * hh, p), v = mod_(X * hh, p);
-    const x = mod_(r * r - hhh - 2n * v, p);
+    const x = mod_(r * r - hhh - N2 * v, p);
     [X, Y, Z] = [x, mod_(r * (v - x) - Y * hhh, p), mod_(Z * h, p)];
   }
   const i = inverse_(Z, p), ii = mod_(i * i, p);
@@ -240,7 +243,7 @@ function pointToBytes_(point) {
 
 function bytesToPoint_(bytes) {
   const x = bytesToBig_(bytes.slice(1, 33)), y = bytesToBig_(bytes.slice(33));
-  if (bytes[0] !== 4 || x >= EC.p || y >= EC.p || mod_(y * y - (x * x * x - 3n * x + EC.b), EC.p)) throw new Error('通知的資料不正確');
+  if (bytes[0] !== 4 || x >= EC.p || y >= EC.p || mod_(y * y - (x * x * x - N3 * x + EC.b), EC.p)) throw new Error('通知的資料不正確');
   return [x, y];
 }
 
@@ -263,6 +266,6 @@ function randomBytes_(length) { return sha256_(utf8_([1, 2, 3, 4].map(() => Util
 function randomScalar_() {
   while (true) {
     const k = bytesToBig_(randomBytes_(32));
-    if (k > 0n && k < EC.n) return k;
+    if (k > N0 && k < EC.n) return k;
   }
 }
