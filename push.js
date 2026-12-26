@@ -1,12 +1,27 @@
 // 手機通知：允許、關掉、檢查現在的狀態。收到通知時的動作在 sw.js
 const isIPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const fromHome = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-const worker = 'serviceWorker' in navigator ? navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).catch(() => null) : Promise.resolve(null);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {}); // 讓網站在網路不好時也打得開
+
+// 每一趟旅行用自己的金鑰送通知，一個登記只能配一把金鑰，所以每一趟各登記一次
+let workers = {};
+function tripWorker() {
+  if (!('serviceWorker' in navigator)) return Promise.resolve(null);
+  const id = trip.id;
+  if (!workers[id]) {
+    workers[id] = navigator.serviceWorker.register('sw.js', { scope: './trip/' + id + '/' }).then(async found => {
+      const starting = found.installing || found.waiting;
+      if (!found.active && starting) await new Promise(ok => starting.addEventListener('statechange', () => { if (starting.state === 'activated') ok(); }));
+      return found;
+    }).catch(() => null);
+  }
+  return workers[id];
+}
 
 // ask 可以問、on 已經打開、install 要先加到主畫面、blocked 被擋、none 不支援
 async function checkPhone() {
   if (isIPhone && !fromHome) return 'install';
-  const ready = await worker;
+  const ready = await tripWorker();
   if (!ready || !('PushManager' in window) || !('Notification' in window) || !data.pushKey) return 'none';
   if (Notification.permission === 'denied') return 'blocked';
   if (Notification.permission !== 'granted') return 'ask';
@@ -25,7 +40,7 @@ async function turnOnPhone() {
 
 // 把這支手機的代碼交給試算表那邊，並記成現在選的這個人
 async function savePhone() {
-  const ready = await worker;
+  const ready = await tripWorker();
   const applicationServerKey = Uint8Array.from(atob(data.pushKey.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
   let sub = await ready.pushManager.getSubscription();
   if (!sub) {
@@ -39,7 +54,7 @@ async function savePhone() {
 }
 
 async function turnOffPhone() {
-  const sub = await (await worker).pushManager.getSubscription();
+  const sub = await (await tripWorker()).pushManager.getSubscription();
   if (sub) {
     await call('webRemovePhone', sub.endpoint);
     await sub.unsubscribe();
@@ -47,7 +62,7 @@ async function turnOffPhone() {
   phone = 'ask';
 }
 
-// 按下通知時要打開的網址，含通行碼，只存在這支手機
+// 記下這趟旅行的網址，按下通知時要打開。含通行碼，只存在這支手機
 async function rememberUrl() {
-  try { await (await caches.open('split-url')).put('last-url', new Response(location.href.split('#')[0])); } catch (e) { /* 存不了就打開首頁 */ }
+  try { await (await caches.open('split-url')).put(new URL('./trip/' + trip.id + '/', location.href).href, new Response(location.href.split('#')[0])); } catch (e) { /* 存不了就打開首頁 */ }
 }

@@ -1,6 +1,7 @@
 // ===== 分帳網站 =====
 // 大家用手機打開網站，把消費和還錢記進「消費紀錄」和「分帳」。
-// 畫面放在 https://github.com/kingdom84521/trip-split ，這裡只負責讀寫試算表。
+// 畫面放在 https://github.com/kingdom84521/trip-split ，很多趟旅行共用同一個網站。
+// 這裡負責讀寫這一份試算表，並告訴網站這趟旅行有哪些人、幣別和類別。
 // 每次改完程式，都要重新部署一個版本，網站才會用到新的程式。
 // 網址後面的 k 是通行碼，沒有通行碼的人看不到也不能記。
 
@@ -8,7 +9,10 @@ const WEB = {
   KEY: 'website_key',
   METHOD: 12, // 還錢紀錄的「怎麼給」
   NOBODY: '當場結清',
-  TYPES: ['餐飲', '交通', '門票活動', '購物', '住宿', '機票', '其他']
+  TYPES: ['餐飲', '交通', '門票活動', '購物', '住宿', '機票', '其他'],
+  METHODS: ['現金', '銀行轉帳', 'LINE Pay', '街口支付'],
+  // 第一個是當地的錢，第二個是自己國家的錢。digits 是要顯示到小數第幾位
+  CURRENCIES: [{ name: '日圓', unit: '日圓', digits: 0 }, { name: '台幣', unit: '元', digits: 0 }]
 };
 
 // 第一次使用時在這裡按「執行」：會要求授權，並產生通行碼
@@ -18,7 +22,8 @@ function setUpWebsite() {
   setUpPush_();
   UrlFetchApp.getRequest(PUSH.SITE); // 這一行只是讓 Google 一起要求對外連線的權限
   console.log('網站可以用了。');
-  console.log('通行碼：' + props.getProperty(WEB.KEY));
+  console.log('給大家的網址（把「部署作業ID」換成「部署 > 管理部署作業」裡的那一串）：');
+  console.log(PUSH.SITE + '?s=部署作業ID&k=' + props.getProperty(WEB.KEY));
 }
 
 // 網站用 POST 送 { key, name, args } 過來，只有列在這裡的函式可以呼叫
@@ -60,10 +65,10 @@ function webSaveExpense(key, id, data) {
     if (!item) throw new Error('請填買了什麼。');
     const amount = cleanAmount_(data.amount);
     const type = pick_(data.type, WEB.TYPES);
-    const currency = pick_(data.currency, ['日圓', '台幣']);
+    const currency = pick_(data.currency, WEB.CURRENCIES.map(c => c.name));
     const pay = pick_(data.pay, ['現金', '刷卡']);
-    const payer = pick_(data.payer, names.concat(WEB.NOBODY));
-    const share = names.map(n => (data.share || []).includes(n));
+    const payer = data.payer ? pick_(data.payer, names.filter(Boolean)) : WEB.NOBODY;
+    const share = names.map(n => !!n && (data.share || []).includes(n));
     if (!share.includes(true)) throw new Error('請選誰要一起分。');
 
     const sheet = book.getSheetByName(EXPENSE.SHEET);
@@ -73,24 +78,24 @@ function webSaveExpense(key, id, data) {
     completeExpense_(book, sheet, row, false, false);
     SpreadsheetApp.flush();
     const each = sheet.getRange(row, EXPENSE.MEMBER + MEMBER_COUNT, 1, 2).getValues()[0]; // 每人分擔：元、日圓
-    return { each: Number(currency === '日圓' ? each[1] : each[0]) || amount / share.filter(Boolean).length };
+    return { each: Number(currency === WEB.CURRENCIES[0].name ? each[1] : each[0]) || amount / share.filter(Boolean).length };
   });
 }
 
 function webSaveRepayment(key, id, data) {
   return webWrite_(key, id, book => {
     const names = memberNames_(book);
-    const from = pick_(data.from, names);
-    const to = pick_(data.to, names);
+    const from = pick_(data.from, names.filter(Boolean));
+    const to = pick_(data.to, names.filter(Boolean));
     if (from === to) throw new Error('給錢和收錢的人不能是同一個人。');
-    const currency = pick_(data.currency, ['日圓', '台幣']);
+    const currency = pick_(data.currency, WEB.CURRENCIES.map(c => c.name));
     const method = cleanText_(data.method, 20);
     if (!method) throw new Error('請填怎麼給的。');
     let amount = cleanAmount_(data.amount);
 
     // 剛好還清時，用結算的金額和匯率，才不會剩下零頭
     const debt = webDebts_(book).find(d => d.from === from && d.to === to);
-    const full = debt && (currency === '日圓' ? debt.jpy : debt.twd);
+    const full = debt && (currency === WEB.CURRENCIES[0].name ? debt.jpy : debt.twd);
     const settled = !!full && Math.abs(full - amount) <= 0.5;
     if (settled) amount = full;
 
@@ -114,7 +119,7 @@ function webUndoExpense(key, id, data) {
     const sheet = book.getSheetByName(EXPENSE.SHEET);
     const row = lastMatch_(book, sheet, EXPENSE.FIRST_ROW, EXPENSE.PAYER, data, [
       [EXPENSE.ITEM, cleanText_(data.item, 40)], [EXPENSE.TYPE, data.type], [EXPENSE.AMOUNT, cleanAmount_(data.amount)],
-      [EXPENSE.CURRENCY, data.currency], [EXPENSE.PAY, data.pay], [EXPENSE.PAYER, data.payer]]);
+      [EXPENSE.CURRENCY, data.currency], [EXPENSE.PAY, data.pay], [EXPENSE.PAYER, data.payer || WEB.NOBODY]]);
     sheet.getRange(row, EXPENSE.DATE, 1, EXPENSE.RATE).clearContent();
     sheet.getRange(row, EXPENSE.RATE).clearNote();
     sheet.getRange(row, EXPENSE.PAYER).clearContent();
@@ -164,12 +169,17 @@ function webState_() {
   const book = SpreadsheetApp.getActive();
   const names = memberNames_(book);
   const rates = book.getSheetByName(SETTLE.SHEET).getRange('Q1:Q2').getValues();
+  const amounts = d => ({ [WEB.CURRENCIES[0].name]: d.jpy, [WEB.CURRENCIES[1].name]: d.twd });
   return {
-    names: names,
-    pushKey: PropertiesService.getScriptProperties().getProperty(PUSH.PUBLIC) || '',
-    cash: Number(rates[0][0]) || 0,
-    card: Number(rates[1][0]) || 0,
-    debts: webDebts_(book)
+    title: book.getName(),
+    names: names.filter(Boolean),
+    types: WEB.TYPES,
+    methods: WEB.METHODS,
+    currencies: WEB.CURRENCIES,
+    rates: { '現金': Number(rates[0][0]) || 0, '刷卡': Number(rates[1][0]) || 0 },
+    rateNames: { '現金': '台銀現金賣出', '刷卡': '台銀即期賣出' },
+    debts: webDebts_(book).map(d => ({ from: d.from, to: d.to, amounts: amounts(d) })),
+    pushKey: PropertiesService.getScriptProperties().getProperty(PUSH.PUBLIC) || ''
   };
 }
 

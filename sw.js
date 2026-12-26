@@ -1,4 +1,5 @@
-// 在背景收通知；另外存一份畫面，網路不好時也打得開
+// 在背景收通知；另外存一份畫面，網路不好時也打得開。
+// 同一個檔案會登記很多次：整個網站一次，每一趟旅行各一次（見 push.js）
 const PAGE = 'split-page';
 const FILES = ['./', 'style.css', 'app.js', 'push.js', 'manifest.webmanifest', 'icons/192.png'];
 
@@ -33,9 +34,10 @@ self.addEventListener('push', e => {
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   e.waitUntil((async () => {
+    const saved = await (await caches.open('split-url')).match(self.registration.scope);
+    const url = saved ? await saved.text() : new URL('./', self.location).href;
     const pages = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    if (pages.length) return pages[0].focus();
-    const last = await (await caches.open('split-url')).match('last-url');
-    return self.clients.openWindow((last ? await last.text() : './') + '#debts');
+    const same = pages.find(p => p.url.split('#')[0] === url);
+    return same ? same.focus() : self.clients.openWindow(url + '#debts');
   })());
 });

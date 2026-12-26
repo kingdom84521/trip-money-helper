@@ -58,10 +58,10 @@ function notifyPayee_(book, names, r) {
   if (r.by === r.to) return 'self';
   try {
     const debt = webDebts_(book).find(d => d.from === r.from && d.to === r.to);
-    const yen = n => Math.round(n).toLocaleString('en-US');
+    const amount = n => Math.round(n).toLocaleString('en-US');
     return pushTo_(names.indexOf(r.to),
-      r.from + '給了你 ' + yen(r.amount) + (r.currency === '日圓' ? ' 日圓' : ' 元'),
-      '用' + r.method + '給的。' + (debt ? '還要給你 ' + yen(debt.jpy) + ' 日圓，或 ' + yen(debt.twd) + ' 元。' : '現在沒有欠你錢了。'));
+      r.from + '給了你 ' + amount(r.amount) + ' ' + WEB.CURRENCIES.find(c => c.name === r.currency).unit,
+      '用' + r.method + '給的。' + (debt ? '還要給你 ' + amount(debt.jpy) + ' ' + WEB.CURRENCIES[0].unit + '，或 ' + amount(debt.twd) + ' ' + WEB.CURRENCIES[1].unit + '。' : '現在沒有欠你錢了。'));
   } catch (err) {
     console.error(err);
     return 'failed';
