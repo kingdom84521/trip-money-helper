@@ -1,0 +1,55 @@
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:#eef2f6;color:#16233a;font-family:-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;font-size:16px;line-height:1.5}
+button,input{font-family:inherit;font-size:16px;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid #e0662f;outline-offset:2px}
+h1,h2,p{margin:0}
+#app{max-width:480px;min-height:100vh;min-height:100dvh;margin:0 auto;display:flex;flex-direction:column}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 20px 8px}
+h1{font-size:20px;font-weight:700}
+h2{font-size:17px;font-weight:700}
+.links{display:flex;gap:16px}
+.link{min-height:44px;padding:0 4px;color:#1d3f72;font-size:15px;font-weight:500}
+.card{margin:0 12px;padding:14px 16px;background:#1d3f72;color:#fff;border-radius:16px;display:flex;flex-direction:column;gap:6px}
+.card .soft{color:#d5e0ef;font-size:14px}
+.sum{display:flex;align-items:center;gap:12px}
+.sum input{flex:1 1 0;min-width:0;height:60px;padding:0;border:0;border-radius:6px;background:none;color:#fff;font-size:42px;font-weight:900;font-variant-numeric:tabular-nums}
+.sum input::placeholder{color:#a9bcd6}
+.coin{display:flex;padding:3px;background:#14305a;border-radius:12px}
+.coin button{min-width:56px;height:44px;border-radius:9px;font-weight:700;color:#d5e0ef}
+.coin button[aria-pressed=true]{background:#fff;color:#1d3f72}
+.outline{align-self:flex-start;min-height:44px;padding:0 14px;border:1px solid #8fa8cb;border-radius:12px;font-size:15px;color:#fff}
+.big{font-size:38px;font-weight:900;line-height:1.25;font-variant-numeric:tabular-nums}
+.big small{font-size:18px}
+.white{height:52px;border-radius:12px;background:#fff;color:#1d3f72;font-size:17px;font-weight:700}
+main{flex:1;padding:16px 20px;display:flex;flex-direction:column;gap:16px}
+.field{display:flex;flex-direction:column;gap:6px}
+.field>span,.field>label{font-size:14px;font-weight:500;color:#46556e}
+.text{width:100%;height:48px;padding:0 14px;border:1px solid #b4c0cf;border-radius:12px;background:#fff;font-size:17px;-webkit-appearance:none;appearance:none}
+.grid{display:grid;gap:8px}
+.chip{min-height:46px;border:1px solid #b4c0cf;border-radius:12px;background:#fff;font-size:15px;font-weight:500}
+.chip[aria-pressed=true]{background:#1d3f72;border-color:#1d3f72;color:#fff}
+.name{font-size:16px;font-weight:700}
+.check{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px}
+.check input{width:22px;height:22px;margin:0;accent-color:#1d3f72}
+.row{background:#fff;border:1px solid #cfd8e3;border-radius:14px;padding:10px 10px 10px 16px;display:flex;flex-direction:column;gap:8px}
+.line{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px}
+.line b{font-size:17px}
+.muted{font-size:15px;color:#46556e;font-variant-numeric:tabular-nums}
+.small{flex:none;min-height:44px;padding:0 14px;border:1px solid #1d3f72;border-radius:12px;color:#1d3f72;font-size:15px;font-weight:700;background:#fff}
+.solid{background:#1d3f72;color:#fff}
+footer{position:sticky;bottom:0;padding:12px 20px calc(16px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid #cfd8e3;display:flex;align-items:center;gap:12px}
+footer .total{flex:1;min-width:0;font-size:14px;color:#46556e}
+footer .total b{display:block;font-size:21px;font-weight:900;color:#16233a;font-variant-numeric:tabular-nums}
+.go{min-width:150px;height:56px;padding:0 16px;border-radius:14px;background:#c4491a;color:#fff;font-size:18px;font-weight:700}
+.half{flex:1;min-width:0;height:56px;border-radius:14px;font-size:17px;font-weight:700}
+.back{border:1px solid #1d3f72;color:#1d3f72}
+button:disabled{opacity:.55;cursor:default}
+.error{padding:12px 14px;border-radius:12px;background:#fbe3dc;color:#7d2408;font-size:15px}
+.done{padding:20px;background:#1d3f72;color:#fff;display:flex;flex-direction:column;gap:6px}
+.done h1{font-size:26px;font-weight:900}
+.done .link{align-self:flex-start;color:#d5e0ef;text-decoration:underline}
+.note{padding:12px 14px;border-radius:12px;background:#dfe8f3;font-size:15px}
+.steps{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px}
+.wide{height:52px;font-size:17px;width:100%}
