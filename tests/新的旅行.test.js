@@ -49,7 +49,7 @@ function fakeGoogle(bankRows) {
     CacheService: { getScriptCache: () => ({ get: k => books.cache[k] ?? null, put: (k, v) => { books.cache[k] = v; } }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     ContentService: { MimeType: {}, createTextOutput: t => ({ setMimeType: () => JSON.parse(t) }) },
-    UrlFetchApp: { getRequest() {}, fetch: u => { books.fetched.push(u); if (!bankRows) throw new Error('連不上'); return { getContentText: () => JSON.stringify({ data: bankRows }) }; }, fetchAll: rs => rs.map(r => { books.fetched.push(r.url); return { getResponseCode: () => 201 }; }) },
+    UrlFetchApp: { getRequest() {}, fetch: u => { books.fetched.push(u); if (decodeURI(u).endsWith('範本/新的旅行.json')) return { getContentText: () => fs.readFileSync(path.join(__dirname, '../範本/新的旅行.json'), 'utf8') }; if (!bankRows) throw new Error('連不上'); return { getContentText: () => JSON.stringify({ data: bankRows }) }; }, fetchAll: rs => rs.map(r => { books.fetched.push(r.url); return { getResponseCode: () => 201 }; }) },
     Utilities: {
       DigestAlgorithm: {}, getUuid: () => crypto.randomUUID(), formatDate: (d, _, f) => f === 'yyyy-MM-dd' ? day(d).split('/').map(n => n.padStart(2, '0')).join('-') : day(d), newBlob: t => ({ getBytes: () => bytes(Buffer.from(t)) }),
       computeDigest: (_, b) => bytes(crypto.createHash('sha256').update(buffer(b)).digest()), computeHmacSha256Signature: (v, k) => bytes(crypto.createHmac('sha256', buffer(k)).update(buffer(v)).digest()),
@@ -57,7 +57,7 @@ function fakeGoogle(bankRows) {
     }
   };
   const context = vm.createContext(api);
-  vm.runInContext(['共用/網站.gs', '共用/推播.gs', '新的旅行/帳本.gs'].map(read).join('\n') + '\n;this.X = { onEdit, bankRate_ };', context);
+  vm.runInContext(['共用/網站.gs', '共用/推播.gs', '新的旅行/帳本.gs'].map(read).join('\n') + '\n;this.X = { onEdit, bankRate_, NEED: [[BOOK.SETTING, Object.values(BOOK.LISTS)], [BOOK.EXPENSE, EXPENSE_HEADERS], [BOOK.REPAY, REPAY_HEADERS]] };', context);
   context.setUpWebsite();
   const key = books.props.website_key;
   let id = 0;
@@ -83,6 +83,19 @@ test('空白試算表會建好四個分頁，重複執行不會再建', () => {
   assert.equal(g.books.sheets.length, 4); assert.equal(g.books.props.website_key, g.key);
   const s = g.post('webLoad');
   assert.deepEqual([...s.names], ['小明', '小華']); assert.equal(s.currencies[0].name, '日圓'); assert.equal(s.rates['現金'], 0.2); assert.equal(s.rates['刷卡'], 0.198); assert(s.pushKey);
+});
+
+test('範本裡有程式會用到的每一個欄位，選單都找得到內容', () => {
+  const t = JSON.parse(fs.readFileSync(path.join(__dirname, '../範本/新的旅行.json'), 'utf8')), g = fakeGoogle(bank);
+  const names = n => t.sheets.find(s => s.name === n).columns.map(c => c.name);
+  g.context.X.NEED.forEach(([sheet, columns]) => columns.forEach(c => assert(names(sheet).includes(c), sheet + ' 少了 ' + c)));
+  t.sheets.flatMap(s => s.columns).flatMap(c => [c, ...(c.rows || [])]).map(x => x && x.choices).filter(Boolean)
+    .forEach(c => assert(typeof c === 'string' ? t.lists[c] : names(c.sheet).includes(c.column), JSON.stringify(c)));
+  const count = g.books.fetched.filter(u => decodeURI(u).includes('範本/')).length; g.context.setUpWebsite();
+  assert.equal(count, 1); assert.equal(g.books.fetched.filter(u => decodeURI(u).includes('範本/')).length, 1); // 分頁都在就不用再讀
+  const s = g.sheet('分帳消費'), at = h => s.data[0].indexOf(h) + 1;
+  s.getRange(2, at('備註')).setValue('只寫了備註'); g.spend({ amount: 100, payer: '小明', share: ['小明', '小華'] });
+  assert.equal(s.getRange(3, at('金額')).getValue(), 100); // 不會寫到有備註的那一列
 });
 
 test('八個人記帳、部分還錢、還清、取消', () => {

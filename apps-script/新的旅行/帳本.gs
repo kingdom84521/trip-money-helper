@@ -1,5 +1,6 @@
 // ===== 帳本：新的旅行 =====
-// 這個檔案決定帳怎麼存。它會自己建立四個分頁，只讀寫這四個，試算表裡的其他分頁都不會碰：
+// 這個檔案決定帳怎麼存。分頁長什麼樣子（欄位、選單、預設內容）寫在 GitHub 的「範本/新的旅行.json」，第一次設定時會照著建立。
+// 總共四個分頁，程式只讀寫這四個，試算表裡的其他分頁都不會碰：
 //   分帳設定：有哪些人、消費類別、還錢方式、幣別、匯率來源（由人填）
 //   分帳消費、分帳還錢：一列一筆，網站寫進來，也可以自己填
 //   分帳結果：誰欠誰多少，由程式算好寫上去，不要自己改
@@ -9,14 +10,13 @@ const BOOK = {
   SETTING: '分帳設定', EXPENSE: '分帳消費', REPAY: '分帳還錢', RESULT: '分帳結果',
   NOBODY: '當場結清',
   LISTS: { MEMBER: '成員', TYPE: '消費類別', METHOD: '還錢方式', NAME: '設定', VALUE: '內容', ABOUT: '說明' },
-  ROWS: 1000
+  ROWS: 1000,
+  TEMPLATE: '範本/新的旅行.json'
 };
-const EXPENSE_HEADERS = ['日期', '項目', '類別', '金額', '幣別', '付款方式', '匯率', '匯率來源', '誰先付', '誰要一起分', '誰多出多少', '備註', '證據'];
-const REPAY_HEADERS = ['日期', '誰給', '給誰', '金額', '幣別', '匯率', '匯率來源', '怎麼給', '備註', '證據'];
-const CURRENCIES = ['日圓（JPY）', '韓元（KRW）', '美金（USD）', '歐元（EUR）', '英鎊（GBP）', '泰銖（THB）', '馬來幣（MYR）', '新加坡幣（SGD）',
-  '越南盾（VND）', '港幣（HKD）', '人民幣（CNY）', '澳幣（AUD）', '台幣（TWD）'];
+// 程式會用到的欄位
+const EXPENSE_HEADERS = ['日期', '項目', '類別', '金額', '幣別', '付款方式', '匯率', '匯率來源', '誰先付', '誰要一起分', '誰多出多少'];
+const REPAY_HEADERS = ['日期', '誰給', '給誰', '金額', '幣別', '匯率', '匯率來源', '怎麼給'];
 const NO_CENTS = ['JPY', 'KRW', 'VND', 'TWD'];
-const RATE_FROM = ['台灣銀行', 'Google 財經', '自己填'];
 
 // ----- 第一次設定 -----
 
@@ -37,52 +37,43 @@ function showSiteUrl() {
 
 function ledgerSetUp_() {
   const book = SpreadsheetApp.getActive();
-  makeSheet_(book, BOOK.SETTING, Object.values(BOOK.LISTS), sheet => {
-    const lists = [
-      ['小明', '小華'],
-      ['餐飲', '交通', '門票活動', '購物', '住宿', '機票', '其他'],
-      ['現金', '銀行轉帳', 'LINE Pay', '街口支付'],
-      ['旅行當地的錢', '自己國家的錢', '匯率來源', '自己填的現金匯率', '自己填的刷卡匯率', 'Google 財經現在的匯率'],
-      ['日圓（JPY）', '台幣（TWD）', '台灣銀行', 0, 0, ''],
-      ['在國內旅行，就跟下面選一樣的', '欠款也會換算成這個幣別', '台灣銀行只能換算成台幣。現金用現金賣出，刷卡用即期賣出',
-        '匯率來源選「自己填」才會用到。1 塊當地的錢換多少自己國家的錢', '匯率來源選「自己填」才會用到', '自動更新，不用填']
-    ];
-    lists.forEach((list, i) => sheet.getRange(2, i + 1, list.length, 1).setValues(list.map(v => [v])));
-    sheet.getRange(7, 5).setFormula('=IFERROR(GOOGLEFINANCE("CURRENCY:"&REGEXEXTRACT(E2,"[A-Z]{3}")&REGEXEXTRACT(E3,"[A-Z]{3}")),1)');
-    choose_(sheet.getRange(2, 5, 2, 1), CURRENCIES);
-    choose_(sheet.getRange(4, 5), RATE_FROM);
-    [sheet.getRange(2, 1, 100, 3), sheet.getRange(2, 5, 5, 1)].forEach(r => r.setBackground('#fff8e1'));
-    sheet.setColumnWidth(4, 180).setColumnWidth(6, 460);
-  });
-  const names = book.getSheetByName(BOOK.SETTING);
-  makeSheet_(book, BOOK.EXPENSE, EXPENSE_HEADERS, sheet => {
-    choose_(column_(sheet, '付款方式'), PAYS);
-    sheet.setColumnWidth(EXPENSE_HEADERS.indexOf('項目') + 1, 200).setColumnWidth(EXPENSE_HEADERS.indexOf('誰要一起分') + 1, 260);
-    sheet.getRange(1, position_(sheet, '誰要一起分')).setNote('名字中間用「、」隔開');
-    sheet.getRange(1, position_(sheet, '誰多出多少')).setNote('說好要多出錢的人、金額和幣別，例如加價住單人房，寫成「小明 3000 日圓、小華 500 台幣」，沒有就空著。金額是比其他人多出多少。先扣掉多出的，剩下的大家平分');
-    sheet.getRange(1, position_(sheet, '誰先付')).setNote('大家當場各付各的，就填「' + BOOK.NOBODY + '」');
-    chooseFrom_(column_(sheet, '類別'), names.getRange('B2:B'));
-  });
-  makeSheet_(book, BOOK.REPAY, REPAY_HEADERS, sheet => {
-    chooseFrom_(column_(sheet, '誰給'), names.getRange('A2:A'));
-    chooseFrom_(column_(sheet, '給誰'), names.getRange('A2:A'));
-  });
-  makeSheet_(book, BOOK.RESULT, ['成員', '已經先付', '應該分擔', '已還（收到是負數）', '結果', '', '誰給', '給誰', '還要給', ''], () => {});
+  if ([BOOK.SETTING, BOOK.EXPENSE, BOOK.REPAY, BOOK.RESULT].some(n => !book.getSheetByName(n))) {
+    const template = readTemplate_();
+    template.sheets.filter(t => !book.getSheetByName(t.name)).forEach(t => makeSheet_(book, t, template)); // 已經有的分頁不會動
+  }
   SpreadsheetApp.flush();
   writeResult_();
 }
 
-// 分頁已經在的話就不動它，只檢查欄位名稱對不對
-function makeSheet_(book, name, headers, fill) {
-  const old = book.getSheetByName(name);
-  if (old) {
-    headers.filter(Boolean).forEach(h => position_(old, h));
-    return;
+function readTemplate_() {
+  const url = SITE + encodeURI(BOOK.TEMPLATE);
+  try {
+    return JSON.parse(UrlFetchApp.fetch(url).getContentText());
+  } catch (err) {
+    console.error(err);
+    throw new Error('讀不到範本，請過幾分鐘再按一次「第一次設定」。範本在 ' + url);
   }
-  const sheet = book.insertSheet(name, book.getNumSheets());
-  sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold').setBackground('#1d3f72').setFontColor('#ffffff');
+}
+
+// 照範本建立一個分頁
+function makeSheet_(book, sheetTemplate, { style, lists }) {
+  const columns = sheetTemplate.columns;
+  const sheet = book.insertSheet(sheetTemplate.name, book.getNumSheets());
+  sheet.getRange(1, 1, 1, columns.length).setValues([columns.map(c => c.name)]).setFontWeight('bold').setBackground(style.header).setFontColor(style.headerText);
   sheet.setFrozenRows(1);
-  fill(sheet);
+  columns.forEach((c, i) => {
+    const at = i + 1;
+    if (c.width) sheet.setColumnWidth(at, c.width);
+    if (c.note) sheet.getRange(1, at).setNote(c.note);
+    if (c.input) sheet.getRange(2, at, c.input, 1).setBackground(style.input);
+    if (typeof c.choices === 'string') choose_(sheet.getRange(2, at, BOOK.ROWS - 1, 1), lists[c.choices]);
+    else if (c.choices) chooseFrom_(sheet.getRange(2, at, BOOK.ROWS - 1, 1), column_(book.getSheetByName(c.choices.sheet), c.choices.column));
+    (c.rows || []).forEach((row, j) => {
+      const cell = sheet.getRange(j + 2, at), { value, formula, choices } = Object(row) === row ? row : { value: row };
+      if (formula) cell.setFormula(formula); else cell.setValue(value);
+      if (choices) choose_(cell, lists[choices]);
+    });
+  });
 }
 
 function choose_(range, list) {
@@ -103,7 +94,7 @@ function position_(sheet, header) {
 }
 
 function column_(sheet, header) {
-  return sheet.getRange(2, position_(sheet, header), BOOK.ROWS, 1);
+  return sheet.getRange(2, position_(sheet, header), BOOK.ROWS - 1, 1);
 }
 
 function sheet_(name) {
@@ -112,13 +103,13 @@ function sheet_(name) {
   return sheet;
 }
 
-// 每一列變成 { 欄位名稱: 內容, row: 第幾列 }
+// 每一列變成 { 欄位名稱: 內容, row: 第幾列 }。headers 是一定要有的欄位
 function readRows_(name, headers) {
   const sheet = sheet_(name);
   const all = sheet.getDataRange().getValues();
   headers.forEach(h => position_(sheet, h));
   const titles = all[0].map(String);
-  return all.slice(1).map((v, i) => Object.assign(Object.fromEntries(headers.map(h => [h, v[titles.indexOf(h)]])), { row: i + 2 }));
+  return all.slice(1).map((v, i) => Object.assign(Object.fromEntries(titles.map((h, k) => [h, v[k]])), { row: i + 2 }));
 }
 
 function setting_() {
@@ -332,7 +323,7 @@ function writeResult_() {
 // 內容前面加單引號，試算表才不會把文字當成公式或日期
 function addRow_(name, headers, values) {
   const sheet = sheet_(name);
-  const row = Math.max(1, ...readRows_(name, headers).filter(r => headers.some(h => r[h] !== '')).map(r => r.row)) + 1;
+  const row = Math.max(1, ...readRows_(name, headers).filter(r => Object.keys(r).some(h => h !== 'row' && r[h] !== '')).map(r => r.row)) + 1;
   if (row > sheet.getMaxRows()) sheet.insertRowAfter(sheet.getMaxRows());
   Object.entries(values).forEach(([header, value]) => {
     sheet.getRange(row, position_(sheet, header)).setValue(typeof value === 'string' && header !== '日期' ? "'" + value : value);
