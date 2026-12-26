@@ -37,14 +37,14 @@ function ledgerDebts_() {
 
 function ledgerPlans_() {
   const sheet = SpreadsheetApp.getActive().getSheetByName(EXPENSE.SHEET), names = ledgerMembers_();
-  return sheet.getRange(EXPENSE.FIRST_ROW, 1, sheet.getMaxRows() - EXPENSE.FIRST_ROW + 1, EXPENSE.EXTRA).getValues()
+  return sheet.getRange(EXPENSE.FIRST_ROW, 1, sheet.getMaxRows() - EXPENSE.FIRST_ROW + 1, EXPENSE.EXTRA + MEMBER_COUNT - 1).getValues()
     .map(v => c => v[c - 1])
     .filter(at => at(EXPENSE.PAYER) === LEDGER.PLANNED && isDate_(at(EXPENSE.DATE)) && at(EXPENSE.AMOUNT) > 0)
     .map(at => ({
       date: webDate_(at(EXPENSE.DATE)), item: String(at(EXPENSE.ITEM)), type: String(at(EXPENSE.TYPE)), amount: at(EXPENSE.AMOUNT),
       currency: String(at(EXPENSE.CURRENCY)), pay: String(at(EXPENSE.PAY)), payer: '', planned: true,
       share: names.filter((n, i) => at(EXPENSE.MEMBER + i) === true),
-      extraBy: String(at(EXPENSE.EXTRA_BY)).split(', ').filter(Boolean), extra: Number(at(EXPENSE.EXTRA)) || 0
+      extra: Object.fromEntries(names.map((n, i) => [n, at(EXPENSE.EXTRA + i)]).filter(([, more]) => more > 0))
     }))
     .filter(x => x.share.length);
 }
@@ -54,10 +54,10 @@ function payerText_(x) {
 }
 
 function expenseRow_(sheet, x) {
-  return lastMatch_(sheet, EXPENSE.FIRST_ROW, EXPENSE.EXTRA, x.date, [
+  return lastMatch_(sheet, EXPENSE.FIRST_ROW, EXPENSE.EXTRA + MEMBER_COUNT - 1, x.date, [
     [EXPENSE.ITEM, x.item], [EXPENSE.TYPE, x.type], [EXPENSE.AMOUNT, x.amount],
-    [EXPENSE.CURRENCY, x.currency], [EXPENSE.PAY, x.pay], [EXPENSE.PAYER, payerText_(x)],
-    [EXPENSE.EXTRA_BY, x.extraBy.join(', ')], [EXPENSE.EXTRA, x.extra || '']]);
+    [EXPENSE.CURRENCY, x.currency], [EXPENSE.PAY, x.pay], [EXPENSE.PAYER, payerText_(x)]]
+    .concat(ledgerMembers_().map((n, i) => [EXPENSE.EXTRA + i, x.extra[n] || ''])));
 }
 
 function ledgerAddExpense_(x) {
@@ -68,7 +68,7 @@ function ledgerAddExpense_(x) {
   // 項目前面加單引號，試算表才不會把文字當成公式或日期
   sheet.getRange(row, EXPENSE.DATE, 1, 6).setValues([[x.date, "'" + x.item, x.type, x.amount, x.currency, x.pay]]);
   sheet.getRange(row, EXPENSE.PAYER, 1, 1 + MEMBER_COUNT).setValues([[payerText_(x)].concat(ledgerMembers_().map(n => x.share.includes(n)))]);
-  sheet.getRange(row, EXPENSE.EXTRA_BY, 1, 2).setValues([[x.extraBy.join(', '), x.extra || '']]);
+  sheet.getRange(row, EXPENSE.EXTRA, 1, MEMBER_COUNT).setValues([ledgerMembers_().map(n => x.extra[n] || '')]);
   completeExpense_(book, sheet, row, false, false);
 }
 
@@ -79,7 +79,7 @@ function ledgerRemoveExpense_(x) {
   sheet.getRange(row, EXPENSE.RATE).clearNote();
   sheet.getRange(row, EXPENSE.PAYER).clearContent();
   sheet.getRange(row, EXPENSE.MEMBER, 1, MEMBER_COUNT).setValues([new Array(MEMBER_COUNT).fill(false)]);
-  sheet.getRange(row, EXPENSE.EXTRA_BY, 1, 2).clearContent();
+  sheet.getRange(row, EXPENSE.EXTRA, 1, MEMBER_COUNT).clearContent();
   sheet.getRange(row, EXPENSE.PROOF - 1, 1, 2).clearContent(); // 備註和證據
 }
 

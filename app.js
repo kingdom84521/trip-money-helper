@@ -86,7 +86,7 @@ function owed(a, b, currency) { // a 還欠 b 多少，b 欠 a 就是負數
   return of(debt(a, b)) - of(debt(b, a));
 }
 function newSpend() {
-  return { id: newId(), amount: '', currency: data.currencies[0].name, item: '', type: data.types[0], pay: PAYS[0], date: today(), payer: me, share: data.names.slice(), more: false, extraBy: [], extra: '', planned: false, plan: null };
+  return { id: newId(), amount: '', currency: data.currencies[0].name, item: '', type: data.types[0], pay: PAYS[0], date: today(), payer: me, share: data.names.slice(), more: false, extra: {}, planned: false, plan: null };
 }
 function newRepay(from, to) {
   const first = data.debts.find(d => d.from === me) || data.debts[0];
@@ -112,19 +112,21 @@ function chips(list, value, pick, columns, name) {
 }
 // 說好要多出的人先出多出的部分，剩下的再由大家平分。each 是沒有多出的人要分擔多少
 function split(s) {
-  const extra = s.more && s.extraBy.length ? num(s.extra) : 0;
-  return { extra, each: (num(s.amount) - extra * s.extraBy.length) / s.share.length };
+  const extra = Object.fromEntries(s.more ? s.share.map(n => [n, num(s.extra[n] || '')]).filter(([, more]) => more) : []);
+  return { extra, each: (num(s.amount) - Object.values(extra).reduce((a, b) => a + b, 0)) / s.share.length };
 }
 // 換幣別時，填好的數字也照匯率換算；換回來會是原本填的數字
 function switchCurrency(form, currency, convert) {
   if (form.currency === currency) return;
   const kept = form.kept && form.kept.back === currency ? form.kept : {}, next = { back: form.currency };
-  ['amount', 'extra'].forEach(k => {
-    if (!num(form[k])) return;
-    const shown = kept[k] && kept[k].shown === form[k] ? kept[k].typed : convert(num(form[k]), currency);
-    next[k] = { shown, typed: form[k] };
-    form[k] = shown;
-  });
+  const change = (box, k, id) => {
+    if (!num(box[k])) return;
+    const shown = kept[id] && kept[id].shown === box[k] ? kept[id].typed : convert(num(box[k]), currency);
+    next[id] = { shown, typed: box[k] };
+    box[k] = shown;
+  };
+  change(form, 'amount', 'amount');
+  Object.keys(form.extra || {}).forEach(n => change(form.extra, n, 'extra ' + n));
   form.kept = next;
   form.currency = currency;
 }
@@ -189,17 +191,20 @@ function spendView() {
     const pay = s.currency === foreign ? s.pay : PAYS[0];
     const to = s.currency === foreign ? home : foreign;
     about.textContent = !home ? '' : data.rates[pay] ? '大約 ' + money(convertTo(n, to, pay), to) + '，' + data.rateNames[pay] + ' ' + data.rates[pay] : '現在讀不到匯率';
-    const { extra, each } = split(s), over = each < 0;
-    total.replaceChildren(!s.share.length ? '還沒選誰要分' : over ? '多出的錢超過總金額了' : extra ? s.extraBy.map(short).join('、') + (s.extraBy.length > 1 ? '每人' : '') + '出 ' + money(each + extra, s.currency) + (s.extraBy.length < s.share.length ? '，其他人各' : '') : s.share.length + ' 個人分，每人',
-      h('b', {}, s.share.length && !over ? money(extra && s.extraBy.length === s.share.length ? each + extra : each, s.currency) : '—'));
+    const { extra, each } = split(s), over = each < 0, some = Object.keys(extra);
+    total.replaceChildren(!s.share.length ? '還沒選誰要分' : over ? '多出的錢超過總金額了' : some.length ? some.map(n => short(n) + '出 ' + money(each + extra[n], s.currency)).join('、') + (some.length < s.share.length ? '，其他人各' : '') : s.share.length + ' 個人分，每人',
+      (!some.length || some.length < s.share.length) && h('b', {}, s.share.length && !over ? money(each, s.currency) : '—'));
   };
   const item = h('input', { id: 'item', class: 'text', maxlength: '40', autocomplete: 'off', placeholder: '例如：拉麵晚餐', value: s.item });
   item.addEventListener('input', () => { s.item = item.value; });
   const settled = h('input', { type: 'checkbox', checked: !s.payer && !s.planned, onchange: e => { s.payer = e.target.checked ? '' : me; s.planned = false; draw(true); } });
   const later = h('input', { type: 'checkbox', checked: s.planned, onchange: e => { s.planned = e.target.checked; s.payer = s.planned ? '' : me; draw(true); } });
   const sum = amountBox(s, '金額', refresh, (n, c) => byRate(n, c, s.pay));
-  const extra = h('input', { id: 'extra', class: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: '0', value: s.extra });
-  extra.addEventListener('input', () => { if (extra.selectionStart === extra.value.length) extra.value = typed(extra.value); s.extra = extra.value; refresh(); });
+  const extraBox = n => {
+    const input = h('input', { 'aria-label': short(n) + '多出多少', class: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: '0', value: s.extra[n] || '' });
+    input.addEventListener('input', () => { if (input.selectionStart === input.value.length) input.value = typed(input.value); s.extra[n] = input.value; refresh(); });
+    return h('label', { class: 'line' }, h('b', {}, short(n)), h('span', {}, input, unit(s.currency).trim()));
+  };
   const more = h('input', { type: 'checkbox', checked: s.more, onchange: e => { s.more = e.target.checked; draw(true); } });
   refresh();
   return [h('header', {}, h('h1', {}, s.plan ? '實際付了多少？' : '記一筆消費'), h('div', { class: 'links' }, h('button', { type: 'button', class: 'link', onclick: () => openDebts() }, s.plan ? '還沒付，不記了' : '看誰欠誰'), !s.plan && meLink())),
@@ -210,19 +215,17 @@ function spendView() {
       h('div', { class: 'grid', style: 'grid-template-columns:repeat(2,minmax(0,1fr));gap:12px' },
         field('怎麼付', chips(PAYS, s.pay, v => { s.pay = v; s.kept = null; }, 2)), dateField(s, s.planned && '預計哪天付')),
       field('誰先付', chips(data.names, s.payer, v => { s.payer = v; s.planned = false; }, row(data.names), true), h('div', {}, h('label', { class: 'check' }, settled, '當場就各付各的，沒有人欠錢'), !s.plan && h('label', { class: 'check' }, later, '還沒付錢，先記下來'))),
-      field('誰要一起分', chips(data.names, s.share, v => { s.share = s.share.includes(v) ? s.share.filter(n => n !== v) : data.names.filter(n => n === v || s.share.includes(n)); s.extraBy = s.extraBy.filter(n => s.share.includes(n)); }, row(data.names), true),
+      field('誰要一起分', chips(data.names, s.share, v => { s.share = s.share.includes(v) ? s.share.filter(n => n !== v) : data.names.filter(n => n === v || s.share.includes(n)); }, row(data.names), true),
         h('label', { class: 'check' }, more, '有人說好要多出一點，例如加價住單人房')),
-      s.more && h('section', { class: 'row extra' }, field('誰要多出', chips(s.share, s.extraBy, v => { s.extraBy = s.extraBy.includes(v) ? s.extraBy.filter(n => n !== v) : s.share.filter(n => n === v || s.extraBy.includes(n)); }, row(s.share), true)),
-        h('div', { class: 'field' }, h('label', { for: 'extra' }, (s.extraBy.length > 1 ? '每人比其他人多出多少' : '比其他人多出多少') + '（' + unit(s.currency).trim() + '）'), extra),
-        h('p', { class: 'muted' }, '先扣掉多出的錢，剩下的再由大家平分。'))),
+      s.more && h('section', { class: 'row extra' }, h('div', {}, h('h2', {}, '比其他人多出多少'), h('p', { class: 'muted' }, '填要多出的人就好。先扣掉多出的錢，剩下的再由大家平分。')), s.share.map(extraBox))),
     h('footer', {}, total, h('button', { type: 'button', class: 'go', disabled: busy, onclick: saveSpend }, busy ? '儲存中' : '記下來'))];
 }
 function saveSpend() {
   const s = spend;
-  error = !num(s.amount) ? '請先填金額。' : !s.item.trim() ? '請填買了什麼。' : !s.date ? '請選哪一天。' : !s.share.length ? '請選誰要一起分。' : s.more && !s.extraBy.length ? '請選誰要多出，或是把「有人說好要多出一點」取消。' : s.more && !num(s.extra) ? '請填要多出多少。' : split(s).each < 0 ? '多出的錢加起來超過總金額了。' : '';
+  error = !num(s.amount) ? '請先填金額。' : !s.item.trim() ? '請填買了什麼。' : !s.date ? '請選哪一天。' : !s.share.length ? '請選誰要一起分。' : s.more && !Object.keys(split(s).extra).length ? '請填誰要多出多少，或是把「有人說好要多出一點」取消。' : split(s).each < 0 ? '多出的錢加起來超過總金額了。' : '';
   if (error) { draw(true); document.querySelector('.error').scrollIntoView({ block: 'center' }); return; }
   send(async () => {
-    const sent = { amount: num(s.amount), currency: s.currency, item: s.item, type: s.type, pay: s.pay, date: s.date, payer: s.payer, share: s.share, extraBy: s.more ? s.extraBy : [], extra: split(s).extra, planned: s.planned };
+    const sent = { amount: num(s.amount), currency: s.currency, item: s.item, type: s.type, pay: s.pay, date: s.date, payer: s.payer, share: s.share, extra: split(s).extra, planned: s.planned };
     if (s.plan) sent.plan = s.plan;
     const r = await call('webSaveExpense', s.id, sent);
     saved = { form: s, sent, each: r.each, open: '', draft: '', given: {}, ids: {}, undo: newId() };
@@ -236,7 +239,7 @@ function savedView() {
   const v = saved, s = v.sent, c = s.currency;
   const others = !s.payer ? [] : s.share.filter(n => n !== s.payer);
   const anyGiven = Object.keys(v.given).length > 0;
-  const due = n => v.each + (s.extraBy.includes(n) ? s.extra : 0);
+  const due = n => v.each + (s.extra[n] || 0);
   const undo = () => send(async () => {
     // 原本是還沒付的消費，就改回還沒付
     if (s.plan) await call('webSaveExpense', v.undo, { ...s.plan, plan: { ...s, plan: undefined } }); else await call('webUndoExpense', v.undo, s);
@@ -269,7 +272,7 @@ function savedView() {
   };
   return [h('div', { class: 'done' }, h('h1', {}, '記好了'),
       h('p', {}, s.item + '，' + money(s.amount, c) + '，' + (s.planned ? '還沒付錢' : !s.payer ? '當場各付各的' : short(s.payer) + '先付')),
-      s.extra > 0 && h('p', {}, s.extraBy.map(short).join('、') + (s.extraBy.length > 1 ? '每人' : '') + '多出 ' + money(s.extra, c)),
+      Object.keys(s.extra).length > 0 && h('p', {}, Object.keys(s.extra).map(n => short(n) + '多出 ' + money(s.extra[n], c)).join('、')),
       !anyGiven && h('button', { type: 'button', class: 'link', disabled: busy, onclick: undo }, '寫錯了，拿回來改')),
     h('main', {}, errorBox(), s.planned && [h('h2', {}, '付錢之後，每個人要出'), s.share.map(n => h('section', { class: 'row' }, h('div', { class: 'line' }, h('b', {}, short(n)), money(due(n), c)))),
       h('p', { class: 'muted' }, '現在還不會算誰欠誰。付錢之後，到「看誰欠誰」找到這一筆，按「付了」。')], others.length > 0 && [
@@ -293,8 +296,8 @@ function debtsView() {
   const [main, ...more] = data.currencies.map(x => x.name);
   const pay = d => { repay = newRepay(d.from, d.to); go('repay'); };
   const plans = data.planned || [];
-  const mineOf = p => (p.share.includes(me) ? '，你要出 ' + money((p.amount - p.extra * p.extraBy.length) / p.share.length + (p.extraBy.includes(me) ? p.extra : 0), p.currency) : '');
-  const paid = p => { spend = { ...newSpend(), amount: typed(String(p.amount)), currency: p.currency, item: p.item, type: p.type, pay: p.pay, share: p.share.slice(), more: p.extra > 0, extraBy: p.extraBy.slice(), extra: p.extra ? typed(String(p.extra)) : '', plan: p }; go('spend'); };
+  const mineOf = p => (p.share.includes(me) ? '，你要出 ' + money((p.amount - Object.values(p.extra).reduce((a, b) => a + b, 0)) / p.share.length + (p.extra[me] || 0), p.currency) : '');
+  const paid = p => { spend = { ...newSpend(), amount: typed(String(p.amount)), currency: p.currency, item: p.item, type: p.type, pay: p.pay, share: p.share.slice(), more: Object.keys(p.extra).length > 0, extra: Object.fromEntries(Object.entries(p.extra).map(([n, more]) => [n, typed(String(more))])), plan: p }; go('spend'); };
   const drop = p => { p.dropId = p.dropId || newId(); send(async () => { await call('webUndoExpense', p.dropId, p); notice = '「' + p.item + '」刪掉了。'; }); };
   const amount = (label, d) => h('div', {}, h('p', {}, label), h('p', { class: 'big' }, fmt(d.amounts[main], main), h('small', {}, unit(main))), more.map(c => h('p', { class: 'soft' }, c + '的話是 ' + money(d.amounts[c], c))));
   return [h('header', {}, h('h1', {}, '誰欠誰'), meLink()),

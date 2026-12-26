@@ -7,7 +7,7 @@
 //   ledgerOptions_()            { types, methods, currencies }
 //   ledgerRates_()              { rates, rateNames }
 //   ledgerDebts_()              [{ from, to, amounts }]
-//   ledgerAddExpense_(x)        寫一筆消費。x.extraBy 是說好要多出錢的人，x.extra 是他們每人多出多少。
+//   ledgerAddExpense_(x)        寫一筆消費。x.extra 是說好要多出的人各多出多少，例如 { 小明: 3000, 小華: 500 }。
 //                               x.planned 是先記下來、還沒付錢。x.plan 有值，代表要改寫這筆原本還沒付的消費
 //   ledgerPlans_()              還沒付錢的消費，格式跟 x 一樣，日期寫成 2027-02-21
 //   ledgerRemoveExpense_(x)     刪掉內容一樣的最後一筆消費
@@ -76,10 +76,8 @@ function webSaveExpense(key, id, data) {
     if (data.plan) x.plan = cleanExpense_(data.plan);
     x.share = names.filter(n => (data.share || []).includes(n));
     if (!x.share.length) throw new Error('請選誰要一起分。');
-    x.extraBy = x.share.filter(n => x.extraBy.includes(n));
-    if (x.extraBy.length !== new Set(data.extraBy || []).size) throw new Error('多出錢的人也要在一起分的名單裡。');
-    if (x.extraBy.length > 0 !== x.extra > 0) throw new Error(x.extra ? '請選誰要多出。' : '請填多出多少。');
-    const each = (x.amount - x.extra * x.extraBy.length) / x.share.length;
+    if (Object.keys(x.extra).some(n => !x.share.includes(n))) throw new Error('多出錢的人也要在一起分的名單裡。');
+    const each = (x.amount - Object.values(x.extra).reduce((a, b) => a + b, 0)) / x.share.length;
     if (each < 0) throw new Error('多出的錢加起來超過總金額了。');
     ledgerAddExpense_(x);
     return { each: each }; // 沒有多出的人要分擔多少
@@ -168,8 +166,13 @@ function cleanExpense_(data) {
   return {
     date: cleanDate_(data.date), item: cleanText_(data.item, 40), type: cleanText_(data.type, 20), amount: cleanAmount_(data.amount),
     currency: cleanText_(data.currency, 20), pay: cleanText_(data.pay, 20), payer: cleanText_(data.payer, 40), planned: data.planned === true,
-    extraBy: (data.extraBy || []).map(n => cleanText_(n, 40)), extra: data.extra ? cleanAmount_(data.extra) : 0
+    extra: cleanExtra_(data.extra)
   };
+}
+
+function cleanExtra_(extra) {
+  if (extra && typeof extra !== 'object' || extra === 0) throw new Error('網站的版本太舊了，請重新整理。');
+  return Object.fromEntries(Object.entries(extra || {}).filter(([, n]) => Number(n) !== 0).map(([name, n]) => [cleanText_(name, 40), cleanAmount_(n)]));
 }
 
 function cleanRepayment_(data) {
