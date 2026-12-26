@@ -112,22 +112,22 @@ function chips(list, value, pick, columns, name) {
 }
 // 說好要多出的人先出多出的部分，剩下的再由大家平分。each 是沒有多出的人要分擔多少
 function split(s) {
-  const extra = Object.fromEntries(s.more ? s.share.map(n => [n, num(s.extra[n] || '')]).filter(([, more]) => more) : []);
-  return { extra, each: (num(s.amount) - Object.values(extra).reduce((a, b) => a + b, 0)) / s.share.length };
+  const extra = Object.fromEntries(s.more ? s.share.filter(n => s.extra[n] && num(s.extra[n].amount)).map(n => [n, { amount: num(s.extra[n].amount), currency: s.extra[n].currency }]) : []);
+  const more = Object.fromEntries(Object.entries(extra).map(([n, e]) => [n, inCurrency(e, s.currency, data.rates[ratePay(s)])]));
+  return { extra, more, each: eachOf(num(s.amount), more, s.share) };
 }
+const eachOf = (amount, more, share) => (amount - Object.values(more).reduce((a, b) => a + b, 0)) / share.length;
+const inCurrency = (e, currency, rate) => (e.currency === currency ? e.amount : e.currency === data.currencies[0].name ? e.amount * rate : e.amount / rate);
+const ratePay = s => (s.currency === data.currencies[0].name ? s.pay : PAYS[0]); // 用哪一種匯率
 // 換幣別時，填好的數字也照匯率換算；換回來會是原本填的數字
 function switchCurrency(form, currency, convert) {
   if (form.currency === currency) return;
-  const kept = form.kept && form.kept.back === currency ? form.kept : {}, next = { back: form.currency };
-  const change = (box, k, id) => {
-    if (!num(box[k])) return;
-    const shown = kept[id] && kept[id].shown === box[k] ? kept[id].typed : convert(num(box[k]), currency);
-    next[id] = { shown, typed: box[k] };
-    box[k] = shown;
-  };
-  change(form, 'amount', 'amount');
-  Object.keys(form.extra || {}).forEach(n => change(form.extra, n, 'extra ' + n));
-  form.kept = next;
+  const kept = form.kept;
+  if (num(form.amount)) {
+    const next = kept && kept.shown === form.amount && kept.back === currency ? kept.amount : convert(num(form.amount), currency);
+    form.kept = { shown: next, back: form.currency, amount: form.amount };
+    form.amount = next;
+  }
   form.currency = currency;
 }
 // 匯率是 1 塊外幣（第一個幣別）換多少本國幣（第二個幣別）
@@ -188,11 +188,11 @@ function spendView() {
   const refresh = () => {
     const n = num(s.amount);
     const [foreign, home] = data.currencies.map(x => x.name);
-    const pay = s.currency === foreign ? s.pay : PAYS[0];
+    const pay = ratePay(s);
     const to = s.currency === foreign ? home : foreign;
     about.textContent = !home ? '' : data.rates[pay] ? '大約 ' + money(convertTo(n, to, pay), to) + '，' + data.rateNames[pay] + ' ' + data.rates[pay] : '現在讀不到匯率';
-    const { extra, each } = split(s), over = each < 0, some = Object.keys(extra);
-    total.replaceChildren(!s.share.length ? '還沒選誰要分' : over ? '多出的錢超過總金額了' : some.length ? some.map(n => short(n) + '出 ' + money(each + extra[n], s.currency)).join('、') + (some.length < s.share.length ? '，其他人各' : '') : s.share.length + ' 個人分，每人',
+    const { more, each } = split(s), over = each < 0, some = Object.keys(more);
+    total.replaceChildren(!s.share.length ? '還沒選誰要分' : over ? '多出的錢超過總金額了' : some.length ? some.map(n => short(n) + '出 ' + money(each + more[n], s.currency)).join('、') + (some.length < s.share.length ? '，其他人各' : '') : s.share.length + ' 個人分，每人',
       (!some.length || some.length < s.share.length) && h('b', {}, s.share.length && !over ? money(each, s.currency) : '—'));
   };
   const item = h('input', { id: 'item', class: 'text', maxlength: '40', autocomplete: 'off', placeholder: '例如：拉麵晚餐', value: s.item });
@@ -201,9 +201,11 @@ function spendView() {
   const later = h('input', { type: 'checkbox', checked: s.planned, onchange: e => { s.planned = e.target.checked; s.payer = s.planned ? '' : me; draw(true); } });
   const sum = amountBox(s, '金額', refresh, (n, c) => byRate(n, c, s.pay));
   const extraBox = n => {
-    const input = h('input', { 'aria-label': short(n) + '多出多少', class: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: '0', value: s.extra[n] || '' });
-    input.addEventListener('input', () => { if (input.selectionStart === input.value.length) input.value = typed(input.value); s.extra[n] = input.value; refresh(); });
-    return h('label', { class: 'line' }, h('b', {}, short(n)), h('span', {}, input, unit(s.currency).trim()));
+    const e = s.extra[n] = s.extra[n] || { amount: '', currency: '' }, now = e.currency || s.currency;
+    const input = h('input', { 'aria-label': short(n) + '多出多少', class: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: '0', value: e.amount });
+    input.addEventListener('input', () => { if (input.selectionStart === input.value.length) input.value = typed(input.value); e.amount = input.value; e.currency = now; refresh(); });
+    return h('div', { class: 'line' }, h('b', {}, short(n)), h('span', {}, input, data.currencies.length > 1 ? h('div', { class: 'coin light', role: 'group', 'aria-label': short(n) + '多出的幣別' },
+      data.currencies.map(x => x.name).map(c => h('button', { type: 'button', 'aria-pressed': String(now === c), onclick: () => { e.currency = c; draw(true); } }, c))) : unit(now).trim()));
   };
   const more = h('input', { type: 'checkbox', checked: s.more, onchange: e => { s.more = e.target.checked; draw(true); } });
   refresh();
@@ -228,7 +230,7 @@ function saveSpend() {
     const sent = { amount: num(s.amount), currency: s.currency, item: s.item, type: s.type, pay: s.pay, date: s.date, payer: s.payer, share: s.share, extra: split(s).extra, planned: s.planned };
     if (s.plan) sent.plan = s.plan;
     const r = await call('webSaveExpense', s.id, sent);
-    saved = { form: s, sent, each: r.each, open: '', draft: '', given: {}, ids: {}, undo: newId() };
+    saved = { form: s, sent, each: r.each, more: r.more, open: '', draft: '', given: {}, ids: {}, undo: newId() };
     spend = newSpend();
     view = 'saved';
   });
@@ -239,7 +241,7 @@ function savedView() {
   const v = saved, s = v.sent, c = s.currency;
   const others = !s.payer ? [] : s.share.filter(n => n !== s.payer);
   const anyGiven = Object.keys(v.given).length > 0;
-  const due = n => v.each + (s.extra[n] || 0);
+  const due = n => v.each + (v.more[n] || 0);
   const undo = () => send(async () => {
     // 原本是還沒付的消費，就改回還沒付
     if (s.plan) await call('webSaveExpense', v.undo, { ...s.plan, plan: { ...s, plan: undefined } }); else await call('webUndoExpense', v.undo, s);
@@ -272,7 +274,7 @@ function savedView() {
   };
   return [h('div', { class: 'done' }, h('h1', {}, '記好了'),
       h('p', {}, s.item + '，' + money(s.amount, c) + '，' + (s.planned ? '還沒付錢' : !s.payer ? '當場各付各的' : short(s.payer) + '先付')),
-      Object.keys(s.extra).length > 0 && h('p', {}, Object.keys(s.extra).map(n => short(n) + '多出 ' + money(s.extra[n], c)).join('、')),
+      Object.keys(s.extra).length > 0 && h('p', {}, Object.keys(s.extra).map(n => short(n) + '多出 ' + money(s.extra[n].amount, s.extra[n].currency)).join('、')),
       !anyGiven && h('button', { type: 'button', class: 'link', disabled: busy, onclick: undo }, '寫錯了，拿回來改')),
     h('main', {}, errorBox(), s.planned && [h('h2', {}, '付錢之後，每個人要出'), s.share.map(n => h('section', { class: 'row' }, h('div', { class: 'line' }, h('b', {}, short(n)), money(due(n), c)))),
       h('p', { class: 'muted' }, '現在還不會算誰欠誰。付錢之後，到「看誰欠誰」找到這一筆，按「付了」。')], others.length > 0 && [
@@ -296,8 +298,12 @@ function debtsView() {
   const [main, ...more] = data.currencies.map(x => x.name);
   const pay = d => { repay = newRepay(d.from, d.to); go('repay'); };
   const plans = data.planned || [];
-  const mineOf = p => (p.share.includes(me) ? '，你要出 ' + money((p.amount - Object.values(p.extra).reduce((a, b) => a + b, 0)) / p.share.length + (p.extra[me] || 0), p.currency) : '');
-  const paid = p => { spend = { ...newSpend(), amount: typed(String(p.amount)), currency: p.currency, item: p.item, type: p.type, pay: p.pay, share: p.share.slice(), more: Object.keys(p.extra).length > 0, extra: Object.fromEntries(Object.entries(p.extra).map(([n, more]) => [n, typed(String(more))])), plan: p }; go('spend'); };
+  const mineOf = p => {
+    if (!p.share.includes(me)) return '';
+    const more = Object.fromEntries(Object.entries(p.extra).map(([n, e]) => [n, inCurrency(e, p.currency, p.rate)]));
+    return '，你要出 ' + money(eachOf(p.amount, more, p.share) + (more[me] || 0), p.currency);
+  };
+  const paid = p => { spend = { ...newSpend(), amount: typed(String(p.amount)), currency: p.currency, item: p.item, type: p.type, pay: p.pay, share: p.share.slice(), more: Object.keys(p.extra).length > 0, extra: Object.fromEntries(Object.entries(p.extra).map(([n, e]) => [n, { amount: typed(String(e.amount)), currency: e.currency }])), plan: p }; go('spend'); };
   const drop = p => { p.dropId = p.dropId || newId(); send(async () => { await call('webUndoExpense', p.dropId, p); notice = '「' + p.item + '」刪掉了。'; }); };
   const amount = (label, d) => h('div', {}, h('p', {}, label), h('p', { class: 'big' }, fmt(d.amounts[main], main), h('small', {}, unit(main))), more.map(c => h('p', { class: 'soft' }, c + '的話是 ' + money(d.amounts[c], c))));
   return [h('header', {}, h('h1', {}, '誰欠誰'), meLink()),

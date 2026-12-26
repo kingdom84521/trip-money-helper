@@ -70,6 +70,9 @@ function fakeGoogle(bankRows) {
   };
 }
 const bank = [{ date: '2027-02-19', cash_sell: 0.2, spot_sell: 0.198 }];
+const tw = amount => ({ amount, currency: '台幣' }), jp = amount => ({ amount, currency: '日圓' });
+// 丁多出 5,000 日圓（1,000 元），戊多出 2,500 元
+const fakeMixed = () => { const g = fakeGoogle(bank), all = [...'甲乙丙丁戊']; all.forEach((n, i) => g.sheet('分帳設定').getRange(i + 2, 1).setValue(n)); return g.spend({ amount: 32000, currency: '台幣', payer: '甲', share: all, extra: { 丁: jp(5000), 戊: tw(2500) }, item: '飯店' }); };
 const near = (a, b) => assert(Math.abs(a - b) < 0.01, a + ' 應該是 ' + b);
 const test = (name, work) => { work(); console.log('通過：' + name); };
 
@@ -101,7 +104,7 @@ test('八個人記帳、部分還錢、還清、取消', () => {
 });
 
 test('說好多出一點的人先多出，剩下的平分', () => {
-  const g = fakeGoogle(bank), all = [...'甲乙丙丁戊'], x = { amount: 32000, currency: '台幣', payer: '甲', share: all, extra: { 丁: 3000 }, item: '飯店' };
+  const g = fakeGoogle(bank), all = [...'甲乙丙丁戊'], x = { amount: 32000, currency: '台幣', payer: '甲', share: all, extra: { 丁: tw(3000) }, item: '飯店' };
   all.forEach((n, i) => g.sheet('分帳設定').getRange(i + 2, 1).setValue(n));
   const owe = (s, n, c = '台幣') => s.debts.filter(d => d.from === n).reduce((t, d) => t + d.amounts[c], 0);
   let r = g.spend(x);
@@ -109,12 +112,13 @@ test('說好多出一點的人先多出，剩下的平分', () => {
   g.set(5, 1, '小丁'); near(owe(g.post('webLoad'), '小丁'), 8800); // 改名字也會跟著改
   g.set(5, 1, '丁');
   g.post('webUndoExpense', 'u2', { type: '餐飲', pay: '現金', date: '2027-02-21', ...x }); assert.equal(g.post('webLoad').debts.length, 0);
-  r = g.spend({ ...x, extra: { 丁: 3000, 丙: 1000 } }); assert.equal(r.each, 5600); near(owe(r.state, '丙'), 6600); near(owe(r.state, '丁'), 8600);
-  assert.equal(g.sheet('分帳消費').getRange(2, g.sheet('分帳消費').data[0].indexOf('誰多出多少') + 1).getValue(), '丙 1000、丁 3000');
+  r = g.spend({ ...x, extra: { 丁: tw(3000), 丙: tw(1000) } }); assert.equal(r.each, 5600); near(owe(r.state, '丙'), 6600); near(owe(r.state, '丁'), 8600);
+  assert.equal(g.sheet('分帳消費').getRange(2, g.sheet('分帳消費').data[0].indexOf('誰多出多少') + 1).getValue(), '丙 1000 台幣、丁 3000 台幣');
   r = g.spend({ ...x, payer: '丁' }); near(owe(r.state, '乙'), 11400); // 多出的人自己先付
-  assert.throws(() => g.spend({ ...x, extra: { 丁: 32001 } }), /超過總金額/);
+  assert.throws(() => g.spend({ ...x, extra: { 丁: tw(32001) } }), /超過總金額/);
   assert.throws(() => g.spend({ ...x, share: ['甲', '乙'] }), /名單裡/);
-  assert.throws(() => g.spend({ ...x, extra: 0 }), /太舊/); assert.throws(() => g.spend({ ...x, extra: { 丁: -5 } }), /大於 0/);
+  assert.throws(() => g.spend({ ...x, extra: { 丁: 3000 } }), /太舊/); assert.throws(() => g.spend({ ...x, extra: { 丁: { amount: 1, currency: '披索' } } }), /對不上/);
+  r = fakeMixed(); assert.equal(r.each, 5700); near(owe(r.state, '丁'), 6700); near(owe(r.state, '戊'), 8200); near(owe(r.state, '乙', '日圓'), 28500); assert.throws(() => g.spend({ ...x, extra: { 丁: tw(-5) } }), /大於 0/);
   const s = g.sheet('分帳消費'), at = h => s.data[0].indexOf(h) + 1;
   s.getRange(2, at('誰多出多少')).setValue('丁三千'); g.post('webLoad');
   assert(g.sheet('分帳結果').data.flat().some(v => String(v).includes('分帳消費 第 2 列')));
@@ -122,12 +126,13 @@ test('說好多出一點的人先多出，剩下的平分', () => {
 
 test('還沒付的先記下來，付了才算誰欠誰', () => {
   const g = fakeGoogle(bank), all = ['小明', '小華'], s = g.sheet('分帳消費'), at = h => s.data[0].indexOf(h) + 1;
-  let r = g.spend({ amount: 10000, payer: '', planned: true, share: all, extra: { 小華: 2000 }, item: '旅館' });
+  let r = g.spend({ amount: 10000, payer: '', planned: true, share: all, extra: { 小華: jp(2000) }, item: '旅館' });
   assert.equal(r.state.debts.length, 0); assert.equal(r.state.planned.length, 1);
   assert(g.sheet('分帳結果').data.flat().includes('1,200 元')); // (10000-2000)/2+2000 日圓
   assert(!g.sheet('分帳結果').data.flat().some(v => String(v).includes('不完整')));
   s.getRange(2, at('備註')).setValue('訂單');
-  const plan = JSON.parse(JSON.stringify(r.state.planned[0])), paid = { type: '餐飲', pay: '刷卡', currency: '日圓', item: '旅館', date: '2027-02-22', amount: 11000, payer: '小明', share: all, extra: { 小華: 2000 } };
+  const plan = JSON.parse(JSON.stringify(r.state.planned[0])), paid = { type: '餐飲', pay: '刷卡', currency: '日圓', item: '旅館', date: '2027-02-22', amount: 11000, payer: '小明', share: all, extra: { 小華: jp(2000) } };
+  s.getRange(2, at('誰多出多少')).setValue('小華  2,000日圓'); // 自己改過寫法也找得到
   r = g.spend({ ...paid, plan });
   assert.equal(s.getLastRow(), 2); assert.equal(s.getRange(2, at('備註')).getValue(), '訂單'); assert.equal(s.getRange(2, at('匯率')).getValue(), 0.198);
   assert.equal(r.state.planned.length, 0); near(r.state.debts[0].amounts['日圓'], 6500);

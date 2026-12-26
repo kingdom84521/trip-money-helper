@@ -35,7 +35,10 @@ main{flex:1;padding:16px 20px;display:flex;flex-direction:column;gap:16px}
 .check input{width:22px;height:22px;margin:0;accent-color:#1d3f72}
 .row{background:#fff;border:1px solid #cfd8e3;border-radius:14px;padding:10px 10px 10px 16px;display:flex;flex-direction:column;gap:8px}
 .extra{padding:14px 16px;gap:10px}
-.extra .line span{display:flex;align-items:center;gap:8px;flex:0 1 190px}
+.extra .line span{display:flex;align-items:center;gap:8px;flex:0 1 250px;min-width:0}
+.light{flex:none;background:#dfe8f3}
+.light button{min-width:50px;height:42px;font-size:15px;color:#46556e}
+.light button[aria-pressed=true]{background:#1d3f72;color:#fff}
 .drop{align-self:flex-start;padding:0}
 .line{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px}
 .line b{font-size:17px}
