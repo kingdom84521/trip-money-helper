@@ -1,7 +1,7 @@
 // ===== 帳本：大阪京都 =====
 // 這份試算表比網站早做好，帳存在「消費紀錄」和「分帳」兩個分頁，誰欠誰由試算表的公式計算，最多五個人。
 // 欄位位置（EXPENSE、REPAY、SETTLE）和 completeExpense_、completeRepayment_ 都在「程式碼.gs」。
-// 別的旅行請用「新的旅行/帳本.gs」。
+// 別的旅行請用「new-trip/ledger.gs」。
 
 const LEDGER = {
   METHOD: 12, // 還錢紀錄的「怎麼給」

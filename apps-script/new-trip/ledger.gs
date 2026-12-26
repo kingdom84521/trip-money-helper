@@ -1,5 +1,5 @@
 // ===== 帳本：新的旅行 =====
-// 這個檔案決定帳怎麼存。分頁長什麼樣子（欄位、選單、預設內容）寫在 GitHub 的「範本/新的旅行.json」，第一次設定時會照著建立。
+// 這個檔案決定帳怎麼存。分頁長什麼樣子（欄位、選單、預設內容）寫在 GitHub 的「templates/new-trip.json」，第一次設定時會照著建立。
 // 總共四個分頁，程式只讀寫這四個，試算表裡的其他分頁都不會碰：
 //   分帳設定：有哪些人、消費類別、還錢方式、幣別、匯率來源（由人填）
 //   分帳消費、分帳還錢：一列一筆，網站寫進來，也可以自己填
@@ -11,7 +11,7 @@ const BOOK = {
   NOBODY: '當場結清',
   LISTS: { MEMBER: '成員', TYPE: '消費類別', METHOD: '還錢方式', NAME: '設定', VALUE: '內容', ABOUT: '說明' },
   ROWS: 1000,
-  TEMPLATE: '範本/新的旅行.json'
+  TEMPLATE: 'templates/new-trip.json'
 };
 // 程式會用到的欄位
 const EXPENSE_HEADERS = ['日期', '項目', '類別', '金額', '幣別', '付款方式', '匯率', '匯率來源', '誰先付', '誰要一起分', '誰多出多少'];
@@ -46,7 +46,7 @@ function ledgerSetUp_() {
 }
 
 function readTemplate_() {
-  const url = SITE + encodeURI(BOOK.TEMPLATE);
+  const url = SITE + BOOK.TEMPLATE;
   try {
     return JSON.parse(UrlFetchApp.fetch(url).getContentText());
   } catch (err) {
