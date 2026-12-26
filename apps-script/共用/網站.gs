@@ -7,7 +7,7 @@
 //   ledgerOptions_()            { types, methods, currencies }
 //   ledgerRates_()              { rates, rateNames }
 //   ledgerDebts_()              [{ from, to, amounts }]
-//   ledgerAddExpense_(x)        寫一筆消費，回傳每人分擔多少
+//   ledgerAddExpense_(x)        寫一筆消費。x.extraBy 是說好要多出錢的人，x.extra 是他們每人多出多少
 //   ledgerRemoveExpense_(x)     刪掉內容一樣的最後一筆消費
 //   ledgerAddRepayment_(x)      寫一筆還錢。x.settles 有值，代表剛好把那筆欠款還清
 //   ledgerRemoveRepayment_(x)   刪掉內容一樣的最後一筆還錢
@@ -72,7 +72,13 @@ function webSaveExpense(key, id, data) {
     if (x.payer) pick_(x.payer, names);
     x.share = names.filter(n => (data.share || []).includes(n));
     if (!x.share.length) throw new Error('請選誰要一起分。');
-    return { each: ledgerAddExpense_(x) };
+    x.extraBy = x.share.filter(n => x.extraBy.includes(n));
+    if (x.extraBy.length !== new Set(data.extraBy || []).size) throw new Error('多出錢的人也要在一起分的名單裡。');
+    if (x.extraBy.length > 0 !== x.extra > 0) throw new Error(x.extra ? '請選誰要多出。' : '請填多出多少。');
+    const each = (x.amount - x.extra * x.extraBy.length) / x.share.length;
+    if (each < 0) throw new Error('多出的錢加起來超過總金額了。');
+    ledgerAddExpense_(x);
+    return { each: each }; // 沒有多出的人要分擔多少
   });
 }
 
@@ -156,7 +162,8 @@ function webState_() {
 function cleanExpense_(data) {
   return {
     date: cleanDate_(data.date), item: cleanText_(data.item, 40), type: cleanText_(data.type, 20), amount: cleanAmount_(data.amount),
-    currency: cleanText_(data.currency, 20), pay: cleanText_(data.pay, 20), payer: cleanText_(data.payer, 40)
+    currency: cleanText_(data.currency, 20), pay: cleanText_(data.pay, 20), payer: cleanText_(data.payer, 40),
+    extraBy: (data.extraBy || []).map(n => cleanText_(n, 40)), extra: data.extra ? cleanAmount_(data.extra) : 0
   };
 }
 

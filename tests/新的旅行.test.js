@@ -100,6 +100,25 @@ test('八個人記帳、部分還錢、還清、取消', () => {
   assert.equal(g.sheet('分帳消費').getLastRow(), 3);
 });
 
+test('說好多出一點的人先多出，剩下的平分', () => {
+  const g = fakeGoogle(bank), all = [...'甲乙丙丁戊'], x = { amount: 32000, currency: '台幣', payer: '甲', share: all, extraBy: ['丁'], extra: 3000, item: '飯店' };
+  all.forEach((n, i) => g.sheet('分帳設定').getRange(i + 2, 1).setValue(n));
+  const owe = (s, n, c = '台幣') => s.debts.filter(d => d.from === n).reduce((t, d) => t + d.amounts[c], 0);
+  let r = g.spend(x);
+  assert.equal(r.each, 5800); near(owe(r.state, '丁'), 8800); near(owe(r.state, '乙'), 5800); near(owe(r.state, '丁', '日圓'), 44000);
+  g.set(5, 1, '小丁'); near(owe(g.post('webLoad'), '小丁'), 8800); // 改名字也會跟著改
+  g.set(5, 1, '丁');
+  g.post('webUndoExpense', 'u2', { type: '餐飲', pay: '現金', date: '2027-02-21', ...x }); assert.equal(g.post('webLoad').debts.length, 0);
+  r = g.spend({ ...x, extraBy: ['丙', '丁'], extra: 1000 }); assert.equal(r.each, 6000); near(owe(r.state, '丙'), 7000);
+  r = g.spend({ ...x, payer: '丁' }); near(owe(r.state, '乙'), 11800); // 多出的人自己先付
+  assert.throws(() => g.spend({ ...x, extra: 32001 }), /超過總金額/);
+  assert.throws(() => g.spend({ ...x, share: ['甲', '乙'] }), /名單裡/);
+  assert.throws(() => g.spend({ ...x, extra: 0 }), /多出多少/);
+  const s = g.sheet('分帳消費'), at = h => s.data[0].indexOf(h) + 1;
+  s.getRange(2, at('每人多出多少')).setValue(''); g.post('webLoad');
+  assert(g.sheet('分帳結果').data.flat().some(v => String(v).includes('分帳消費 第 2 列')));
+});
+
 test('同一筆送兩次只記一次', () => {
   const g = fakeGoogle(bank), x = { amount: 100, payer: '小明', share: ['小明', '小華'], type: '餐飲', pay: '現金', date: '2027-02-21', currency: '日圓', item: '水' };
   g.post('webSaveExpense', 'same', x); g.post('webSaveExpense', 'same', x);

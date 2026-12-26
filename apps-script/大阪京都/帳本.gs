@@ -41,19 +41,21 @@ function ledgerAddExpense_(x) {
   // 項目前面加單引號，試算表才不會把文字當成公式或日期
   sheet.getRange(row, EXPENSE.DATE, 1, 6).setValues([[x.date, "'" + x.item, x.type, x.amount, x.currency, x.pay]]);
   sheet.getRange(row, EXPENSE.PAYER, 1, 1 + MEMBER_COUNT).setValues([[x.payer || LEDGER.NOBODY].concat(ledgerMembers_().map(n => x.share.includes(n)))]);
+  sheet.getRange(row, EXPENSE.EXTRA_BY, 1, 2).setValues([[x.extraBy.join(', '), x.extra || '']]);
   completeExpense_(book, sheet, row, false, false);
-  return x.amount / x.share.length;
 }
 
 function ledgerRemoveExpense_(x) {
   const sheet = SpreadsheetApp.getActive().getSheetByName(EXPENSE.SHEET);
-  const row = lastMatch_(sheet, EXPENSE.FIRST_ROW, EXPENSE.PAYER, x.date, [
+  const row = lastMatch_(sheet, EXPENSE.FIRST_ROW, EXPENSE.EXTRA, x.date, [
     [EXPENSE.ITEM, x.item], [EXPENSE.TYPE, x.type], [EXPENSE.AMOUNT, x.amount],
-    [EXPENSE.CURRENCY, x.currency], [EXPENSE.PAY, x.pay], [EXPENSE.PAYER, x.payer || LEDGER.NOBODY]]);
+    [EXPENSE.CURRENCY, x.currency], [EXPENSE.PAY, x.pay], [EXPENSE.PAYER, x.payer || LEDGER.NOBODY],
+    [EXPENSE.EXTRA_BY, x.extraBy.join(', ')], [EXPENSE.EXTRA, x.extra || '']]);
   sheet.getRange(row, EXPENSE.DATE, 1, EXPENSE.RATE).clearContent();
   sheet.getRange(row, EXPENSE.RATE).clearNote();
   sheet.getRange(row, EXPENSE.PAYER).clearContent();
   sheet.getRange(row, EXPENSE.MEMBER, 1, MEMBER_COUNT).setValues([new Array(MEMBER_COUNT).fill(false)]);
+  sheet.getRange(row, EXPENSE.EXTRA_BY, 1, 2).clearContent();
 }
 
 function ledgerAddRepayment_(x) {

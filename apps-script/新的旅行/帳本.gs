@@ -11,7 +11,7 @@ const BOOK = {
   LISTS: { MEMBER: '成員', TYPE: '消費類別', METHOD: '還錢方式', NAME: '設定', VALUE: '內容', ABOUT: '說明' },
   ROWS: 1000
 };
-const EXPENSE_HEADERS = ['日期', '項目', '類別', '金額', '幣別', '付款方式', '匯率', '匯率來源', '誰先付', '誰要一起分', '備註', '證據'];
+const EXPENSE_HEADERS = ['日期', '項目', '類別', '金額', '幣別', '付款方式', '匯率', '匯率來源', '誰先付', '誰要一起分', '誰多出', '每人多出多少', '備註', '證據'];
 const REPAY_HEADERS = ['日期', '誰給', '給誰', '金額', '幣別', '匯率', '匯率來源', '怎麼給', '備註', '證據'];
 const CURRENCIES = ['日圓（JPY）', '韓元（KRW）', '美金（USD）', '歐元（EUR）', '英鎊（GBP）', '泰銖（THB）', '馬來幣（MYR）', '新加坡幣（SGD）',
   '越南盾（VND）', '港幣（HKD）', '人民幣（CNY）', '澳幣（AUD）', '台幣（TWD）'];
@@ -59,6 +59,8 @@ function ledgerSetUp_() {
     choose_(column_(sheet, '付款方式'), PAYS);
     sheet.setColumnWidth(EXPENSE_HEADERS.indexOf('項目') + 1, 200).setColumnWidth(EXPENSE_HEADERS.indexOf('誰要一起分') + 1, 260);
     sheet.getRange(1, position_(sheet, '誰要一起分')).setNote('名字中間用「、」隔開');
+    sheet.getRange(1, position_(sheet, '誰多出')).setNote('說好要多出錢的人，例如加價住單人房。名字中間用「、」隔開，沒有就空著');
+    sheet.getRange(1, position_(sheet, '每人多出多少')).setNote('比其他人多出多少，幣別跟「金額」一樣。先扣掉多出的，剩下的大家平分');
     sheet.getRange(1, position_(sheet, '誰先付')).setNote('大家當場各付各的，就填「' + BOOK.NOBODY + '」');
     chooseFrom_(column_(sheet, '類別'), names.getRange('B2:B'));
   });
@@ -238,14 +240,18 @@ function balance_() {
   const used = r => ['日期', '項目', '誰給', '金額'].some(h => r[h] !== undefined && r[h] !== '');
   readRows_(BOOK.EXPENSE, EXPENSE_HEADERS).filter(used).forEach(r => {
     const m = both(r), payer = String(r['誰先付']).trim(), share = splitNames_(r['誰要一起分']);
-    if (!m || !share.length || share.some(n => !people[n]) || (payer !== BOOK.NOBODY && !people[payer])) return skipped.push(BOOK.EXPENSE + ' 第 ' + r.row + ' 列');
+    const extraBy = splitNames_(r['誰多出']), extra = r['每人多出多少'] === '' ? 0 : r['每人多出多少'];
+    const each = (r['金額'] - extra * extraBy.length) / share.length; // 沒有多出的人要分擔多少
+    const agreed = typeof extra === 'number' && extra >= 0 && extraBy.length > 0 === extra > 0 && extraBy.every(n => share.includes(n)) && each >= 0;
+    if (!m || !agreed || !share.length || share.some(n => !people[n]) || (payer !== BOOK.NOBODY && !people[payer])) return skipped.push(BOOK.EXPENSE + ' 第 ' + r.row + ' 列');
     total += m.home;
     share.forEach(n => {
       const p = people[n];
-      p.share += m.home / share.length;
-      if (payer === BOOK.NOBODY) { p.paid += m.home / share.length; return; }
-      p.home -= m.home / share.length;
-      p.there -= m.there / share.length;
+      const part = (each + (extraBy.includes(n) ? extra : 0)) / r['金額'];
+      p.share += m.home * part;
+      if (payer === BOOK.NOBODY) { p.paid += m.home * part; return; }
+      p.home -= m.home * part;
+      p.there -= m.there * part;
     });
     if (payer === BOOK.NOBODY) return;
     people[payer].paid += m.home;
@@ -329,10 +335,10 @@ function ledgerAddExpense_(x) {
   addRow_(BOOK.EXPENSE, EXPENSE_HEADERS, {
     '日期': x.date, '項目': x.item, '類別': x.type, '金額': x.amount, '幣別': x.currency, '付款方式': x.pay,
     '匯率': found ? found.rate : '', '匯率來源': found ? found.source : '',
-    '誰先付': x.payer || BOOK.NOBODY, '誰要一起分': x.share.join('、')
+    '誰先付': x.payer || BOOK.NOBODY, '誰要一起分': x.share.join('、'),
+    '誰多出': x.extraBy.join('、'), '每人多出多少': x.extra || ''
   });
   writeResult_();
-  return x.amount / x.share.length;
 }
 
 function ledgerAddRepayment_(x) {
@@ -358,7 +364,8 @@ function removeRow_(name, headers, day, wanted) {
 
 function ledgerRemoveExpense_(x) {
   removeRow_(BOOK.EXPENSE, EXPENSE_HEADERS, x.date, {
-    '項目': x.item, '類別': x.type, '金額': x.amount, '幣別': x.currency, '付款方式': x.pay, '誰先付': x.payer || BOOK.NOBODY
+    '項目': x.item, '類別': x.type, '金額': x.amount, '幣別': x.currency, '付款方式': x.pay, '誰先付': x.payer || BOOK.NOBODY,
+    '誰多出': x.extraBy.join('、'), '每人多出多少': x.extra || ''
   });
 }
 
@@ -397,6 +404,7 @@ function renameMember_(e) {
   };
   replace(BOOK.EXPENSE, '誰先付');
   replace(BOOK.EXPENSE, '誰要一起分');
+  replace(BOOK.EXPENSE, '誰多出');
   replace(BOOK.REPAY, '誰給');
   replace(BOOK.REPAY, '給誰');
 }
