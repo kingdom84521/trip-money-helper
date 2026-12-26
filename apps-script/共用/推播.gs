@@ -8,7 +8,6 @@
 const N0 = BigInt(0), N1 = BigInt(1), N2 = BigInt(2), N3 = BigInt(3), N4 = BigInt(4), N8 = BigInt(8), N127 = BigInt(127);
 
 const PUSH = {
-  SITE: 'https://kingdom84521.github.io/trip-split/',
   PRIVATE: 'push_private', PUBLIC: 'push_public', PHONE: 'phone_',
   HOSTS: /^https:\/\/(fcm\.googleapis\.com|jmt17\.google\.com|[\w-]+\.push\.apple\.com|updates\.push\.services\.mozilla\.com|[\w.-]+\.notify\.windows\.com)\//
 };
@@ -25,7 +24,7 @@ function setUpPush_() {
 
 function webSavePhone(key, name, sub) {
   checkKey_(key);
-  const slot = memberNames_(SpreadsheetApp.getActive()).indexOf(name);
+  const slot = ledgerMembers_().indexOf(name);
   if (slot < 0) throw new Error('找不到這個名字，請重新整理網頁。');
   const endpoint = String((sub && sub.endpoint) || '');
   const keys = (sub && sub.keys) || {};
@@ -44,7 +43,7 @@ function webRemovePhone(key, endpoint) {
 
 function webTestPush(key, name) {
   checkKey_(key);
-  const slot = memberNames_(SpreadsheetApp.getActive()).indexOf(name);
+  const slot = ledgerMembers_().indexOf(name);
   const result = pushTo_(slot, '通知可以用了', '有人給你錢的時候，會像這樣通知你。');
   if (result.status !== 'sent') throw new Error('沒有送出去（' + (result.codes.join('、') || '這個人還沒有允許通知') + '）。請關掉通知，再重新允許一次。');
   return {};
@@ -54,14 +53,15 @@ function webTestPush(key, name) {
 
 // 通知收錢的人。送不出去也不影響記帳
 // 回傳：sent 送了、self 收錢的人自己記的、none 還沒允許通知、failed 送失敗
-function notifyPayee_(book, names, r) {
-  if (r.by === r.to) return 'self';
+function notifyPayee_(x, by) {
+  if (by === x.to) return 'self';
   try {
-    const debt = webDebts_(book).find(d => d.from === r.from && d.to === r.to);
-    const amount = n => Math.round(n).toLocaleString('en-US');
-    return pushTo_(names.indexOf(r.to),
-      r.from + '給了你 ' + amount(r.amount) + ' ' + WEB.CURRENCIES.find(c => c.name === r.currency).unit,
-      '用' + r.method + '給的。' + (debt ? '還要給你 ' + amount(debt.jpy) + ' ' + WEB.CURRENCIES[0].unit + '，或 ' + amount(debt.twd) + ' ' + WEB.CURRENCIES[1].unit + '。' : '現在沒有欠你錢了。')).status;
+    const currencies = ledgerOptions_().currencies;
+    const show = (n, c) => Number(n).toLocaleString('en-US', { maximumFractionDigits: c.digits }) + ' ' + c.unit;
+    const debt = ledgerDebts_().find(d => d.from === x.from && d.to === x.to);
+    return pushTo_(ledgerMembers_().indexOf(x.to),
+      x.from + '給了你 ' + show(x.amount, currencies.find(c => c.name === x.currency)),
+      '用' + x.method + '給的。' + (debt ? '還要給你 ' + currencies.map(c => show(debt.amounts[c.name], c)).join('，或 ') + '。' : '現在沒有欠你錢了。')).status;
   } catch (err) {
     console.error(err);
     return 'failed';
@@ -95,7 +95,7 @@ function phoneKey_(endpoint) {
 function pushRequest_(sub, text, privateKey, publicKey, now) {
   const part = o => toUrl64_(utf8_(JSON.stringify(o)));
   const origin = sub.endpoint.match(/^https:\/\/[^/]+/)[0];
-  const unsigned = part({ typ: 'JWT', alg: 'ES256' }) + '.' + part({ aud: origin, exp: Math.floor(now / 1000) + 43200, sub: PUSH.SITE });
+  const unsigned = part({ typ: 'JWT', alg: 'ES256' }) + '.' + part({ aud: origin, exp: Math.floor(now / 1000) + 43200, sub: SITE });
   const token = unsigned + '.' + toUrl64_(ecSign_(bytesToBig_(fromUrl64_(privateKey)), sha256_(utf8_(unsigned))));
   return {
     url: sub.endpoint, method: 'post', contentType: 'application/octet-stream', muteHttpExceptions: true,
