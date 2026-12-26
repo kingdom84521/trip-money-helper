@@ -51,7 +51,7 @@ function fakeGoogle(bankRows) {
     ContentService: { MimeType: {}, createTextOutput: t => ({ setMimeType: () => JSON.parse(t) }) },
     UrlFetchApp: { getRequest() {}, fetch: u => { books.fetched.push(u); if (!bankRows) throw new Error('連不上'); return { getContentText: () => JSON.stringify({ data: bankRows }) }; }, fetchAll: rs => rs.map(r => { books.fetched.push(r.url); return { getResponseCode: () => 201 }; }) },
     Utilities: {
-      DigestAlgorithm: {}, getUuid: () => crypto.randomUUID(), formatDate: d => day(d), newBlob: t => ({ getBytes: () => bytes(Buffer.from(t)) }),
+      DigestAlgorithm: {}, getUuid: () => crypto.randomUUID(), formatDate: (d, _, f) => f === 'yyyy-MM-dd' ? day(d).split('/').map(n => n.padStart(2, '0')).join('-') : day(d), newBlob: t => ({ getBytes: () => bytes(Buffer.from(t)) }),
       computeDigest: (_, b) => bytes(crypto.createHash('sha256').update(buffer(b)).digest()), computeHmacSha256Signature: (v, k) => bytes(crypto.createHmac('sha256', buffer(k)).update(buffer(v)).digest()),
       base64EncodeWebSafe: b => buffer(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_'), base64DecodeWebSafe: t => bytes(Buffer.from(t, 'base64url'))
     }
@@ -117,6 +117,25 @@ test('說好多出一點的人先多出，剩下的平分', () => {
   const s = g.sheet('分帳消費'), at = h => s.data[0].indexOf(h) + 1;
   s.getRange(2, at('每人多出多少')).setValue(''); g.post('webLoad');
   assert(g.sheet('分帳結果').data.flat().some(v => String(v).includes('分帳消費 第 2 列')));
+});
+
+test('還沒付的先記下來，付了才算誰欠誰', () => {
+  const g = fakeGoogle(bank), all = ['小明', '小華'], s = g.sheet('分帳消費'), at = h => s.data[0].indexOf(h) + 1;
+  let r = g.spend({ amount: 10000, payer: '', planned: true, share: all, extraBy: ['小華'], extra: 2000, item: '旅館' });
+  assert.equal(r.state.debts.length, 0); assert.equal(r.state.planned.length, 1);
+  assert(g.sheet('分帳結果').data.flat().includes('1,200 元')); // (10000-2000)/2+2000 日圓
+  assert(!g.sheet('分帳結果').data.flat().some(v => String(v).includes('不完整')));
+  s.getRange(2, at('備註')).setValue('訂單');
+  const plan = JSON.parse(JSON.stringify(r.state.planned[0])), paid = { type: '餐飲', pay: '刷卡', currency: '日圓', item: '旅館', date: '2027-02-22', amount: 11000, payer: '小明', share: all, extraBy: ['小華'], extra: 2000 };
+  r = g.spend({ ...paid, plan });
+  assert.equal(s.getLastRow(), 2); assert.equal(s.getRange(2, at('備註')).getValue(), '訂單'); assert.equal(s.getRange(2, at('匯率')).getValue(), 0.198);
+  assert.equal(r.state.planned.length, 0); near(r.state.debts[0].amounts['日圓'], 6500);
+  r = g.spend({ ...plan, plan: paid }); assert.equal(r.state.debts.length, 0); assert.equal(r.state.planned.length, 1); // 反悔
+  g.post('webUndoExpense', 'u3', plan); assert.equal(g.post('webLoad').planned.length, 0);
+  assert.throws(() => g.spend({ ...paid, planned: true }), /還沒付錢/);
+  g.spend({ ...plan }); const cell = s.getRange(2, at('誰先付')); cell.setValue('小明');
+  g.context.X.onEdit({ range: cell, oldValue: '還沒付', value: '小明' }); assert.equal(s.getRange(2, at('匯率')).getValue(), '');
+  assert.equal(g.post('webLoad').debts.length, 1);
 });
 
 test('同一筆送兩次只記一次', () => {

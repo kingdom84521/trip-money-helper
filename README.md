@@ -60,13 +60,15 @@ https://kingdom84521.github.io/trip-split/?s=部署作業ID&k=通行碼
 
 有人說好要多出一點的時候（例如加價住單人房），在「誰多出」填名字、「每人多出多少」填比其他人多的錢。程式會先扣掉多出的部分，剩下的再由大家平分。在網站上記也可以。
 
+已經說好、但還沒付錢的消費可以先記下來，「誰先付」填「還沒付」。它不會算進誰欠誰，只會列出到時候每個人要出多少。付了再改成付錢的人，匯率會用付錢那一天的。
+
 匯率來源可以選「台灣銀行」（只能換算成台幣）、「Google 財經」或「自己填」。每一筆消費會存下當天的匯率，之後匯率變動不會影響以前的紀錄。
 
 ## 資料格式
 
 帳不想照上面的方式存，也可以自己寫一個 `帳本.gs`，要提供哪些函式寫在 `共用/網站.gs` 最上面。連 Apps Script 都想自己寫的話，只要用同樣的格式回答就可以。網站會用 POST 送 `{ key, name, args }`，回答 `{ value }` 或 `{ error }`。
 
-`webSaveExpense` 的 `args` 是 `[id, { amount, currency, item, type, pay, date, payer, share, extraBy, extra }]`。`extraBy` 是說好要多出錢的人，`extra` 是他們每人比其他人多出多少。回答的 `each` 是沒有多出的人要分擔多少。
+`webSaveExpense` 的 `args` 是 `[id, { amount, currency, item, type, pay, date, payer, share, extraBy, extra }]`。`extraBy` 是說好要多出錢的人，`extra` 是他們每人比其他人多出多少。`planned: true` 是還沒付錢，先記下來；付錢時把原本那一筆放在 `plan` 一起送，會直接改寫它。回答的 `each` 是沒有多出的人要分擔多少。
 
 `webLoad` 回答的內容：
 
@@ -83,6 +85,7 @@ https://kingdom84521.github.io/trip-split/?s=部署作業ID&k=通行碼
   rates: { 現金: 0.2, 刷卡: 0.2 },   // 1 塊當地的錢換多少自己國家的錢
   rateNames: { 現金: '匯率的名稱', 刷卡: '匯率的名稱' },
   debts: [{ from: '小華', to: '小明', amounts: { 日圓: 1000, 台幣: 200 } }],
+  planned: [],                       // 還沒付錢的消費，格式跟 webSaveExpense 送的一樣
   pushKey: '通知用的公開金鑰'         // 沒有就不會顯示通知的設定
 }
 ```
