@@ -68,10 +68,10 @@ async function api(url, method, body) {
   let res;
   try {
     res = await fetch(url, { method: method || 'GET', headers: { Authorization: 'Bearer ' + link.token, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
-  } catch (e) { throw new Error('現在連不上，請看一下網路。'); }
+  } catch (e) { throw Object.assign(new Error('現在連不上，請看一下網路。'), { again: true }); }
   if (res.ok) return res.json();
   if (res.status === 401) { link.until = 0; saveLink(); }
-  throw Object.assign(new Error(res.status === 401 ? '要重新連接。' : 'Google 試算表暫時沒有回應，等一下會再試。'), { status: res.status });
+  throw Object.assign(new Error(res.status === 401 ? '要重新連接。' : 'Google 試算表暫時沒有回應，等一下會再試。'), { status: res.status, again: res.status !== 401 });
 }
 
 // 找以前建立過的那一份，沒有才開新的
@@ -110,36 +110,48 @@ async function syncSheet(headers, makeLines, bring) {
   if (syncing || !link.token || tokenLeft() < 10000) return false;
   syncing = true;
   try {
-    if (!link.file) await findFile();
-    const at = await prepareTab(headers.concat(GOOGLE.ID, GOOGLE.BACKUP));
-    const names = at.rows[0].map(String), idAt = names.indexOf(GOOGLE.ID), backupAt = names.indexOf(GOOGLE.BACKUP);
-    if (idAt < 0 || backupAt < 0) throw new Error('試算表的「' + GOOGLE.ID + '」或「' + GOOGLE.BACKUP + '」欄不見了，請把它復原。');
-    bring(at.rows.slice(1).filter(r => r[backupAt] && !link.removed.includes(r[idAt])).map(r => { try { return JSON.parse(r[backupAt]); } catch (e) { return null; } }).filter(Boolean));
-    const rowOf = {};
-    at.rows.forEach((r, i) => { if (i && r[idAt]) rowOf[r[idAt]] = i + 1; });
-    const lines = makeLines(), writes = [], sent = {};
-    // 先在現有內容的下面加新的，再改舊的
-    let next = at.rows.length;
-    lines.forEach(l => {
-      const text = JSON.stringify(l.cells);
-      sent[l.id] = text;
-      if (link.sent[l.id] === text) return; // 沒有變。自己在試算表刪掉的那一列也不會再寫回去
-      if (rowOf[l.id] && l.cells[GOOGLE.BACKUP] && at.rows[rowOf[l.id] - 1][backupAt] === l.cells[GOOGLE.BACKUP]) return; // 剛從試算表帶回來的
-      const row = rowOf[l.id] || ++next;
-      const all = { ...l.cells, [GOOGLE.ID]: l.id };
-      names.forEach((n, i) => { if (n in all) writes.push({ range: at.range + letter(i) + row, values: [[cell(all[n])]] }); });
-    });
-    if (next > at.height) await api(SHEETS + link.file + ':batchUpdate', 'POST', { requests: [{ appendDimension: { sheetId: GOOGLE.TAB_ID, dimension: 'ROWS', length: next - at.height + 200 } }] });
-    if (writes.length) await api(SHEETS + link.file + '/values:batchUpdate', 'POST', { valueInputOption: 'USER_ENTERED', data: writes });
-    const removed = link.removed.slice();
-    const gone = removed.concat(Object.keys(link.sent).filter(id => !(id in sent) && !keepsRow(id))).map(id => rowOf[id]).filter(Boolean).sort((a, b) => b - a);
-    if (gone.length) await api(SHEETS + link.file + ':batchUpdate', 'POST', { requests: gone.map(r => ({ deleteDimension: { range: { sheetId: GOOGLE.TAB_ID, dimension: 'ROWS', startIndex: r - 1, endIndex: r } } })) });
-    link.removed = link.removed.filter(id => !removed.includes(id)); link.sent = sent; link.at = Date.now(); syncError = '';
-    saveLink();
-    return true;
+    // 剛建立的試算表，Google 有時候要過幾秒才準備好，所以先自己再試幾次。每次都從頭讀，不會重複寫
+    for (let wait = 1000; ; wait *= 2) {
+      try { return await syncOnce(headers, makeLines, bring); } catch (e) {
+        if (!e.again || wait > 8000 || !navigator.onLine) throw e;
+        await new Promise(ok => setTimeout(ok, wait));
+      }
+    }
   } catch (e) {
-    if (e.status === 404) { link.file = ''; link.sent = {}; saveLink(); } // 那份試算表被刪掉了，下次開新的
+    if (e.status === 404 && await fileGone()) { link.file = ''; link.sent = {}; saveLink(); } // 那份試算表被刪掉了，下次開新的
     syncError = e.message;
     return false;
   } finally { syncing = false; }
+}
+async function fileGone() {
+  try { await api(DRIVE + 'files/' + link.file + '?fields=id'); return false; } catch (e) { return e.status === 404; }
+}
+async function syncOnce(headers, makeLines, bring) {
+  if (!link.file) await findFile();
+  const at = await prepareTab(headers.concat(GOOGLE.ID, GOOGLE.BACKUP));
+  const names = at.rows[0].map(String), idAt = names.indexOf(GOOGLE.ID), backupAt = names.indexOf(GOOGLE.BACKUP);
+  if (idAt < 0 || backupAt < 0) throw new Error('試算表的「' + GOOGLE.ID + '」或「' + GOOGLE.BACKUP + '」欄不見了，請把它復原。');
+  bring(at.rows.slice(1).filter(r => r[backupAt] && !link.removed.includes(r[idAt])).map(r => { try { return JSON.parse(r[backupAt]); } catch (e) { return null; } }).filter(Boolean));
+  const rowOf = {};
+  at.rows.forEach((r, i) => { if (i && r[idAt]) rowOf[r[idAt]] = i + 1; });
+  const lines = makeLines(), writes = [], sent = {};
+  // 先在現有內容的下面加新的，再改舊的
+  let next = at.rows.length;
+  lines.forEach(l => {
+    const text = JSON.stringify(l.cells);
+    sent[l.id] = text;
+    if (link.sent[l.id] === text) return; // 沒有變。自己在試算表刪掉的那一列也不會再寫回去
+    if (rowOf[l.id] && l.cells[GOOGLE.BACKUP] && at.rows[rowOf[l.id] - 1][backupAt] === l.cells[GOOGLE.BACKUP]) return; // 剛從試算表帶回來的
+    const row = rowOf[l.id] || ++next;
+    const all = { ...l.cells, [GOOGLE.ID]: l.id };
+    names.forEach((n, i) => { if (n in all) writes.push({ range: at.range + letter(i) + row, values: [[cell(all[n])]] }); });
+  });
+  if (next > at.height) await api(SHEETS + link.file + ':batchUpdate', 'POST', { requests: [{ appendDimension: { sheetId: GOOGLE.TAB_ID, dimension: 'ROWS', length: next - at.height + 200 } }] });
+  if (writes.length) await api(SHEETS + link.file + '/values:batchUpdate', 'POST', { valueInputOption: 'USER_ENTERED', data: writes });
+  const removed = link.removed.slice();
+  const gone = removed.concat(Object.keys(link.sent).filter(id => !(id in sent) && !keepsRow(id))).map(id => rowOf[id]).filter(Boolean).sort((a, b) => b - a);
+  if (gone.length) await api(SHEETS + link.file + ':batchUpdate', 'POST', { requests: gone.map(r => ({ deleteDimension: { range: { sheetId: GOOGLE.TAB_ID, dimension: 'ROWS', startIndex: r - 1, endIndex: r } } })) });
+  link.removed = link.removed.filter(id => !removed.includes(id)); link.sent = sent; link.at = Date.now(); syncError = '';
+  saveLink();
+  return true;
 }
