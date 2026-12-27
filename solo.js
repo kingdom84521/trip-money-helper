@@ -232,7 +232,7 @@ function soloView() {
 function newRecord() {
   const t = myTrips()[0];
   return { id: newId(), amount: '', currency: foreign(), out: foreign(), item: '', type: '', pay: PAYS[0], date: today(), rate: 0,
-    split: false, trip: t ? t.id : '', paid: '全部', mine: '', mineCurrency: '', share: t ? stateOf(t).names.slice() : [], flag: false, opened: null,
+    split: false, trip: t ? t.id : '', paid: '全部', mine: '', mineCurrency: '', changed: false, share: t ? stateOf(t).names.slice() : [], flag: false, opened: null,
     refund: false, store: '', tax: TAXES[0], low: '', fee: '', feeUnit: '%', customs: false };
 }
 const convertNow = r => (n, c) => byRate(n, c, r.pay);
@@ -272,7 +272,7 @@ function ownBox() {
 
 // ----- 修改 -----
 let cameFrom = ''; // 從哪一團點進來改的，改完要回去
-function openEdit(r) { edit = JSON.parse(JSON.stringify(r)); cameFrom = trip ? trip.id : ''; solo('edit'); }
+function openEdit(r) { edit = { ...JSON.parse(JSON.stringify(r)), changed: r.paid !== '全部' }; cameFrom = trip ? trip.id : ''; solo('edit'); }
 function leaveEdit() {
   const t = trips().find(x => x.id === cameFrom);
   if (!t) return solo('solo');
@@ -286,7 +286,10 @@ const splitPart = r => JSON.stringify([num(r.amount), r.currency, r.item.trim(),
 function editView() {
   const r = edit, old = records.find(x => x.id === r.id), t = tripOf(r), state = stateOf(t), last = h('footer', {});
   const each = h('b', {}), back = h('b', {});
+  const mine = mineBox(r, () => refresh(), convertNow(r));
   const refresh = () => {
+    mine.follow();
+    r.paid = paidKind(r, partOf(r));
     each.textContent = r.flag ? '多出待認領' : r.share.length ? cash(num(r.amount) / r.share.length, r.currency) : '—';
     back.textContent = refundOf(r).toLocaleString('en-US') + ' ' + YEN;
     const same = r.opened && old && splitPart(old) === splitPart(r);
@@ -307,8 +310,7 @@ function editView() {
       h('div', { class: 'grid', style: 'grid-template-columns:repeat(2,minmax(0,1fr));gap:12px' }, field('怎麼付', chips(PAYS, r.pay, v => { r.pay = v; r.rate = 0; }, 2)), date),
       myTrips().length > 0 && h('section', { class: 'box' }, toggle('分帳', r.split, v => { r.split = v; if (v && !state) pickTrip(r, myTrips()[0].id); }),
         r.split && state && [myTrips().length > 1 ? chips(myTrips().map(x => x.title), t.title, v => pickTrip(r, myTrips().find(x => x.title === v).id), 1, true) : h('p', { class: 'muted' }, t.title),
-          chips(['我全付', '付一部分', '還沒付'], { 全部: '我全付', 一部分: '付一部分' }[r.paid] || r.paid, v => pick('paid', { 我全付: '全部', 付一部分: '一部分' }[v] || v), 3, true),
-          r.paid === '一部分' && smallAmount('我付了多少', r.mine, r.mineCurrency || r.currency, v => { r.mine = v; refresh(); }, c => { r.mineCurrency = c; }),
+          field('我付了', mine.box),
           chips(state.names, r.share, v => { r.share = r.share.includes(v) ? r.share.filter(n => n !== v) : state.names.filter(n => n === v || r.share.includes(n)); }, row(state.names), true),
           check('有人要多出', r.flag, v => pick('flag', v)),
           h('div', { class: 'line' }, h('span', {}, '每人'), each)]),
@@ -351,7 +353,7 @@ async function putIn(r) {
 }
 function saveEdit(opening) {
   const r = edit, old = records.find(x => x.id === r.id);
-  const need = opening && [!r.item.trim() && '請填買了什麼。', !r.type && '請選類別。', r.paid === '一部分' && !num(r.mine) && '請填你付了多少。', r.paid === '一部分' && partOf(r) > num(r.amount) * 1.001 && '你付的錢超過總金額了。', !r.share.length && '請選誰要一起分。'].find(Boolean);
+  const need = opening && [!r.item.trim() && '請填買了什麼。', !r.type && '請選類別。', r.changed && partOf(r) > num(r.amount) * 1.001 && '你付的錢超過總金額了。', !r.share.length && '請選誰要一起分。'].find(Boolean);
   error = !num(r.amount) ? '請先填金額。' : !r.date ? '請選哪一天。' : need || '';
   if (error) { draw(true); document.querySelector('.error').scrollIntoView({ block: 'center' }); return; }
   renew();

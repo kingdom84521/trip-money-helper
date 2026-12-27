@@ -90,7 +90,7 @@ function owed(a, b, currency) { // a 還欠 b 多少，b 欠 a 就是負數
   return of(debt(a, b)) - of(debt(b, a));
 }
 function newSpend() {
-  return { id: newId(), amount: '', currency: data.currencies[0].name, item: '', type: data.types[0], pay: PAYS[0], date: today(), paid: '全部', mine: '', mineCurrency: '', settled: false, share: data.names.slice(), flag: false, own: false, refund: false };
+  return { id: newId(), amount: '', currency: data.currencies[0].name, item: '', type: data.types[0], pay: PAYS[0], date: today(), paid: '全部', mine: '', mineCurrency: '', changed: false, settled: false, share: data.names.slice(), flag: false, own: false, refund: false };
 }
 function newRepay(from, to) {
   const first = data.debts.find(d => d.from === me) || data.debts[0];
@@ -191,9 +191,21 @@ function mineView() {
 
 // ----- 記一筆消費 -----
 function paidByMe(s) { // 自己付了多少，換成跟總金額一樣的幣別
-  if (s.settled || s.paid === '全部') return num(s.amount);
+  if (s.settled || !s.changed) return num(s.amount);
   const c = s.mineCurrency || s.currency;
-  return s.paid === '還沒付' ? 0 : c === s.currency ? num(s.mine) : convertTo(num(s.mine), s.currency, ratePay(s));
+  return c === s.currency ? num(s.mine) : convertTo(num(s.mine), s.currency, ratePay(s));
+}
+// 是付清、付一部分還是還沒付，看數字就知道。沒有改過（changed）就是全付，會跟著總金額變
+function paidKind(s, mine) {
+  const near = (s.mineCurrency || s.currency) === s.currency ? 0 : num(s.amount) * 0.001; // 換算幣別會有零頭
+  return !s.changed ? '全部' : mine <= 0 ? '還沒付' : mine >= num(s.amount) - near ? '全部' : '一部分';
+}
+function mineBox(s, refresh, convert) {
+  const show = () => (s.changed ? s.mine : s.amount), now = s.changed ? s.mineCurrency || s.currency : s.currency;
+  const box = smallAmount('我付了多少', show(), now, v => { s.mineCurrency = now; s.mine = v; s.changed = true; refresh(); },
+    c => { if (c !== now) { s.mine = num(show()) ? convert(num(show()), c) : ''; s.mineCurrency = c; s.changed = true; } });
+  const input = box.querySelector('input');
+  return { box, follow: () => { if (!s.changed) input.value = s.amount; } };
 }
 // 小的金額輸入框，旁邊選幣別
 function smallAmount(label, value, currency, type, pick) {
@@ -207,7 +219,10 @@ function spendView() {
   const s = spend;
   const about = h('p', { class: 'soft' });
   const total = h('div', { class: 'total', 'aria-live': 'polite' });
+  const mine = mineBox(s, () => refresh(), (n, c) => byRate(n, c, ratePay(s)));
   const refresh = () => {
+    mine.follow();
+    s.paid = paidKind(s, paidByMe(s));
     const n = num(s.amount);
     const [foreign, home] = data.currencies.map(x => x.name);
     const pay = ratePay(s);
@@ -229,8 +244,7 @@ function spendView() {
       h('div', { class: 'field' }, h('label', { for: 'item' }, '買了什麼'), item),
       field('類別', chips(data.types, s.type, v => { s.type = v; }, 4)),
       !s.own && h('section', { class: 'box' }, h('h2', {}, '我付了'),
-        chips(['全部', '一部分', '還沒付'], s.settled ? '' : s.paid, v => { s.paid = v; s.settled = false; }, 3, true),
-        !s.settled && s.paid === '一部分' && smallAmount('我付了多少', s.mine, s.mineCurrency || s.currency, v => { s.mine = v; refresh(); }, c => { s.mineCurrency = c; }),
+        !s.settled && mine.box,
         check('各付各的', s.settled, v => { s.settled = v; })),
       h('div', { class: 'grid', style: 'grid-template-columns:repeat(2,minmax(0,1fr));gap:12px' },
         field('怎麼付', chips(PAYS, s.pay, v => { s.pay = v; s.kept = null; }, 2)), dateField(s)),
@@ -241,7 +255,7 @@ function spendView() {
 function saveSpend() {
   if (spend.own) return saveOwn(spend);
   const s = spend, part = !s.settled && s.paid === '一部分';
-  error = !num(s.amount) ? '請先填金額。' : !s.item.trim() ? '請填買了什麼。' : part && !num(s.mine) ? '請填你付了多少。' : part && paidByMe(s) > num(s.amount) * 1.001 ? '你付的錢超過總金額了。' : !s.date ? '請選哪一天。' : !s.share.length ? '請選誰要一起分。' : '';
+  error = !num(s.amount) ? '請先填金額。' : !s.item.trim() ? '請填買了什麼。' : !s.settled && paidByMe(s) > num(s.amount) * 1.001 ? '你付的錢超過總金額了。' : !s.date ? '請選哪一天。' : !s.share.length ? '請選誰要一起分。' : '';
   if (error) { draw(true); document.querySelector('.error').scrollIntoView({ block: 'center' }); return; }
   send(async () => {
     const open = !s.settled && s.paid !== '全部';
@@ -313,7 +327,7 @@ function orderView() {
     await call('webRemoveOrder', newId(), { ...order }, me);
     const all = o.payments.length === 1 ? o.payments[0] : { amount: fmt(o.payments.reduce((t, p) => t + inOrder(o, p), 0), c), currency: c };
     spend = { ...newSpend(), amount: typed(String(o.amount)), currency: c, item: o.item, type: o.type, pay: PAYS.includes(o.pay) ? o.pay : PAYS[0], date: o.date, share: o.share, flag: o.flag || extras.length > 0,
-      paid: !everyone ? '全部' : o.payments.length ? '一部分' : '還沒付', settled: !everyone && o.payer !== me, mine: o.payments.length ? typed(String(all.amount)) : '', mineCurrency: o.payments.length ? all.currency : '' };
+      paid: !everyone ? '全部' : o.payments.length ? '一部分' : '還沒付', changed: everyone, settled: !everyone && o.payer !== me, mine: o.payments.length ? typed(String(all.amount)) : '', mineCurrency: o.payments.length ? all.currency : '' };
     view = 'spend';
   }) }, '改這筆');
 
