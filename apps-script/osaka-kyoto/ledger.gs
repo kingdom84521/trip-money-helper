@@ -1,9 +1,12 @@
 // ===== 帳本：大阪京都 =====
-// 這份試算表比網站早做好，帳存在「消費紀錄」和「分帳」兩個分頁，誰欠誰由試算表的公式計算，最多五個人。
+// 這份試算表比網站早做好，帳存在「消費紀錄」、「付款紀錄」和「分帳」三個分頁，誰欠誰由試算表的公式計算，最多五個人。
 // 欄位位置（EXPENSE、REPAY、SETTLE）和 completeExpense_、completeRepayment_ 都在「程式碼.gs」。
 // 別的旅行請用「new-trip/ledger.gs」。
 
+const PAID = { SHEET: '付款紀錄', FIRST_ROW: 2, DATE: 1, ORDER: 2, NAME: 3, AMOUNT: 4, CURRENCY: 5, PAY: 6 };
+
 const LEDGER = {
+  FLAG: 26, // 消費紀錄的「有人要多出」
   METHOD: 12, // 還錢紀錄的「怎麼給」
   NOBODY: '當場結清',
   TYPES: ['餐飲', '交通', '門票活動', '購物', '住宿', '機票', '其他'],
@@ -60,17 +63,96 @@ function ledgerAddExpense_(x) {
   sheet.getRange(row, EXPENSE.DATE, 1, 6).setValues([[x.date, "'" + x.item, x.type, x.amount, x.currency, x.pay]]);
   sheet.getRange(row, EXPENSE.PAYER, 1, 1 + MEMBER_COUNT).setValues([[x.payer || LEDGER.NOBODY].concat(ledgerMembers_().map(n => x.share.includes(n)))]);
   sheet.getRange(row, EXPENSE.EXTRA, 1, MEMBER_COUNT * 2).setValues([extraCells_(x)]);
+  sheet.getRange(row, LEDGER.FLAG).setValue(x.flag);
   completeExpense_(book, sheet, row, false, false);
+  if (x.paid) addPayment_(x.item, x.paid);
+  return row;
+}
+
+// ----- 開放訂單 -----
+
+function ledgerOrders_() {
+  const names = ledgerMembers_(), book = SpreadsheetApp.getActive();
+  const day = d => isDate_(d) ? Utilities.formatDate(d, book.getSpreadsheetTimeZone(), 'yyyy-MM-dd') : '';
+  const read = (name, firstRow, width) => {
+    const sheet = book.getSheetByName(name);
+    return sheet.getRange(firstRow, 1, sheet.getMaxRows() - firstRow + 1, width).getValues().map((v, i) => ({ row: firstRow + i, at: c => v[c - 1] }));
+  };
+  const payments = read(PAID.SHEET, PAID.FIRST_ROW, PAID.PAY).filter(r => r.at(PAID.AMOUNT) > 0 && names.includes(String(r.at(PAID.NAME)))).map(r => ({
+    row: r.row, order: String(r.at(PAID.ORDER)), date: day(r.at(PAID.DATE)), name: String(r.at(PAID.NAME)), amount: r.at(PAID.AMOUNT), currency: r.at(PAID.CURRENCY), pay: r.at(PAID.PAY) }));
+  return read(EXPENSE.SHEET, EXPENSE.FIRST_ROW, LEDGER.FLAG).filter(r => typeof r.at(EXPENSE.AMOUNT) === 'number' && r.at(EXPENSE.AMOUNT) > 0).map(r => {
+    const item = String(r.at(EXPENSE.ITEM)), payer = String(r.at(EXPENSE.PAYER));
+    const extra = names.map((n, i) => [n, { amount: r.at(EXPENSE.EXTRA + i * 2), currency: r.at(EXPENSE.EXTRA + i * 2 + 1) }]).filter(([, e]) => e.amount > 0 && e.currency);
+    return {
+      row: r.row, date: day(r.at(EXPENSE.DATE)), item: item, type: r.at(EXPENSE.TYPE), amount: r.at(EXPENSE.AMOUNT), currency: r.at(EXPENSE.CURRENCY),
+      pay: r.at(EXPENSE.PAY), rate: Number(r.at(EXPENSE.RATE)) || 0, payer: payer, share: names.filter((n, i) => n && r.at(EXPENSE.MEMBER + i) === true),
+      extra: Object.fromEntries(extra), flag: r.at(LEDGER.FLAG) === true,
+      payments: payer === EVERYONE ? payments.filter(p => p.order === item).map(({ order, ...p }) => p) : []
+    };
+  }).filter(o => (o.payer === EVERYONE || o.flag || Object.keys(o.extra).length) && o.rate);
+}
+
+function addPayment_(item, p) {
+  const sheet = SpreadsheetApp.getActive().getSheetByName(PAID.SHEET);
+  const row = emptyRow_(sheet, PAID.FIRST_ROW, [PAID.ORDER, PAID.NAME, PAID.AMOUNT]);
+  sheet.getRange(row, PAID.DATE, 1, PAID.PAY).setValues([[p.date, "'" + item, p.name, p.amount, p.currency, p.pay]]);
+}
+
+function ledgerAddPayment_(o, p) {
+  addPayment_(o.item, p);
+}
+
+function ledgerRemovePayment_(o, p) {
+  SpreadsheetApp.getActive().getSheetByName(PAID.SHEET).getRange(p.row, PAID.DATE, 1, PAID.PAY).clearContent();
+}
+
+function ledgerSetExtra_(o, name, extra, flag) {
+  const sheet = SpreadsheetApp.getActive().getSheetByName(EXPENSE.SHEET);
+  if (name) sheet.getRange(o.row, EXPENSE.EXTRA + ledgerMembers_().indexOf(name) * 2, 1, 2).setValues([extra ? [extra.amount, extra.currency] : ['', '']]);
+  sheet.getRange(o.row, LEDGER.FLAG).setValue(flag);
+}
+
+function ledgerRemoveOrder_(o) {
+  o.payments.forEach(p => ledgerRemovePayment_(o, p));
+  clearExpense_(SpreadsheetApp.getActive().getSheetByName(EXPENSE.SHEET), o.row);
+}
+
+// 直接在試算表改的時候（由「程式碼.gs」的 handleExpenseEdit_ 呼叫）：付款填了金額就帶入今天的日期
+function editPayment_(e) {
+  const r = e.range;
+  if (!touches_(r, PAID.AMOUNT)) return;
+  for (let row = Math.max(PAID.FIRST_ROW, r.getRow()); row <= r.getLastRow(); row++) {
+    const date = r.getSheet().getRange(row, PAID.DATE);
+    if (r.getSheet().getRange(row, PAID.AMOUNT).getValue() !== '' && date.getValue() === '') date.setValue(today_(e.source));
+  }
+}
+
+// 改大家認領的項目名稱時，把付款紀錄的訂單名稱一起改掉
+function renameOrder_(e) {
+  const r = e.range;
+  if (!isOnlyColumn_(r, EXPENSE.ITEM) || r.getNumRows() !== 1 || !e.oldValue || !e.value) return;
+  if (r.getSheet().getRange(r.getRow(), EXPENSE.PAYER).getValue() !== EVERYONE) return;
+  replaceInPayments_(e.source, PAID.ORDER, e.oldValue, e.value);
+}
+
+function replaceInPayments_(book, column, old, now) {
+  const sheet = book.getSheetByName(PAID.SHEET);
+  const range = sheet.getRange(PAID.FIRST_ROW, column, sheet.getMaxRows() - PAID.FIRST_ROW + 1, 1);
+  range.setValues(range.getValues().map(([v]) => [String(v) === old ? "'" + now : v === '' ? '' : "'" + v]));
 }
 
 function ledgerRemoveExpense_(x) {
   const sheet = SpreadsheetApp.getActive().getSheetByName(EXPENSE.SHEET);
-  const row = expenseRow_(sheet, x);
+  clearExpense_(sheet, expenseRow_(sheet, x));
+}
+
+function clearExpense_(sheet, row) {
   sheet.getRange(row, EXPENSE.DATE, 1, EXPENSE.RATE).clearContent();
   sheet.getRange(row, EXPENSE.RATE).clearNote();
   sheet.getRange(row, EXPENSE.PAYER).clearContent();
   sheet.getRange(row, EXPENSE.MEMBER, 1, MEMBER_COUNT).setValues([new Array(MEMBER_COUNT).fill(false)]);
   sheet.getRange(row, EXPENSE.EXTRA, 1, MEMBER_COUNT * 2).clearContent();
+  sheet.getRange(row, LEDGER.FLAG).setValue(false);
   sheet.getRange(row, EXPENSE.PROOF - 1, 1, 2).clearContent(); // 備註和證據
 }
 

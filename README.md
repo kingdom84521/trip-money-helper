@@ -28,7 +28,7 @@ https://kingdom84521.github.io/trip-split/?s=部署作業ID&k=通行碼
 | 檔案 | 做什麼 |
 | --- | --- |
 | `index.html`、`style.css` | 頁面外殼和樣式 |
-| `app.js` | 所有畫面：選旅行、選自己是誰、記消費、記還錢、誰欠誰 |
+| `app.js` | 所有畫面：選旅行、選自己是誰、記消費、認領訂單、記還錢、誰欠誰 |
 | `push.js` | 允許或關掉這支手機的通知 |
 | `sw.js` | 在背景收通知，並讓網站在網路不好時也打得開 |
 | `manifest.webmanifest`、`icons/` | 加到手機主畫面時的名字和圖示 |
@@ -46,18 +46,21 @@ https://kingdom84521.github.io/trip-split/?s=部署作業ID&k=通行碼
 準備一份 Google 試算表，空白的就可以。裡面已經有別的分頁也沒關係，程式只會動自己建立的分頁。
 
 1. 打開「擴充功能 > Apps Script」，把 `apps-script/` 裡的 `shared/website.gs`、`shared/push.gs` 和 `new-trip/ledger.gs` 貼進去存檔，再重新整理試算表。
-2. 在試算表的選單按「分帳網站 > 第一次設定」，照畫面授權。它會讀 GitHub 上的 `templates/new-trip.json`，照著建立四個分頁：
+2. 在試算表的選單按「分帳網站 > 第一次設定」，照畫面授權。它會讀 GitHub 上的 `templates/new-trip.json`，照著建立五個分頁：
 
    | 分頁 | 做什麼 |
    | --- | --- |
    | 分帳設定 | 填有哪些人、消費類別、還錢方式、幣別和匯率來源。人數沒有上限 |
    | 分帳消費 | 一列一筆消費，網站會寫進來，也可以自己填 |
+   | 分帳付款 | 好幾個人一起付的消費，一列是一個人付了多少。網站會寫進來，也可以自己填 |
    | 分帳還錢 | 一列一筆還錢，網站會寫進來，也可以自己填 |
    | 分帳結果 | 誰欠誰多少，由程式算好寫上去，不要自己改 |
 
 3. 在「分帳設定」把名字和幣別換成你們的。之後要改名字也是改這裡，以前的紀錄會一起改。
 4. 在 Apps Script 按「部署 > 新增部署作業 > 網頁應用程式」，執行身分選自己，存取權選「所有人」。
 5. 在試算表的選單按「分帳網站 > 看給大家的網址」，貼上部署的網址，就會得到要傳給大家的網址。
+
+錢不是一個人付完的時候，在「誰先付」寫「大家認領」，每個人付了多少記在「分帳付款」。還不知道誰要多出錢，就勾「有人要多出」。**錢還沒付完，或是「有人要多出」還勾著，這筆消費就先不分攤。** 在網站上，每個人用自己的手機認領自己付的錢和多出的錢，兩件事都好了就會自動開始分攤。
 
 有人說好要多出一點的時候（例如加價住單人房），在「誰多出多少」寫名字、比其他人多的錢和幣別，例如「小明 3000 日圓、小華 500 台幣」。程式會先扣掉多出的部分，剩下的再由大家平分。在網站上記也可以。
 
@@ -69,7 +72,18 @@ https://kingdom84521.github.io/trip-split/?s=部署作業ID&k=通行碼
 
 帳不想照上面的方式存，也可以自己寫一個 `ledger.gs`，要提供哪些函式寫在 `shared/website.gs` 最上面。連 Apps Script 都想自己寫的話，只要用同樣的格式回答就可以。網站會用 POST 送 `{ key, name, args }`，回答 `{ value }` 或 `{ error }`。
 
-`webSaveExpense` 的 `args` 是 `[id, { amount, currency, item, type, pay, date, payer, share, extra }]`。`extra` 是說好要多出的人各比其他人多出多少，例如 `{ 小明: { amount: 3000, currency: '日圓' } }`，每個人的幣別可以不一樣，沒有就是 `{}`。回答的 `each` 是沒有多出的人要分擔多少，`more` 是多出的人各要再加多少，都是這筆消費的幣別。
+`webSaveExpense` 的 `args` 是 `[id, { amount, currency, item, type, pay, date, payer, share, extra, open, paid, by, flag }]`。`open` 是 `true` 代表錢還沒付完，`paid` 是記帳的人（`by`）自己先付的部分 `{ amount, currency }`，沒付就是 `null`。`flag` 是 `true` 代表還有人要多出，等他認領。`extra` 是說好要多出的人各比其他人多出多少，例如 `{ 小明: { amount: 3000, currency: '日圓' } }`，每個人的幣別可以不一樣，沒有就是 `{}`。回答的 `each` 是沒有多出的人要分擔多少，`more` 是多出的人各要再加多少，都是這筆消費的幣別。
+
+開放訂單用這幾個，第一個參數都是 `id`，第二個是 `{ row, item, date, amount }`，用來找到那一筆：
+
+| 名稱 | 後面的參數 | 做什麼 |
+| --- | --- | --- |
+| `webClaimPayment` | `{ name, amount, currency, pay, date }` | 認領自己付的錢 |
+| `webUndoPayment` | `webLoad` 給的那筆付款 | 拿掉一筆付款 |
+| `webClaimExtra` | `{ name, amount, currency, more }` | 認領自己多出的錢。`more` 是 `true` 代表還有別人要多出 |
+| `webUndoExtra` | 名字 | 拿掉多出的錢，變回等人認領 |
+| `webDropExtra` | 沒有 | 沒有人要多出 |
+| `webRemoveOrder` | 名字 | 刪掉整筆，別人已經認領過就不行 |
 
 `webLoad` 回答的內容：
 
@@ -86,6 +100,10 @@ https://kingdom84521.github.io/trip-split/?s=部署作業ID&k=通行碼
   rates: { 現金: 0.2, 刷卡: 0.2 },   // 1 塊當地的錢換多少自己國家的錢
   rateNames: { 現金: '匯率的名稱', 刷卡: '匯率的名稱' },
   debts: [{ from: '小華', to: '小明', amounts: { 日圓: 1000, 台幣: 200 } }],
+  // 開放訂單，以及有人多出錢的消費。open 是 true 就還沒分攤，left 是還差多少
+  orders: [{ row: 2, date: '2027-02-21', item: '飯店', type: '住宿', amount: 30000, currency: '日圓', pay: '刷卡', rate: 0.2, payer: '大家認領',
+    share: ['小明', '小華'], extra: { 小華: { amount: 3000, currency: '日圓' } }, flag: false, left: 10000, open: true,
+    payments: [{ row: 2, date: '2027-02-21', name: '小明', amount: 20000, currency: '日圓', pay: '刷卡' }] }],
   pushKey: '通知用的公開金鑰'         // 沒有就不會顯示通知的設定
 }
 ```
