@@ -60,7 +60,7 @@ async function callTrip(at, name, ...args) {
   }
   if (result.error) throw new Error(/[\u4e00-\u9fff]/.test(result.error) ? result.error : '試算表那邊出錯了，請再按一次，不會重複記。');
   const state = name === 'webLoad' ? result.value : result.value.state;
-  if (state && at === trip) keep(state);
+  if (state && trip && at.id === trip.id) keep(state);
   else if (state) { // 不是現在打開的那一團，只更新存起來的資料
     store.set('split_state_' + at.id, JSON.stringify(state));
     store.set('split_trips', JSON.stringify(trips().map(t => (t.id === at.id ? { ...t, title: state.title } : t))));
@@ -89,7 +89,7 @@ function owed(a, b, currency) { // a 還欠 b 多少，b 欠 a 就是負數
   const of = d => (d ? d.amounts[currency] || 0 : 0);
   return of(debt(a, b)) - of(debt(b, a));
 }
-function newSpend() { // 跟單人團的紀錄是同一種表單，所以欄位也一樣
+function newSpend() { // 跟我的花費的紀錄是同一種表單，所以欄位也一樣
   return { ...newRecord(), trip: trip.id, share: data.names.slice(), type: data.types[0] };
 }
 function newRepay(from, to) {
@@ -219,7 +219,7 @@ const check = (text, on, change, off) => h('label', { class: 'check' + (off ? ' 
 const onlyMe = (f, me) => !me || (f.share.length === 1 && f.share[0] === me);
 // 只有自己分、自己也付清了，就跟別人沒有關係，不用送到團裡
 const isPrivate = (f, me) => onlyMe(f, me) && f.paid === '全部';
-// at 是 { me, names, total, changed, title }。total 是頁尾的數字，changed 在內容變了的時候呼叫
+// at 是 { me, names, total, changed, more }。total 是頁尾的數字，changed 在內容變了的時候呼叫，more 放在最下面
 function expenseForm(f, at) {
   const { me, names } = at, convert = (n, c) => byRate(n, c, ratePay(f)), back = h('b', {}), about = h('p', { class: 'soft' });
   if (onlyMe(f, me)) { f.flag = false; f.settled = false; }
@@ -253,7 +253,6 @@ function expenseForm(f, at) {
           field('怎麼付', chips(PAYS, f.pay, v => { f.pay = v; f.rate = 0; f.kept = null; }, 2)), date)),
       names.length > 0 && h('section', { class: 'box' }, h('div', { class: 'line' }, h('h2', {}, '誰要一起分'),
         h('button', { type: 'button', class: 'link', onclick: () => { f.share = alone || !all ? names.slice() : [me]; draw(true); } }, alone || !all ? '所有人' : '只有我')),
-        at.title,
         chips(names, f.share, v => { f.share = f.share.includes(v) ? f.share.filter(n => n !== v) : names.filter(n => n === v || f.share.includes(n)); }, row(names), true),
         h('div', { class: 'grid', style: 'grid-template-columns:repeat(2,minmax(0,1fr))' },
           check('有人要多出', f.flag, v => { f.flag = v; }, alone), check('各付各的', f.settled, v => { f.settled = v; }, alone))),
@@ -278,7 +277,7 @@ function saveSpend() {
     const r = await call('webSaveExpense', s.id, sent);
     if (!r.open && open) sent.payer = me; // 填一部分，但其實付滿了
     const at = { row: r.row, item: sent.item, date: sent.date, amount: sent.amount };
-    if (s.refund) store1({ ...s, split: true, opened: { trip: trip.id, item: at.item, date: at.date, amount: at.amount, payer: sent.payer, open: r.open, sent } }); // 退稅是自己的事，另外記在單人團
+    if (s.refund) store1({ ...s, split: true, opened: { trip: trip.id, item: at.item, date: at.date, amount: at.amount, payer: sent.payer, open: r.open, sent } }); // 退稅是自己的事，另外記在我的花費
     spend = newSpend();
     if (r.open) return showOrder(at);
     saved = { form: s, sent, each: r.each, open: '', draft: '', given: {}, ids: {}, undo: newId() };
@@ -421,7 +420,7 @@ function debtsView() {
     h('div', { class: 'bar dark', 'aria-hidden': 'true' }, h('div', { style: 'width:' + Math.max(0, Math.min(100, 100 - o.left / o.amount * 100)) + '%' })),
     h('div', { class: 'tags' }, o.left > orderTiny(o) && h('span', { class: 'tag' }, '還差 ' + money(o.left, o.currency)), o.flag && h('span', { class: 'tag' }, '多出待認領')),
     h('button', { type: 'button', class: 'small solid-go', 'aria-label': '認領' + o.item, onclick: () => showOrder(o) }, '認領'));
-  return [h('header', {}, h('h1', {}, '誰欠誰'), h('div', { class: 'links' }, h('button', { type: 'button', class: 'link', onclick: () => solo('groups') }, '我的團'), meLink())),
+  return [tripHead('debts'),
     waiting.length > 0 && h('div', { class: 'waiting' }, h('h2', {}, '待認領'), waiting.map(pending), h('h2', {}, '欠款')),
     mine.map(d => h('section', { class: 'card', style: 'margin-bottom:12px;gap:12px' }, amount('你還要給' + d.to, d),
       h('button', { type: 'button', class: 'white', onclick: () => pay(d) }, '給錢了'))),
@@ -431,7 +430,7 @@ function debtsView() {
       rest.map(d => h('section', { class: 'row' }, h('div', { class: 'line' },
         h('div', {}, h('b', {}, d.from + '要給' + (d.to === me ? '你' : d.to)), h('div', { class: 'muted' }, [main, ...more].map(c => money(d.amounts[c], c)).join('，或 '))),
         h('button', { type: 'button', class: 'small', 'aria-label': d.from + '給' + d.to + '錢了', onclick: () => pay(d) }, '給錢了')))),
-      done.length > 0 && [h('h2', {}, '已分攤'), done.map(o => h('button', { type: 'button', class: 'row done-order', onclick: () => showOrder(o) }, h('b', {}, o.item), h('span', { class: 'muted' }, money(o.amount, o.currency))))], ownBox()),
+      done.length > 0 && [h('h2', {}, '已分攤'), done.map(o => h('button', { type: 'button', class: 'row done-order', onclick: () => showOrder(o) }, h('b', {}, o.item), h('span', { class: 'muted' }, money(o.amount, o.currency))))]),
     h('footer', {}, h('button', { type: 'button', class: 'go half', onclick: () => { notice = ''; go('spend'); } }, '記一筆消費'))];
 }
 
@@ -472,7 +471,7 @@ function saveRepay() {
 }
 
 // ----- 開始 -----
-const VIEWS = () => ({ groups: groupsView, join: joinView, connect: connectView, solo: soloView, quick: quickView, edit: editView, refund: refundView, wait: waitView, who: whoView, mine: mineView, spend: spendView, saved: savedView, order: orderView, debts: debtsView, repay: repayView }); // 有些畫面在 solo.js，用到時才找
+const VIEWS = () => ({ groups: groupsView, new: newView, join: joinView, connect: connectView, solo: soloView, quick: quickView, edit: editView, refund: refundView, wait: waitView, who: whoView, mine: mineView, spend: spendView, saved: savedView, order: orderView, debts: debtsView, repay: repayView }); // 有些畫面在 solo.js，用到時才找
 function draw(stay) {
   document.getElementById('app').replaceChildren(...VIEWS()[view]().flat(3).filter(Boolean));
   if (!stay) window.scrollTo(0, 0);
@@ -495,6 +494,7 @@ function enter() {
 async function open(which) {
   if (connected()) loadGoogle(); // 在團裡記自己的帳時，也要能更新權限
   trip = which;
+  if (which.solo) return openSolo(which);
   spend = null; phone = 'unknown'; notice = ''; error = ''; data = null;
   // 先用上次的資料打開畫面，再在背後換成最新的
   try { data = JSON.parse(store.get('split_state_' + trip.id)); } catch (e) { data = null; }
@@ -508,16 +508,18 @@ async function open(which) {
   } catch (e) {
     if (trip === which && (fresh || /網址/.test(e.message))) { error = e.message; view = 'wait'; draw(); }
   }
-  if (!data) return;
+  if (!data || trip !== which) return;
   phone = await checkPhone();
   if (view === 'mine') draw(true);
 }
 function start() {
-  const back = backFromGoogle(), at = !back && readTrip(location.search);
+  const back = backFromGoogle(), id = new URLSearchParams(location.search).get('s');
+  const at = !back && (trips().find(t => t.solo && t.id === id) || readTrip(location.search));
+  records.forEach(r => { if (!r.trip && trips().length) r.trip = trips()[0].id; }); // 以前沒有分團的紀錄
   if (at) open(at);
   else {
     const failed = error;
-    solo(back ? 'solo' : 'groups');
+    showGroups();
     if (failed) { error = failed; draw(); }
     if (back && !failed) syncNow();
   }

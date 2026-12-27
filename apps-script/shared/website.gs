@@ -291,7 +291,7 @@ function webState_() {
     names: ledgerMembers_().filter(Boolean),
     debts: ledgerDebts_(),
     orders: orders,
-    // 單人團用這個知道自己付了多少、分擔多少。open 是 true 代表還沒分攤
+    // 「我的花費」用這個知道自己付了多少、分擔多少。open 是 true 代表還沒分攤
     spends: all.filter(o => o.date && o.share.length).map(o => Object.assign({}, o, { open: o.row in open ? open[o.row] : !o.payer || o.payer === EVERYONE || o.flag })),
     pushKey: PropertiesService.getScriptProperties().getProperty(PUSH.PUBLIC) || ''
   }, ledgerOptions_(), ledgerRates_());
