@@ -90,7 +90,7 @@ function owed(a, b, currency) { // a 還欠 b 多少，b 欠 a 就是負數
   return of(debt(a, b)) - of(debt(b, a));
 }
 function newSpend() {
-  return { id: newId(), amount: '', currency: data.currencies[0].name, item: '', type: data.types[0], pay: PAYS[0], date: today(), paid: '全部', mine: '', mineCurrency: '', settled: false, share: data.names.slice(), flag: false };
+  return { id: newId(), amount: '', currency: data.currencies[0].name, item: '', type: data.types[0], pay: PAYS[0], date: today(), paid: '全部', mine: '', mineCurrency: '', settled: false, share: data.names.slice(), flag: false, own: false, refund: false };
 }
 function newRepay(from, to) {
   const first = data.debts.find(d => d.from === me) || data.debts[0];
@@ -214,6 +214,7 @@ function spendView() {
     const to = s.currency === foreign ? home : foreign;
     about.textContent = !home ? '' : data.rates[pay] ? '大約 ' + money(convertTo(n, to, pay), to) + '，' + data.rateNames[pay] + ' ' + data.rates[pay] : '現在讀不到匯率';
     const left = n - paidByMe(s), open = !s.settled && s.paid !== '全部';
+    if (s.own) { total.replaceChildren('只有我', h('b', {}, money(n, s.currency))); return; }
     total.replaceChildren(open ? '還差' : s.flag ? '多出' : s.share.length ? s.share.length + ' 個人分，每人' : '還沒選誰要分',
       h('b', {}, open ? money(Math.max(0, left), s.currency) : s.flag ? '待認領' : s.share.length ? money(n / s.share.length, s.currency) : '—'));
   };
@@ -224,19 +225,21 @@ function spendView() {
   return [h('header', {}, h('h1', {}, '記一筆消費'), h('div', { class: 'links' }, h('button', { type: 'button', class: 'link', onclick: () => openDebts() }, '看誰欠誰'), meLink())),
     h('section', { class: 'card' }, sum, about),
     h('main', {}, errorBox(),
+      chips(['大家分', '只有我'], s.own ? '只有我' : '大家分', v => { s.own = v === '只有我'; }, 2, true),
       h('div', { class: 'field' }, h('label', { for: 'item' }, '買了什麼'), item),
       field('類別', chips(data.types, s.type, v => { s.type = v; }, 4)),
-      h('section', { class: 'box' }, h('h2', {}, '我付了'),
+      !s.own && h('section', { class: 'box' }, h('h2', {}, '我付了'),
         chips(['全部', '一部分', '還沒付'], s.settled ? '' : s.paid, v => { s.paid = v; s.settled = false; }, 3, true),
         !s.settled && s.paid === '一部分' && smallAmount('我付了多少', s.mine, s.mineCurrency || s.currency, v => { s.mine = v; refresh(); }, c => { s.mineCurrency = c; }),
         check('各付各的', s.settled, v => { s.settled = v; })),
       h('div', { class: 'grid', style: 'grid-template-columns:repeat(2,minmax(0,1fr));gap:12px' },
         field('怎麼付', chips(PAYS, s.pay, v => { s.pay = v; s.kept = null; }, 2)), dateField(s)),
-      field('誰要一起分', chips(data.names, s.share, v => { s.share = s.share.includes(v) ? s.share.filter(n => n !== v) : data.names.filter(n => n === v || s.share.includes(n)); }, row(data.names), true),
+      s.own ? foreign() === YEN && check('要退稅', s.refund, v => { s.refund = v; }) : field('誰要一起分', chips(data.names, s.share, v => { s.share = s.share.includes(v) ? s.share.filter(n => n !== v) : data.names.filter(n => n === v || s.share.includes(n)); }, row(data.names), true),
         check('有人要多出', s.flag, v => { s.flag = v; }))),
     h('footer', {}, total, h('button', { type: 'button', class: 'go', disabled: busy, onclick: saveSpend }, busy ? '儲存中' : '記下來'))];
 }
 function saveSpend() {
+  if (spend.own) return saveOwn(spend);
   const s = spend, part = !s.settled && s.paid === '一部分';
   error = !num(s.amount) ? '請先填金額。' : !s.item.trim() ? '請填買了什麼。' : part && !num(s.mine) ? '請填你付了多少。' : part && paidByMe(s) > num(s.amount) * 1.001 ? '你付的錢超過總金額了。' : !s.date ? '請選哪一天。' : !s.share.length ? '請選誰要一起分。' : '';
   if (error) { draw(true); document.querySelector('.error').scrollIntoView({ block: 'center' }); return; }
@@ -395,8 +398,8 @@ function debtsView() {
       rest.map(d => h('section', { class: 'row' }, h('div', { class: 'line' },
         h('div', {}, h('b', {}, d.from + '要給' + (d.to === me ? '你' : d.to)), h('div', { class: 'muted' }, [main, ...more].map(c => money(d.amounts[c], c)).join('，或 '))),
         h('button', { type: 'button', class: 'small', 'aria-label': d.from + '給' + d.to + '錢了', onclick: () => pay(d) }, '給錢了')))),
-      done.length > 0 && [h('h2', {}, '已分攤'), done.map(o => h('button', { type: 'button', class: 'row done-order', onclick: () => showOrder(o) }, h('b', {}, o.item), h('span', { class: 'muted' }, money(o.amount, o.currency))))]),
-    h('footer', {}, h('button', { type: 'button', class: 'go half', onclick: () => go('spend') }, '記一筆消費'))];
+      done.length > 0 && [h('h2', {}, '已分攤'), done.map(o => h('button', { type: 'button', class: 'row done-order', onclick: () => showOrder(o) }, h('b', {}, o.item), h('span', { class: 'muted' }, money(o.amount, o.currency))))], ownBox()),
+    h('footer', {}, h('button', { type: 'button', class: 'go half', onclick: () => { notice = ''; go('spend'); } }, '記一筆消費'))];
 }
 
 // ----- 記一筆還錢 -----
@@ -457,6 +460,7 @@ function enter() {
   if (data.names.includes(known)) { choose(known); go(location.hash === '#debts' ? 'debts' : 'spend'); } else go('who');
 }
 async function open(which) {
+  if (connected()) loadGoogle(); // 在團裡記自己的帳時，也要能更新權限
   trip = which;
   spend = null; phone = 'unknown'; notice = ''; error = ''; data = null;
   // 先用上次的資料打開畫面，再在背後換成最新的
