@@ -1,24 +1,28 @@
 // 在背景收通知；另外存一份畫面，網路不好時也打得開。
 // 同一個檔案會登記很多次：整個網站一次，每一趟旅行各一次（見 push.js）
 const PAGE = 'split-page';
-const FILES = ['./', 'style.css', 'app.js', 'google.js', 'solo.js', 'push.js', 'manifest.webmanifest', 'icons/192.png'];
+const FILES = ['./', 'style.css', 'app.js', 'google.js', 'solo.js', 'push.js', 'templates/new-trip.json', 'manifest.webmanifest', 'icons/192.png'];
 
 self.addEventListener('install', e => {
   self.skipWaiting();
-  e.waitUntil(caches.open(PAGE).then(c => c.addAll(FILES)));
+  e.waitUntil(caches.open(PAGE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'no-cache' })))));
 });
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 
-// 有網路就用最新的畫面，沒有網路才用存起來的
+// 有網路就用最新的畫面，沒有網路才用存起來的。
+// no-cache 是每次都先問 GitHub 有沒有新版，不然瀏覽器會用十分鐘內的舊檔案，新舊混在一起
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   e.respondWith((async () => {
     const saved = await caches.open(PAGE);
     try {
-      const res = await fetch(e.request);
-      if (res.ok) await saved.put(url.origin + url.pathname, res.clone());
-      return res;
+      const res = await fetch(url.href, { cache: 'no-cache' });
+      if (!res.ok) return res;
+      await saved.put(url.origin + url.pathname, res.clone());
+      const headers = new Headers(res.headers);
+      headers.set('Cache-Control', 'no-cache'); // 瀏覽器自己的記憶體也不要留舊的
+      return new Response(res.body, { status: res.status, headers });
     } catch (err) {
       return (await saved.match(url.origin + url.pathname)) || Response.error();
     }
