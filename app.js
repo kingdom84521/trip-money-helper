@@ -107,7 +107,7 @@ const errorBox = () => error && h('p', { class: 'error', role: 'alert' }, error)
 const meLink = () => h('button', { type: 'button', class: 'link', onclick: () => { notice = ''; go('mine'); } }, '我是' + me);
 function chips(list, value, pick, columns, name) {
   return h('div', { class: 'grid', style: 'grid-template-columns:repeat(' + columns + ',minmax(0,1fr))' },
-    list.map(v => h('button', { type: 'button', class: 'chip' + (name ? ' name' : ''), 'aria-pressed': String(Array.isArray(value) ? value.includes(v) : v === value), onclick: () => { pick(v); draw(true); } }, name ? v : v)));
+    list.map(v => h('button', { type: 'button', class: 'chip' + (name ? ' name' : ''), 'aria-pressed': String(Array.isArray(value) ? value.includes(v) : v === value), onclick: () => { pick(v); draw(true); } }, v)));
 }
 // 說好要多出的人先出多出的部分，剩下的再由大家平分。each 是沒有多出的人要分擔多少
 function split(s) {
