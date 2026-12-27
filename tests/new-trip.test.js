@@ -177,6 +177,14 @@ test('開放訂單：自己全付只標記多出、還沒付、拿回來改', ()
   assert.throws(() => g.spend({ amount: 500, share: both, item: '車票', open: true, by: '小明', paid: jp(510) }), /超過總金額/);
 });
 
+test('每一筆消費都會回傳，還沒分攤的有標記', () => {
+  const g = fakeGoogle(bank), both = ['小明', '小華'];
+  g.spend({ amount: 100, share: both, item: '水', payer: '小明' }); g.spend({ amount: 60, share: ['小華'], item: '茶', payer: '' });
+  const s = g.spend({ amount: 500, share: both, item: '車票', open: true, by: '小明', paid: jp(100) }).state.spends;
+  assert.deepEqual([...s.map(o => o.item + o.open)], ['水false', '茶false', '車票true']); assert.equal(s[0].rate, 0.2); assert.equal(s[2].payments[0].amount, 100);
+  g.sheet('分帳消費').getRange(5, 1, 1, 4).setValues([['2027/2/21', '沒填完', '餐飲', 500]]); assert.equal(g.post('webLoad').spends.length, 3);
+});
+
 test('同一筆送兩次只記一次', () => {
   const g = fakeGoogle(bank), x = { amount: 100, payer: '小明', share: ['小明', '小華'], type: '餐飲', pay: '現金', date: '2027-02-21', currency: '日圓', item: '水' };
   g.post('webSaveExpense', 'same', x); g.post('webSaveExpense', 'same', x);

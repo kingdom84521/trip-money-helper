@@ -23,9 +23,9 @@ function h(tag, props, ...kids) {
   return el;
 }
 const num = t => Number(String(t).replace(/[^\d.]/g, '')) || 0;
-const digits = c => data.currencies.find(x => x.name === c).digits || 0; // 這個幣別要顯示到小數第幾位
+const digits = c => (data.currencies.find(x => x.name === c) || {}).digits || 0; // 這個幣別要顯示到小數第幾位
 const fmt = (n, c) => Number(n).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: digits(c) });
-const unit = c => ' ' + data.currencies.find(x => x.name === c).unit;
+const unit = c => ' ' + (data.currencies.find(x => x.name === c) || { unit: c }).unit;
 const money = (n, c) => fmt(n, c) + unit(c);
 const tiny = c => 0.5 / 10 ** digits(c); // 比這個還小就當作沒有差
 const row = list => Math.min(5, Math.max(list.length, 2)); // 名字一排放幾個
@@ -44,8 +44,8 @@ function typed(value) { // 邊打邊加逗號
 }
 const trips = () => { try { return JSON.parse(store.get('split_trips')) || []; } catch (e) { return []; } };
 function saveTrip() { store.set('split_trips', JSON.stringify([trip].concat(trips().filter(t => t.id !== trip.id)))); }
-async function call(name, ...args) {
-  const at = trip;
+const call = (name, ...args) => callTrip(trip, name, ...args);
+async function callTrip(at, name, ...args) {
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), 45000);
   let result;
@@ -61,6 +61,10 @@ async function call(name, ...args) {
   if (result.error) throw new Error(/[\u4e00-\u9fff]/.test(result.error) ? result.error : '試算表那邊出錯了，請再按一次，不會重複記。');
   const state = name === 'webLoad' ? result.value : result.value.state;
   if (state && at === trip) keep(state);
+  else if (state) { // 不是現在打開的那一團，只更新存起來的資料
+    store.set('split_state_' + at.id, JSON.stringify(state));
+    store.set('split_trips', JSON.stringify(trips().map(t => (t.id === at.id ? { ...t, title: state.title } : t))));
+  }
   return result.value;
 }
 function keep(state) {
@@ -181,7 +185,7 @@ function mineView() {
   };
   return [h('header', {}, h('h1', {}, '我是' + me), h('button', { type: 'button', class: 'link', disabled: busy, onclick: () => go('who') }, '換人')),
     h('main', {}, errorBox(), parts[phone](),
-      h('button', { type: 'button', class: 'link', disabled: busy, onclick: () => go('trips') }, '現在是「' + data.title + '」，開別的旅行')),
+      h('button', { type: 'button', class: 'link', disabled: busy, onclick: () => solo('groups') }, '我的團')),
     h('footer', {}, h('button', { type: 'button', class: 'go half', disabled: busy, onclick: () => go('spend') }, '記一筆消費'))];
 }
 
@@ -381,7 +385,7 @@ function debtsView() {
     h('div', { class: 'bar dark', 'aria-hidden': 'true' }, h('div', { style: 'width:' + Math.max(0, Math.min(100, 100 - o.left / o.amount * 100)) + '%' })),
     h('div', { class: 'tags' }, o.left > orderTiny(o) && h('span', { class: 'tag' }, '還差 ' + money(o.left, o.currency)), o.flag && h('span', { class: 'tag' }, '多出待認領')),
     h('button', { type: 'button', class: 'small solid-go', 'aria-label': '認領' + o.item, onclick: () => showOrder(o) }, '認領'));
-  return [h('header', {}, h('h1', {}, '誰欠誰'), meLink()),
+  return [h('header', {}, h('h1', {}, '誰欠誰'), h('div', { class: 'links' }, h('button', { type: 'button', class: 'link', onclick: () => solo('groups') }, '我的團'), meLink())),
     waiting.length > 0 && h('div', { class: 'waiting' }, h('h2', {}, '待認領'), waiting.map(pending), h('h2', {}, '欠款')),
     mine.map(d => h('section', { class: 'card', style: 'margin-bottom:12px;gap:12px' }, amount('你還要給' + d.to, d),
       h('button', { type: 'button', class: 'white', onclick: () => pay(d) }, '給錢了'))),
@@ -432,29 +436,15 @@ function saveRepay() {
 }
 
 // ----- 開始 -----
-const VIEWS = { trips: tripsView, wait: waitView, who: whoView, mine: mineView, spend: spendView, saved: savedView, order: orderView, debts: debtsView, repay: repayView };
+const VIEWS = () => ({ groups: groupsView, join: joinView, connect: connectView, solo: soloView, quick: quickView, edit: editView, refund: refundView, wait: waitView, who: whoView, mine: mineView, spend: spendView, saved: savedView, order: orderView, debts: debtsView, repay: repayView }); // 有些畫面在 solo.js，用到時才找
 function draw(stay) {
-  document.getElementById('app').replaceChildren(...VIEWS[view]().flat(3).filter(Boolean));
+  document.getElementById('app').replaceChildren(...VIEWS()[view]().flat(3).filter(Boolean));
   if (!stay) window.scrollTo(0, 0);
 }
 
-// 沒有帶網址參數就打開：列出這支手機開過的旅行，或請他貼上網址
-function tripsView() {
-  const input = h('input', { id: 'url', class: 'text', autocomplete: 'off', placeholder: 'https://' });
-  const known = trips();
-  return [h('header', {}, h('h1', {}, known.length ? '要開哪一趟旅行？' : '旅行分帳')),
-    h('main', {}, known.map(t => h('button', { type: 'button', class: 'chip name', style: 'min-height:56px', onclick: () => open(t) }, t.title || '還沒讀到名稱的旅行')),
-      h('p', {}, known.length ? '加入別的旅行' : '貼上別人傳給你的完整網址'),
-      h('div', { class: 'field' }, h('label', { for: 'url' }, '網址'), input), errorBox()),
-    h('footer', {}, h('button', { type: 'button', class: 'go half', onclick: () => {
-      const found = readTrip(input.value.replace(/^[^?]*/, ''));
-      if (!found) { error = '這個網址不完整，請整串複製再貼一次。'; draw(true); return; }
-      open(found);
-    } }, '打開'))];
-}
 function waitView() {
   return [h('header', {}, h('h1', {}, '旅行分帳')), h('main', {}, error ? errorBox() : h('p', { class: 'muted' }, '讀取中'),
-    error && h('button', { type: 'button', class: 'small wide', onclick: () => open(trip) }, '再試一次'), error && h('button', { type: 'button', class: 'link', onclick: () => go('trips') }, '開別的旅行'))];
+    error && h('button', { type: 'button', class: 'small wide', onclick: () => open(trip) }, '再試一次'), error && h('button', { type: 'button', class: 'link', onclick: () => solo('groups') }, '我的團'))];
 }
 function readTrip(query) { // 網址的 s 是哪一趟旅行，k 是通行碼，me 是第幾個人
   const at = new URLSearchParams(query), id = at.get('s') || '', key = at.get('k') || '';
@@ -485,7 +475,14 @@ async function open(which) {
   phone = await checkPhone();
   if (view === 'mine') draw(true);
 }
-(function start() {
-  const known = trips(), at = readTrip(location.search) || (known.length === 1 && known[0]);
-  if (at) open(at); else go('trips');
-})();
+function start() {
+  const back = backFromGoogle(), at = !back && readTrip(location.search);
+  if (at) open(at);
+  else {
+    const failed = error;
+    solo(back ? 'solo' : 'groups');
+    if (failed) { error = failed; draw(); }
+    if (back && !failed) syncNow();
+  }
+  refreshTrips().then(() => { if (connected()) syncNow(); });
+}

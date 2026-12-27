@@ -12,8 +12,9 @@
 //                               x.extra 是說好要多出的人各多出多少，例如 { 小明: { amount: 3000, currency: '日圓' } }
 //                               x.flag 代表還有人要多出，等他自己認領
 //   ledgerRemoveExpense_(x)     刪掉內容一樣的最後一筆消費
-//   ledgerOrders_()             開放訂單，以及有人多出錢的消費：[{ row, date, item, type, amount, currency, pay, rate, payer, share, extra, flag, payments }]
+//   ledgerExpenses_()           每一筆消費：[{ row, date, item, type, amount, currency, pay, rate, payer, share, extra, flag, payments }]
 //                               payments 是 [{ row, date, name, amount, currency, pay }]，rate 是這筆消費的匯率，查不到就是 0
+//   ledgerOrders_(all)          從上面那些挑出開放訂單，以及有人多出錢的消費。沒有給 all 就自己讀
 //   ledgerRemoveOrder_(o)       刪掉一筆訂單和它的付款
 //   ledgerAddPayment_(o, p)     記某個人幫這筆訂單付了多少
 //   ledgerRemovePayment_(o, p)  刪掉一筆付款
@@ -282,11 +283,16 @@ function isOpen_(o) {
 }
 
 function webState_() {
+  const all = ledgerExpenses_();
+  const orders = ledgerOrders_(all).map(o => Object.assign({ left: Math.max(0, left_(o)), open: isOpen_(o) }, o));
+  const open = Object.fromEntries(orders.map(o => [o.row, o.open]));
   return Object.assign({
     title: SpreadsheetApp.getActive().getName(),
     names: ledgerMembers_().filter(Boolean),
     debts: ledgerDebts_(),
-    orders: ledgerOrders_().map(o => Object.assign({ left: Math.max(0, left_(o)), open: isOpen_(o) }, o)),
+    orders: orders,
+    // 單人團用這個知道自己付了多少、分擔多少。open 是 true 代表還沒分攤
+    spends: all.filter(o => o.date && o.share.length).map(o => Object.assign({}, o, { open: o.row in open ? open[o.row] : !o.payer || o.payer === EVERYONE || o.flag })),
     pushKey: PropertiesService.getScriptProperties().getProperty(PUSH.PUBLIC) || ''
   }, ledgerOptions_(), ledgerRates_());
 }

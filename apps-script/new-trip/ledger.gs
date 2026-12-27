@@ -367,7 +367,12 @@ function ledgerAddExpense_(x) {
 
 // ----- 開放訂單 -----
 
-function ledgerOrders_() {
+function ledgerOrders_(all) {
+  return (all || ledgerExpenses_()).filter(o => o.payer === EVERYONE || o.flag || Object.keys(o.extra).length)
+    .filter(o => o.rate || o.payments.every(p => p.currency === o.currency));
+}
+
+function ledgerExpenses_() {
   const single = setting_().single, zone = SpreadsheetApp.getActive().getSpreadsheetTimeZone();
   const day = d => isDate_(d) ? Utilities.formatDate(d, zone, 'yyyy-MM-dd') : '';
   const text = v => String(v).trim();
@@ -377,8 +382,7 @@ function ledgerOrders_() {
     row: r.row, date: day(r['日期']), item: text(r['項目']), type: r['類別'], amount: r['金額'], currency: r['幣別'], pay: r['付款方式'],
     rate: single ? 1 : Number(r['匯率']) || 0, payer: text(r['誰先付']), share: splitNames_(r['誰要一起分']), extra: readExtra_(r['誰多出多少']) || {}, flag: r['有人要多出'] === true,
     payments: text(r['誰先付']) === EVERYONE ? payments.filter(p => p.order === text(r['項目'])).map(({ order, ...p }) => p) : []
-  })).filter(o => o.payer === EVERYONE || o.flag || Object.keys(o.extra).length)
-    .filter(o => o.rate || o.payments.every(p => p.currency === o.currency));
+  }));
 }
 
 function addPayment_(item, p) {

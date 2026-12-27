@@ -71,7 +71,11 @@ function ledgerAddExpense_(x) {
 
 // ----- 開放訂單 -----
 
-function ledgerOrders_() {
+function ledgerOrders_(all) {
+  return (all || ledgerExpenses_()).filter(o => (o.payer === EVERYONE || o.flag || Object.keys(o.extra).length) && o.rate);
+}
+
+function ledgerExpenses_() {
   const names = ledgerMembers_(), book = SpreadsheetApp.getActive();
   const day = d => isDate_(d) ? Utilities.formatDate(d, book.getSpreadsheetTimeZone(), 'yyyy-MM-dd') : '';
   const read = (name, firstRow, width) => {
@@ -89,7 +93,7 @@ function ledgerOrders_() {
       extra: Object.fromEntries(extra), flag: r.at(LEDGER.FLAG) === true,
       payments: payer === EVERYONE ? payments.filter(p => p.order === item).map(({ order, ...p }) => p) : []
     };
-  }).filter(o => (o.payer === EVERYONE || o.flag || Object.keys(o.extra).length) && o.rate);
+  });
 }
 
 function addPayment_(item, p) {
