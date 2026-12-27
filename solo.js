@@ -66,13 +66,13 @@ function entries() {
   const list = [], taken = {};
   records.forEach(r => {
     const amount = num(r.amount), state = r.opened && stateOf(tripOf(r)), t = tripOf(r);
-    let paid = !r.split || r.paid === '全部' ? amount : r.paid === '還沒付' ? 0 : partOf(r), share = r.split ? null : amount, back = r.got !== undefined ? r.got : 0;
+    let paid = r.split && r.settled ? amount / (r.share.length || 1) : !r.split || r.paid === '全部' ? amount : r.paid === '還沒付' ? 0 : partOf(r), share = r.split ? null : amount, back = r.got !== undefined ? r.got : 0;
     const o = state && (state.spends || []).find(x => isMine(x, r.opened) && !(taken[t.id] || []).includes(x.row));
     if (o) {
       (taken[t.id] = taken[t.id] || []).push(o.row);
       const m = mineOf(o, t.me, state);
       share = m.share;
-      if (r.opened.payer === EVERYONE || r.opened.open) paid = m.paid;
+      if (r.opened.payer === EVERYONE || r.opened.open || r.settled) paid = m.paid;
       if (r.opened.amount < amount - 0.001) back = 0; // 退的錢已經從大家要分的金額扣掉了
     }
     list.push({ id: r.id, r, date: r.date, item: r.item, type: r.type, amount, currency: r.currency, pay: r.pay, rate: (o && o.rate) || rateOf(r), out: r.out || foreign(), paid, share, back, group: (r.split || r.own) && t ? t.title : '', split: r.split, open: r.split && (!o || o.open) });
@@ -90,7 +90,7 @@ function entries() {
   });
   return list.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 }
-const partOf = r => { const c = r.mineCurrency || r.currency; if (c === r.currency) return num(r.mine); const m = both(num(r.mine), c, rateOf(r), r.out || foreign()); return (r.currency === (r.out || foreign()) ? m.out : m.home) || 0; };
+const partOf = r => { const c = r.mineCurrency || r.currency; if (c === r.currency) return num(r.mine); const m = both(num(r.mine), c, r.rate || data.rates[ratePay(r)] || 0, r.out || foreign()); return (r.currency === (r.out || foreign()) ? m.out : m.home) || 0; };
 // 我花了多少：還沒開放分攤的，先算自己付的
 function spent() {
   const now = data.rates['現金'] || 0;
@@ -232,7 +232,7 @@ function soloView() {
 function newRecord() {
   const t = myTrips()[0];
   return { id: newId(), amount: '', currency: foreign(), out: foreign(), item: '', type: '', pay: PAYS[0], date: today(), rate: 0,
-    split: false, trip: t ? t.id : '', paid: '全部', mine: '', mineCurrency: '', changed: false, share: t ? stateOf(t).names.slice() : [], flag: false, opened: null,
+    split: false, trip: t ? t.id : '', paid: '全部', mine: '', mineCurrency: '', changed: false, settled: false, share: t ? stateOf(t).names.slice() : [], flag: false, opened: null,
     refund: false, store: '', tax: TAXES[0], low: '', fee: '', feeUnit: '%', customs: false };
 }
 const convertNow = r => (n, c) => byRate(n, c, r.pay);
@@ -249,6 +249,7 @@ function quickView() {
         foreign() === YEN && mark('要退稅', 'refund', v => { r.refund = v; r.type = v && !r.type && data.types.includes('購物') ? '購物' : r.type; }))),
     h('footer', {}, h('button', { type: 'button', class: 'go half', onclick: () => {
       if (!num(r.amount)) { error = '請先填金額。'; draw(true); return; }
+    if (!r.split && r.share.length) r.share = [tripOf(r).me];
       store1(r); renew(); solo('solo');
     } }, '記下來'))];
 }
@@ -259,7 +260,7 @@ function store1(r) { r.item = r.item.replace(/\s+/g, ' ').trim(); r.rate = r.rat
 function saveOwn(s) {
   error = !num(s.amount) ? '請先填金額。' : !s.date ? '請選哪一天。' : '';
   if (error) { draw(true); document.querySelector('.error').scrollIntoView({ block: 'center' }); return; }
-  store1({ ...newRecord(), amount: s.amount, currency: s.currency, item: s.item, type: s.type, pay: s.pay, date: s.date, refund: s.refund, trip: trip.id, share: data.names.slice(), own: true });
+  store1({ ...s, split: false, own: true });
   renew();
   spend = newSpend();
   notice = connected() ? '記好了。' : '記好了，只存在這支手機。';
@@ -272,7 +273,14 @@ function ownBox() {
 
 // ----- 修改 -----
 let cameFrom = ''; // 從哪一團點進來改的，改完要回去
-function openEdit(r) { edit = { ...JSON.parse(JSON.stringify(r)), changed: r.paid !== '全部' }; cameFrom = trip ? trip.id : ''; solo('edit'); }
+function openEdit(r) {
+  edit = { ...JSON.parse(JSON.stringify(r)), changed: r.paid !== '全部' };
+  cameFrom = trip ? trip.id : '';
+  const t = myTrips().find(x => x.id === r.trip) || myTrips()[0];
+  if (t && t.id !== r.trip) edit.trip = t.id;
+  if (t && !r.split) edit.share = [t.me];
+  solo('edit');
+}
 function leaveEdit() {
   const t = trips().find(x => x.id === cameFrom);
   if (!t) return solo('solo');
@@ -282,50 +290,34 @@ function leaveEdit() {
 const toggle = (text, on, change) => h('label', { class: 'switch' }, h('b', {}, text), h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: e => { change(e.target.checked); draw(true); } }));
 const plain = (id, label, value, type, extra) => { const el = h('input', { id, class: 'text', maxlength: '40', autocomplete: 'off', value, ...extra }); el.addEventListener('input', () => type(el.value)); return h('div', { class: 'field' }, h('label', { for: id }, label), el); };
 // 會影響大家分攤的內容
-const splitPart = r => JSON.stringify([num(r.amount), r.currency, r.item.trim(), r.type, r.pay, r.date, r.split, r.trip, r.paid, r.paid === '一部分' ? [num(r.mine), r.mineCurrency] : 0, r.share, r.flag]);
-function editView() {
-  const r = edit, old = records.find(x => x.id === r.id), t = tripOf(r), state = stateOf(t), last = h('footer', {});
-  const each = h('b', {}), back = h('b', {});
-  const mine = mineBox(r, () => refresh(), convertNow(r));
-  const refresh = () => {
-    mine.follow();
-    r.paid = paidKind(r, partOf(r));
-    each.textContent = r.flag ? '多出待認領' : r.share.length ? cash(num(r.amount) / r.share.length, r.currency) : '—';
-    back.textContent = refundOf(r).toLocaleString('en-US') + ' ' + YEN;
-    const same = r.opened && old && splitPart(old) === splitPart(r);
-    const keepButton = (text, cls) => h('button', { type: 'button', class: cls, disabled: busy, onclick: () => saveEdit(false) }, text);
-    last.replaceChildren(...(r.split && !same ? [keepButton('先存著', 'half back'), h('button', { type: 'button', class: 'go half', disabled: busy, onclick: () => saveEdit(true) }, busy ? '儲存中' : '開放分攤')] : [keepButton(busy ? '儲存中' : '記下來', 'go half')]));
-  };
-  const amount = amountBox(r, '金額', refresh, convertNow(r));
-  const date = dateField(r); date.addEventListener('change', refresh);
-  const pick = (key, value) => { r[key] = value; };
-  const fee = h('input', { id: 'fee', 'aria-label': '手續費', class: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: '0', value: r.fee });
-  fee.addEventListener('input', () => { r.fee = fee.value; refresh(); });
-  refresh();
-  return [h('header', {}, h('h1', {}, '修改'), h('button', { type: 'button', class: 'link', disabled: busy, onclick: leaveEdit }, cameFrom ? '誰欠誰' : '我的花費')),
-    h('section', { class: 'card' }, amount),
-    h('main', {}, errorBox(),
-      plain('item', '買了什麼', r.item, v => { r.item = v; refresh(); }),
-      field('類別', chips(data.types, r.type, v => pick('type', v), 4)),
-      h('div', { class: 'grid', style: 'grid-template-columns:repeat(2,minmax(0,1fr));gap:12px' }, field('怎麼付', chips(PAYS, r.pay, v => { r.pay = v; r.rate = 0; }, 2)), date),
-      myTrips().length > 0 && h('section', { class: 'box' }, toggle('分帳', r.split, v => { r.split = v; if (v && !state) pickTrip(r, myTrips()[0].id); }),
-        r.split && state && [myTrips().length > 1 ? chips(myTrips().map(x => x.title), t.title, v => pickTrip(r, myTrips().find(x => x.title === v).id), 1, true) : h('p', { class: 'muted' }, t.title),
-          field('我付了', mine.box),
-          chips(state.names, r.share, v => { r.share = r.share.includes(v) ? r.share.filter(n => n !== v) : state.names.filter(n => n === v || r.share.includes(n)); }, row(state.names), true),
-          check('有人要多出', r.flag, v => pick('flag', v)),
-          h('div', { class: 'line' }, h('span', {}, '每人'), each)]),
-      (r.out || foreign()) === YEN && h('section', { class: 'box' }, toggle('退稅', r.refund, v => pick('refund', v)),
-        r.refund && [plain('store', '店名', r.store, v => { r.store = v; }, { list: 'stores', onchange: () => { const x = records.find(y => y.id !== r.id && y.store === r.store.trim() && y.fee); if (x && !r.fee) { r.fee = x.fee; r.feeUnit = x.feeUnit; draw(true); } } }),
-          h('datalist', { id: 'stores' }, [...new Set(records.map(x => x.store).filter(Boolean))].map(value => h('option', { value }))),
-          chips(TAXES, r.tax, v => pick('tax', v), 3),
-          r.tax === '兩種都有' && plain('low', '8% 的金額（含稅）', r.low, v => { r.low = v; refresh(); }, { inputmode: 'decimal' }),
-          h('div', { class: 'small-amount fee' }, h('label', { for: 'fee' }, '手續費'), fee, h('div', { class: 'coin light', role: 'group', 'aria-label': '手續費的單位' },
-            ['%', YEN].map(u => h('button', { type: 'button', 'aria-pressed': String(r.feeUnit === u), onclick: () => { r.feeUnit = u; draw(true); } }, u)))),
-          h('div', { class: 'line' }, h('span', {}, '預計退'), back)]),
-      h('button', { type: 'button', class: 'link danger', disabled: busy, onclick: () => { if (!sure) { sure = true; draw(true); return; } removeRecord(r.id); } }, sure ? '確定刪掉' : '刪掉這筆')),
-    last];
+const splitPart = r => !r.split ? '' : JSON.stringify([num(r.amount), r.currency, r.item.trim(), r.type, r.pay, r.date, r.split, r.trip, r.paid, r.paid === '一部分' ? [num(r.mine), r.mineCurrency] : 0, r.share, r.flag, Boolean(r.settled)]);
+function refundFields(f, refresh, low, back) {
+  const known = () => { const x = records.find(y => y.id !== f.id && y.store === f.store.trim() && y.fee); if (x && !f.fee) { f.fee = x.fee; f.feeUnit = x.feeUnit; draw(true); } }; // 同一家店用上次的手續費
+  const fee = h('input', { id: 'fee', class: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: '0', value: f.fee });
+  fee.addEventListener('input', () => { f.fee = fee.value; refresh(); });
+  return [plain('store', '店名', f.store, v => { f.store = v; }, { list: 'stores', onchange: known }),
+    h('datalist', { id: 'stores' }, [...new Set(records.map(x => x.store).filter(Boolean))].map(value => h('option', { value }))),
+    chips(TAXES, f.tax, v => { f.tax = v; }, 3),
+    h('div', { class: 'small-amount fee' }, h('label', { for: 'low' }, '8% 的金額'), low),
+    h('div', { class: 'small-amount fee' }, h('label', { for: 'fee' }, '手續費'), fee, h('div', { class: 'coin light', role: 'group', 'aria-label': '手續費的單位' },
+      ['%', YEN].map(u => h('button', { type: 'button', 'aria-pressed': String(f.feeUnit === u), onclick: () => { f.feeUnit = u; draw(true); } }, u)))),
+    h('div', { class: 'line' }, h('span', {}, '預計退'), back)];
 }
-function pickTrip(r, id) { r.trip = id; const s = stateOf(tripOf(r)); r.share = s.names.slice(); }
+function editView() {
+  const r = edit, old = records.find(x => x.id === r.id), t = tripOf(r), state = stateOf(t), total = h('div', { class: 'total' }), buttons = h('div', { class: 'pair' });
+  const changed = () => {
+    r.split = Boolean(state) && !isPrivate(r, t.me);
+    const same = !r.split || (r.opened && old && splitPart(old) === splitPart(r));
+    const button = (text, cls, opening) => h('button', { type: 'button', class: cls, disabled: busy, onclick: () => saveEdit(opening) }, text);
+    buttons.replaceChildren(...(same ? [button(busy ? '儲存中' : '記下來', 'go', false)] : [button('先存著', 'half back', false), button(busy ? '儲存中' : '開放分攤', 'go', true)]));
+  };
+  const form = expenseForm(r, { me: state && t.me, names: state ? state.names : [], total, changed,
+    title: myTrips().length > 1 && chips(myTrips().map(x => x.title), t.title, v => pickTrip(r, myTrips().find(x => x.title === v).id), 1, true),
+    more: h('button', { type: 'button', class: 'link danger', disabled: busy, onclick: () => { if (!sure) { sure = true; draw(true); return; } removeRecord(r.id); } }, sure ? '確定刪掉' : '刪掉這筆') });
+  return [h('header', {}, h('h1', {}, '修改'), h('button', { type: 'button', class: 'link', disabled: busy, onclick: leaveEdit }, cameFrom ? '誰欠誰' : '我的花費')),
+    form, h('footer', { class: 'edit' }, total, buttons)];
+}
+function pickTrip(r, id) { const alone = onlyMe(r, tripOf(r).me); r.trip = id; r.share = alone ? [tripOf(r).me] : stateOf(tripOf(r)).names.slice(); }
 // 從團裡拿回來，拿回來之後就不會分攤了
 async function takeBack(r) {
   const x = r.opened, t = trips().find(v => v.id === x.trip), state = stateOf(t);
@@ -339,9 +331,9 @@ async function takeBack(r) {
 }
 // 放進團裡。amount 是大家要分的金額，已經收到退稅就先扣掉
 async function putIn(r) {
-  const t = tripOf(r), whole = num(r.amount), back = r.got ? (r.currency === YEN ? r.got : r.got * rateOf(r)) : 0, open = r.paid !== '全部';
+  const t = tripOf(r), whole = num(r.amount), back = r.got ? (r.currency === YEN ? r.got : r.got * rateOf(r)) : 0, open = r.paid !== '全部' && !r.settled;
   const amount = open ? whole : whole - back;
-  const sent = { amount, currency: r.currency, item: r.item, type: r.type, pay: r.pay, date: r.date, payer: open ? '' : t.me, share: r.share, open,
+  const sent = { amount, currency: r.currency, item: r.item, type: r.type, pay: r.pay, date: r.date, payer: open || r.settled ? '' : t.me, share: r.share, open,
     paid: r.paid === '一部分' ? { amount: num(r.mine), currency: r.mineCurrency || r.currency } : null, by: t.me, flag: r.flag, extra: {} };
   r.sendId = r.sendId || newId(); // 斷線重按也只會記一次
   put(r);
@@ -353,7 +345,7 @@ async function putIn(r) {
 }
 function saveEdit(opening) {
   const r = edit, old = records.find(x => x.id === r.id);
-  const need = opening && [!r.item.trim() && '請填買了什麼。', !r.type && '請選類別。', r.changed && partOf(r) > num(r.amount) * 1.001 && '你付的錢超過總金額了。', !r.share.length && '請選誰要一起分。'].find(Boolean);
+  const need = opening && [!r.item.trim() && '請填買了什麼。', !r.type && '請選類別。', !r.settled && paidByMe(r) > num(r.amount) * 1.001 && '你付的錢超過總金額了。', !r.share.length && '請選誰要一起分。'].find(Boolean);
   error = !num(r.amount) ? '請先填金額。' : !r.date ? '請選哪一天。' : need || '';
   if (error) { draw(true); document.querySelector('.error').scrollIntoView({ block: 'center' }); return; }
   renew();
@@ -366,12 +358,16 @@ function saveEdit(opening) {
     notice = opening ? '已經開放分攤。' : '';
   });
 }
+function forget(id) { // 只刪手機和試算表裡的，不動團裡的
+  if (!records.some(x => x.id === id)) return;
+  records = records.filter(x => x.id !== id); saveRecords();
+  link.removed = (link.removed || []).concat(id); saveLink();
+}
 function removeRecord(id) {
   send(async () => {
     const r = records.find(x => x.id === id);
     if (r.opened) await takeBack(r);
-    records = records.filter(x => x.id !== id); saveRecords();
-    link.removed = (link.removed || []).concat(id); saveLink();
+    forget(id);
     leaveEdit();
   });
 }

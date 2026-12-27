@@ -89,8 +89,8 @@ function owed(a, b, currency) { // a 還欠 b 多少，b 欠 a 就是負數
   const of = d => (d ? d.amounts[currency] || 0 : 0);
   return of(debt(a, b)) - of(debt(b, a));
 }
-function newSpend() {
-  return { id: newId(), amount: '', currency: data.currencies[0].name, item: '', type: data.types[0], pay: PAYS[0], date: today(), paid: '全部', mine: '', mineCurrency: '', changed: false, settled: false, share: data.names.slice(), flag: false, own: false, refund: false };
+function newSpend() { // 跟單人團的紀錄是同一種表單，所以欄位也一樣
+  return { ...newRecord(), trip: trip.id, share: data.names.slice(), type: data.types[0] };
 }
 function newRepay(from, to) {
   const first = data.debts.find(d => d.from === me) || data.debts[0];
@@ -190,22 +190,21 @@ function mineView() {
 }
 
 // ----- 記一筆消費 -----
-function paidByMe(s) { // 自己付了多少，換成跟總金額一樣的幣別
-  if (s.settled || !s.changed) return num(s.amount);
-  const c = s.mineCurrency || s.currency;
-  return c === s.currency ? num(s.mine) : convertTo(num(s.mine), s.currency, ratePay(s));
+function paidByMe(f) { // 自己付了多少，換成跟總金額一樣的幣別
+  return f.settled ? num(f.amount) / (f.share.length || 1) : f.changed ? partOf(f) : num(f.amount);
 }
 // 是付清、付一部分還是還沒付，看數字就知道。沒有改過（changed）就是全付，會跟著總金額變
 function paidKind(s, mine) {
   const near = (s.mineCurrency || s.currency) === s.currency ? 0 : num(s.amount) * 0.001; // 換算幣別會有零頭
-  return !s.changed ? '全部' : mine <= 0 ? '還沒付' : mine >= num(s.amount) - near ? '全部' : '一部分';
+  return s.settled || !s.changed ? '全部' : mine <= 0 ? '還沒付' : mine >= num(s.amount) - near ? '全部' : '一部分';
 }
-function mineBox(s, refresh, convert) {
-  const show = () => (s.changed ? s.mine : s.amount), now = s.changed ? s.mineCurrency || s.currency : s.currency;
-  const box = smallAmount('我付了多少', show(), now, v => { s.mineCurrency = now; s.mine = v; s.changed = true; refresh(); },
-    c => { if (c !== now) { s.mine = num(show()) ? convert(num(show()), c) : ''; s.mineCurrency = c; s.changed = true; } });
+function mineBox(f, refresh, convert) {
+  const own = f.changed && !f.settled, show = () => (own ? f.mine : f.amount), now = own ? f.mineCurrency || f.currency : f.currency;
+  const box = smallAmount('我付了多少', show(), now, v => { f.mineCurrency = now; f.mine = v; f.changed = true; refresh(); },
+    c => { if (c !== now) { f.mine = num(show()) ? convert(num(show()), c) : ''; f.mineCurrency = c; f.changed = true; } });
   const input = box.querySelector('input');
-  return { box, follow: () => { if (!s.changed) input.value = s.amount; } };
+  if (f.settled) box.querySelectorAll('input,button').forEach(el => { el.disabled = true; });
+  return { box, follow: () => { if (f.settled) input.value = num(f.amount) ? fmt(paidByMe(f), f.currency) : ''; else if (!f.changed) input.value = f.amount; } };
 }
 // 小的金額輸入框，旁邊選幣別
 function smallAmount(label, value, currency, type, pick) {
@@ -214,46 +213,61 @@ function smallAmount(label, value, currency, type, pick) {
   return h('div', { class: 'small-amount' }, input, data.currencies.length > 1 ? h('div', { class: 'coin light', role: 'group', 'aria-label': label + '的幣別' },
     data.currencies.map(x => x.name).map(c => h('button', { type: 'button', 'aria-pressed': String(currency === c), onclick: () => { pick(c); draw(true); } }, c))) : unit(currency).trim());
 }
-const check = (text, on, change) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: on, onchange: e => { change(e.target.checked); draw(true); } }), text);
-function spendView() {
-  const s = spend;
-  const about = h('p', { class: 'soft' });
-  const total = h('div', { class: 'total', 'aria-live': 'polite' });
-  const mine = mineBox(s, () => refresh(), (n, c) => byRate(n, c, ratePay(s)));
+const check = (text, on, change, off) => h('label', { class: 'check' + (off ? ' off' : '') }, h('input', { type: 'checkbox', checked: on, disabled: Boolean(off), onchange: e => { change(e.target.checked); draw(true); } }), text);
+// ----- 記一筆和修改共用的表單 -----
+// 切換選項時不增減欄位，畫面才不會跳動；會展開的退稅放在最下面
+const onlyMe = (f, me) => !me || (f.share.length === 1 && f.share[0] === me);
+// 只有自己分、自己也付清了，就跟別人沒有關係，不用送到團裡
+const isPrivate = (f, me) => onlyMe(f, me) && f.paid === '全部';
+// at 是 { me, names, total, changed, title }。total 是頁尾的數字，changed 在內容變了的時候呼叫
+function expenseForm(f, at) {
+  const { me, names } = at, convert = (n, c) => byRate(n, c, ratePay(f)), back = h('b', {}), about = h('p', { class: 'soft' });
+  if (onlyMe(f, me)) { f.flag = false; f.settled = false; }
+  const mine = mineBox(f, () => refresh(), convert), low = h('input', { id: 'low', class: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: '0', disabled: f.tax !== '兩種都有' });
+  low.addEventListener('input', () => { f.low = low.value; refresh(); });
   const refresh = () => {
+    const n = num(f.amount), [first, second] = data.currencies.map(x => x.name), pay = ratePay(f), to = f.currency === first ? second : first;
     mine.follow();
-    s.paid = paidKind(s, paidByMe(s));
-    const n = num(s.amount);
-    const [foreign, home] = data.currencies.map(x => x.name);
-    const pay = ratePay(s);
-    const to = s.currency === foreign ? home : foreign;
-    about.textContent = !home ? '' : data.rates[pay] ? '大約 ' + money(convertTo(n, to, pay), to) + '，' + data.rateNames[pay] + ' ' + data.rates[pay] : '現在讀不到匯率';
-    const left = n - paidByMe(s), open = !s.settled && s.paid !== '全部';
-    if (s.own) { total.replaceChildren('只有我', h('b', {}, money(n, s.currency))); return; }
-    total.replaceChildren(open ? '還差' : s.flag ? '多出' : s.share.length ? s.share.length + ' 個人分，每人' : '還沒選誰要分',
-      h('b', {}, open ? money(Math.max(0, left), s.currency) : s.flag ? '待認領' : s.share.length ? money(n / s.share.length, s.currency) : '—'));
+    f.paid = paidKind(f, paidByMe(f));
+    about.textContent = !second ? '' : data.rates[pay] ? '大約 ' + money(convertTo(n, to, pay), to) + '，' + data.rateNames[pay] + ' ' + data.rates[pay] : '現在讀不到匯率';
+    const open = f.paid !== '全部', own = isPrivate(f, me);
+    at.total.replaceChildren(own ? '只有我看得到' : open ? '還差' : f.flag ? '多出' : f.share.length ? f.share.length + ' 個人分，每人' : '還沒選誰要分',
+      h('b', {}, own ? money(n, f.currency) : open ? money(Math.max(0, n - paidByMe(f)), f.currency) : f.flag ? '待認領' : f.share.length ? money(n / f.share.length, f.currency) : '—'));
+    if (f.tax !== '兩種都有') low.value = f.tax === '8%' ? Math.round(yen(f)).toLocaleString('en-US') : '0'; else if (document.activeElement !== low) low.value = f.low;
+    back.textContent = refundOf(f).toLocaleString('en-US') + ' ' + YEN;
+    if (at.changed) at.changed();
   };
-  const item = h('input', { id: 'item', class: 'text', maxlength: '40', autocomplete: 'off', placeholder: '例如：拉麵晚餐', value: s.item });
-  item.addEventListener('input', () => { s.item = item.value; });
-  const sum = amountBox(s, '總金額', refresh, (n, c) => byRate(n, c, s.pay));
+  const sum = amountBox(f, '總金額', refresh, convert);
+  const item = h('input', { id: 'item', class: 'text', maxlength: '40', autocomplete: 'off', placeholder: '例如：拉麵晚餐', value: f.item });
+  item.addEventListener('input', () => { f.item = item.value; refresh(); });
+  const date = dateField(f);
+  date.addEventListener('change', refresh);
+  const alone = onlyMe(f, me), all = names.every(n => f.share.includes(n));
   refresh();
-  return [h('header', {}, h('h1', {}, '記一筆消費'), h('div', { class: 'links' }, h('button', { type: 'button', class: 'link', onclick: () => openDebts() }, '看誰欠誰'), meLink())),
-    h('section', { class: 'card' }, sum, about),
+  return [h('section', { class: 'card' }, sum, about),
     h('main', {}, errorBox(),
-      chips(['大家分', '只有我'], s.own ? '只有我' : '大家分', v => { s.own = v === '只有我'; }, 2, true),
       h('div', { class: 'field' }, h('label', { for: 'item' }, '買了什麼'), item),
-      field('類別', chips(data.types, s.type, v => { s.type = v; }, 4)),
-      !s.own && h('section', { class: 'box' }, h('h2', {}, '我付了'),
-        !s.settled && mine.box,
-        check('各付各的', s.settled, v => { s.settled = v; })),
-      h('div', { class: 'grid', style: 'grid-template-columns:repeat(2,minmax(0,1fr));gap:12px' },
-        field('怎麼付', chips(PAYS, s.pay, v => { s.pay = v; s.kept = null; }, 2)), dateField(s)),
-      s.own ? foreign() === YEN && check('要退稅', s.refund, v => { s.refund = v; }) : field('誰要一起分', chips(data.names, s.share, v => { s.share = s.share.includes(v) ? s.share.filter(n => n !== v) : data.names.filter(n => n === v || s.share.includes(n)); }, row(data.names), true),
-        check('有人要多出', s.flag, v => { s.flag = v; }))),
+      field('類別', chips(data.types, f.type, v => { f.type = v; }, 4)),
+      h('section', { class: 'box' }, h('h2', {}, '我付了'), mine.box,
+        h('div', { class: 'grid pay' },
+          field('怎麼付', chips(PAYS, f.pay, v => { f.pay = v; f.rate = 0; f.kept = null; }, 2)), date)),
+      names.length > 0 && h('section', { class: 'box' }, h('div', { class: 'line' }, h('h2', {}, '誰要一起分'),
+        h('button', { type: 'button', class: 'link', onclick: () => { f.share = alone || !all ? names.slice() : [me]; draw(true); } }, alone || !all ? '所有人' : '只有我')),
+        at.title,
+        chips(names, f.share, v => { f.share = f.share.includes(v) ? f.share.filter(n => n !== v) : names.filter(n => n === v || f.share.includes(n)); }, row(names), true),
+        h('div', { class: 'grid', style: 'grid-template-columns:repeat(2,minmax(0,1fr))' },
+          check('有人要多出', f.flag, v => { f.flag = v; }, alone), check('各付各的', f.settled, v => { f.settled = v; }, alone))),
+      (f.out || foreign()) === YEN && h('section', { class: 'box' }, toggle('退稅', f.refund, v => { f.refund = v; }), f.refund && refundFields(f, refresh, low, back)),
+      at.more)];
+}
+function spendView() {
+  const total = h('div', { class: 'total', 'aria-live': 'polite' });
+  return [h('header', {}, h('h1', {}, '記一筆消費'), h('div', { class: 'links' }, h('button', { type: 'button', class: 'link', onclick: () => openDebts() }, '看誰欠誰'), meLink())),
+    expenseForm(spend, { me, names: data.names, total }),
     h('footer', {}, total, h('button', { type: 'button', class: 'go', disabled: busy, onclick: saveSpend }, busy ? '儲存中' : '記下來'))];
 }
 function saveSpend() {
-  if (spend.own) return saveOwn(spend);
+  if (isPrivate(spend, me)) return saveOwn(spend);
   const s = spend, part = !s.settled && s.paid === '一部分';
   error = !num(s.amount) ? '請先填金額。' : !s.item.trim() ? '請填買了什麼。' : !s.settled && paidByMe(s) > num(s.amount) * 1.001 ? '你付的錢超過總金額了。' : !s.date ? '請選哪一天。' : !s.share.length ? '請選誰要一起分。' : '';
   if (error) { draw(true); document.querySelector('.error').scrollIntoView({ block: 'center' }); return; }
@@ -263,8 +277,10 @@ function saveSpend() {
       open, paid: part ? { amount: num(s.mine), currency: s.mineCurrency || s.currency } : null, by: me, flag: s.flag, extra: {} };
     const r = await call('webSaveExpense', s.id, sent);
     if (!r.open && open) sent.payer = me; // 填一部分，但其實付滿了
+    const at = { row: r.row, item: sent.item, date: sent.date, amount: sent.amount };
+    if (s.refund) store1({ ...s, split: true, opened: { trip: trip.id, item: at.item, date: at.date, amount: at.amount, payer: sent.payer, open: r.open, sent } }); // 退稅是自己的事，另外記在單人團
     spend = newSpend();
-    if (r.open) return showOrder({ row: r.row, item: sent.item, date: sent.date, amount: sent.amount });
+    if (r.open) return showOrder(at);
     saved = { form: s, sent, each: r.each, open: '', draft: '', given: {}, ids: {}, undo: newId() };
     view = 'saved';
   });
@@ -325,8 +341,10 @@ function orderView() {
   const canEdit = o.open && payments.map(p => p.name).concat(extras).every(n => n === me);
   const edit = canEdit && h('button', { type: 'button', class: 'link', disabled: busy, onclick: () => send(async () => {
     await call('webRemoveOrder', newId(), { ...order }, me);
+    const linked = records.find(r => r.opened && r.opened.trip === trip.id && isMine(o, r.opened)) || {}; // 連在一起的退稅資料也帶回來改
+    if (linked.id) forget(linked.id);
     const all = o.payments.length === 1 ? o.payments[0] : { amount: fmt(o.payments.reduce((t, p) => t + inOrder(o, p), 0), c), currency: c };
-    spend = { ...newSpend(), amount: typed(String(o.amount)), currency: c, item: o.item, type: o.type, pay: PAYS.includes(o.pay) ? o.pay : PAYS[0], date: o.date, share: o.share, flag: o.flag || extras.length > 0,
+    spend = { ...newSpend(), ...Object.fromEntries(['refund', 'store', 'tax', 'low', 'fee', 'feeUnit'].filter(k => k in linked).map(k => [k, linked[k]])), amount: typed(String(o.amount)), currency: c, item: o.item, type: o.type, pay: PAYS.includes(o.pay) ? o.pay : PAYS[0], date: o.date, share: o.share, flag: o.flag || extras.length > 0,
       paid: !everyone ? '全部' : o.payments.length ? '一部分' : '還沒付', changed: everyone, settled: !everyone && o.payer !== me, mine: o.payments.length ? typed(String(all.amount)) : '', mineCurrency: o.payments.length ? all.currency : '' };
     view = 'spend';
   }) }, '改這筆');
@@ -347,6 +365,7 @@ function savedView() {
   const due = () => v.each;
   const undo = () => send(async () => {
     await call('webUndoExpense', v.undo, s);
+    forget(v.form.id);
     spend = v.form;
     spend.id = newId();
     view = 'spend';
