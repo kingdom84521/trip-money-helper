@@ -479,7 +479,7 @@ function draw(stay) {
 
 function waitView() {
   return [h('header', {}, h('h1', {}, '旅行分帳')), h('main', {}, error ? errorBox() : h('p', { class: 'muted' }, '讀取中'),
-    error && h('button', { type: 'button', class: 'small wide', onclick: () => open(trip) }, '再試一次'), error && h('button', { type: 'button', class: 'link', onclick: () => solo('groups') }, '我的團'))];
+    error && h('button', { type: 'button', class: 'small wide', onclick: () => openTrip(trip) }, '再試一次'), error && h('button', { type: 'button', class: 'link', onclick: () => solo('groups') }, '我的團'))];
 }
 function readTrip(query) { // 網址的 s 是哪一趟旅行，k 是通行碼，me 是第幾個人
   const at = new URLSearchParams(query), id = at.get('s') || '', key = at.get('k') || '';
@@ -491,7 +491,8 @@ function enter() {
   const known = data.names[/^\d+$/.test(trip.slot || '') ? Number(trip.slot) : -1] || trip.me;
   if (data.names.includes(known)) { choose(known); go(location.hash === '#debts' ? 'debts' : 'spend'); } else go('who');
 }
-async function open(which) {
+// 不能取名叫 open，會蓋掉瀏覽器的 window.open，Google 的視窗就跳不出來
+async function openTrip(which) {
   if (connected()) loadGoogle(); // 在團裡記自己的帳時，也要能更新權限
   trip = which;
   if (which.solo) return openSolo(which);
@@ -516,7 +517,7 @@ function start() {
   const back = backFromGoogle(), id = new URLSearchParams(location.search).get('s');
   const at = !back && (trips().find(t => t.solo && t.id === id) || readTrip(location.search));
   records.forEach(r => { if (!r.trip && trips().length) r.trip = trips()[0].id; }); // 以前沒有分團的紀錄
-  if (at) open(at);
+  if (at) openTrip(at);
   else {
     const failed = error;
     showGroups();

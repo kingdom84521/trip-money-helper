@@ -193,7 +193,7 @@ function groupsView() {
     const s = stateOf(at), sum = s && (at.solo || at.me) && within(at, () => money(spent().sum, foreign()));
     return h('section', { class: 'box' }, h('div', { class: 'line' }, h('b', {}, at.title || '還沒讀到名稱的旅行'), s && waiting(s) > 0 && h('span', { class: 'tag' }, waiting(s) + ' 筆待認領')),
       s && h('span', { class: 'muted' }, (at.solo ? '只有我' : s.names.length + ' 個人') + (sum ? '，我花了 ' + sum : '')),
-      h('div', { class: 'pair' }, button('打開', () => open(at)), !at.solo && button('分享這團', () => share(at))));
+      h('div', { class: 'pair' }, button('打開', () => openTrip(at)), !at.solo && button('分享這團', () => share(at))));
   };
   return [h('header', {}, h('h1', {}, '我的團')),
     h('main', {}, errorBox(), notice && h('p', { class: 'note' }, notice),
@@ -220,7 +220,7 @@ function newView() {
           if (!fresh.title.trim()) { error = '請填名稱。'; draw(true); return; }
           const [, name, code] = /^(.+)（([A-Z]{3})）$/.exec(fresh.money), there = code === 'TWD' ? null : { name, unit: name, digits: NO_CENTS.includes(code) ? 0 : 2, code };
           const t = addTrip({ id: 'solo-' + newId(), title: fresh.title.trim() }, there ? [there, TWD] : [TWD]);
-          fresh = null; open(t);
+          fresh = null; openTrip(t);
         } }, '開團')),
       h('section', { class: 'box' }, h('h2', {}, '跟別人一起'), h('button', { type: 'button', class: 'small', onclick: () => window.open(GUIDE, '_blank', 'noopener') }, '看設定說明')))];
 }
@@ -277,7 +277,7 @@ function joinView() {
     h('footer', {}, h('button', { type: 'button', class: 'go half', onclick: () => {
       const found = readTrip(joining.replace(/^[^?]*/, ''));
       if (!found) { error = '這個網址不完整，請整串複製再貼一次。'; draw(true); return; }
-      joining = ''; open(found);
+      joining = ''; openTrip(found);
     } }, '加入'))];
 }
 
@@ -385,12 +385,12 @@ function editView() {
   };
   const labels = others.map((t, i) => (others.filter(x => x.title === t.title).length > 1 ? t.title + '（' + (i + 1) + '）' : t.title)); // 名稱一樣的團，加上順序分辨
   const form = expenseForm(r, { me, names: data.names, total, changed,
-    more: [others.length > 1 && field('哪一團', chips(labels, labels[others.findIndex(t => t.id === r.trip)], v => moveTo(r, others[labels.indexOf(v)]), 1, true)),
+    more: [others.length > 1 && field('哪一團', chips(labels, labels[others.findIndex(t => t.id === r.trip)], v => changeTrip(r, others[labels.indexOf(v)]), 1, true)),
       h('button', { type: 'button', class: 'link danger', disabled: busy, onclick: () => { if (!sure) { sure = true; draw(true); return; } removeRecord(r.id); } }, sure ? '確定刪掉' : '刪掉這筆')] });
   return [h('header', {}, h('h1', {}, '修改'), h('button', { type: 'button', class: 'link', disabled: busy, onclick: () => solo('solo') }, '我的花費')),
     form, h('footer', { class: 'edit' }, total, buttons)];
 }
-function moveTo(r, t) { // 記錯團：整個畫面換到另一團，存了才算
+function changeTrip(r, t) { // 記錯團：整個畫面換到另一團，存了才算
   const alone = !me || onlyMe(r, me);
   trip = trips().find(x => x.id === t.id); data = stateOf(t); me = t.me || '';
   spend = null;
