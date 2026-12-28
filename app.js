@@ -6,7 +6,7 @@ const EVERYONE = '大家認領'; // 試算表用這個代表付了多少由每�
 let trip = null; // { id, key, me, title }，id 是那趟旅行的 Apps Script 部署作業 ID
 let data = null;
 let me = '';
-let view = 'spend';
+let view = 'wait';
 let busy = false;
 let error = '';
 let spend, repay, saved, order, claim, claimExtra, notice = '', phone = 'unknown';
@@ -174,7 +174,7 @@ const field = (label, ...kids) => h('div', { class: 'field', role: 'group', 'ari
 // ----- 第一次打開：你是誰 -----
 function whoView() {
   return [h('header', {}, h('h1', {}, '你是誰？')),
-    h('main', {}, data.names.map(n => h('button', { type: 'button', class: 'chip name', style: 'min-height:56px', onclick: () => { choose(n); notice = ''; go(phone === 'on' || phone === 'none' ? 'spend' : 'mine'); if (phone === 'on') savePhone().catch(() => {}); } }, n)))];
+    h('main', {}, data.names.map(n => h('button', { type: 'button', class: 'chip name', style: 'min-height:56px', onclick: () => { choose(n); notice = ''; if (phone === 'on' || phone === 'none') solo('day'); else go('mine'); if (phone === 'on') savePhone().catch(() => {}); } }, n)))];
 }
 
 // ----- 我：換人、收錢通知 -----
@@ -195,7 +195,7 @@ function mineView() {
   return [h('header', {}, h('h1', {}, '我是' + me), h('button', { type: 'button', class: 'link', disabled: busy, onclick: () => go('who') }, '換人')),
     h('main', {}, errorBox(), parts[phone](), installButton(),
       h('button', { type: 'button', class: 'link', disabled: busy, onclick: () => solo('groups') }, '我的團')),
-    h('footer', {}, h('button', { type: 'button', class: 'go half', disabled: busy, onclick: () => go('spend') }, '記一筆消費'))];
+    h('footer', {}, h('button', { type: 'button', class: 'go half', disabled: busy, onclick: () => solo('day') }, '回到每天'))];
 }
 
 // ----- 記一筆消費 -----
@@ -270,7 +270,7 @@ function expenseForm(f, at) {
 }
 function spendView() {
   const total = h('div', { class: 'total', 'aria-live': 'polite' });
-  return [h('header', {}, h('h1', {}, '記一筆消費'), h('div', { class: 'links' }, h('button', { type: 'button', class: 'link', onclick: () => openDebts() }, '看誰欠誰'), meLink())),
+  return [h('header', {}, h('h1', {}, '記一筆消費'), h('div', { class: 'links' }, h('button', { type: 'button', class: 'link', onclick: () => openDebts() }, '大家的帳'), meLink())),
     expenseForm(spend, { me, names: data.names, total }),
     h('footer', {}, total, h('button', { type: 'button', class: 'go', disabled: busy, onclick: saveSpend }, busy ? '儲存中' : '記下來'))];
 }
@@ -304,7 +304,7 @@ function showOrder(o) {
 const orderCall = (name, ...args) => send(async () => { await call(name, newId(), { ...order }, ...args); claim = claimExtra = null; });
 function orderView() {
   const o = findOrder(order);
-  const back = h('button', { type: 'button', class: 'link', disabled: busy, onclick: () => openDebts() }, '看誰欠誰');
+  const back = h('button', { type: 'button', class: 'link', disabled: busy, onclick: () => openDebts() }, '大家的帳');
   const head = h('header', {}, h('h1', {}, o && !o.open ? '這筆消費' : '這筆訂單'), h('div', { class: 'links' }, back, meLink()));
   if (!o) return [head, h('main', {}, errorBox(), h('p', { class: 'note' }, '找不到這筆，可能已經有人改過了。'))];
   const everyone = o.payer === EVERYONE, unpaid = everyone && o.left > orderTiny(o), c = o.currency;
@@ -388,7 +388,7 @@ function savedView() {
       s.payer && h('p', {}, s.share.length + ' 個人分，每人 ' + money(v.each, c)),
       h('button', { type: 'button', class: 'link', disabled: busy, onclick: undo }, '改這筆')),
     h('main', {}, errorBox()),
-    h('footer', {}, h('button', { type: 'button', class: 'half back', disabled: busy, onclick: () => openDebts() }, '看誰欠誰'),
+    h('footer', {}, h('button', { type: 'button', class: 'half back', disabled: busy, onclick: () => openDebts() }, '大家的帳'),
       h('button', { type: 'button', class: 'go half', disabled: busy, onclick: () => go('spend') }, '再記一筆'))];
 }
 
@@ -519,7 +519,7 @@ function enter() {
   const known = data.names[/^\d+$/.test(trip.slot || '') ? Number(trip.slot) : -1] || trip.me;
   if (!data.names.includes(known)) return go('who');
   choose(known);
-  if (!shortcut()) go(location.hash === '#debts' ? 'debts' : 'spend');
+  if (!shortcut()) solo(location.hash === '#debts' ? 'debts' : 'day'); // 先到分頁，從那裡去哪一頁都是一步
 }
 // 不能取名叫 open，會蓋掉瀏覽器的 window.open，Google 的視窗就跳不出來
 async function openTrip(which) {
