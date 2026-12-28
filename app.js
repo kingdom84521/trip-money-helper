@@ -589,7 +589,9 @@ const offlineBar = () => !navigator.onLine && h('p', { class: 'offline', role: '
 }));
 function draw(stay) {
   if (view !== 'join') closeCamera();
-  document.getElementById('app').replaceChildren(...[offlineBar(), VIEWS()[view]()].flat(4).filter(Boolean));
+  const parts = [VIEWS()[view]()].flat(4).filter(Boolean), rest = parts.findIndex(el => !el.matches('header, .tabs, .days'));
+  // 每一頁最上面的標題、分頁和日期留在原位，只有中間會捲
+  document.getElementById('app').replaceChildren(...[offlineBar(), h('div', { class: 'stuck' }, parts.slice(0, rest)), ...parts.slice(rest)].filter(Boolean));
   if (!stay) { hideUndo(); window.scrollTo(0, 0); }
 }
 
