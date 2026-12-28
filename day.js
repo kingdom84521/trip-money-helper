@@ -73,15 +73,17 @@ function dayView() {
     h('b', { class: 'amount' }, b.none ? '都沒有賣' : num(b.real) ? '花了 ' + localMoney(itemCost(b)) : num(b.amount) ? '預期 ' + localMoney(itemCost(b)) : '還沒填金額'));
   const point = p => {
     const t = times[steps.indexOf(p)], late = t && t.at !== null && t.plan !== null && t.at > t.plan && !marks[p.key], used = usedAt(dayAt, p.key);
-    return h('section', { class: 'box point' + (marks[p.key] ? ' past' : ''), onclick: e => { if (!e.target.closest('button')) openStop(p); } }, // 點空白的地方也打得開
-      h('button', { type: 'button', role: 'checkbox', class: 'tick', 'aria-label': p.key + '完成了', 'aria-checked': String(Boolean(marks[p.key])), onclick: () => {
-        mark(dayAt, p.key, marks[p.key] ? '' : live ? toClock(nowMin()) : t && t.leave !== null ? toClock(t.leave) : p.time || '00:00');
-        draw(true);
-      } }),
-      h('div', { class: 'body' }, h('button', { type: 'button', class: 'about', onclick: () => openStop(p) },
+    const check = () => {
+      mark(dayAt, p.key, marks[p.key] ? '' : live ? toClock(nowMin()) : t && t.leave !== null ? toClock(t.leave) : p.time || '00:00');
+      draw(true);
+    };
+    return h('section', { class: 'box point' + (marks[p.key] ? ' past' : ''), onclick: e => { if (!e.target.closest('button')) check(); } }, // 點整張卡片就打勾
+      h('button', { type: 'button', role: 'checkbox', class: 'tick', 'aria-label': p.key + '完成了', 'aria-checked': String(Boolean(marks[p.key])), onclick: check }),
+      h('div', { class: 'body' }, h('div', { class: 'about' },
         h('b', {}, late ? [h('s', {}, p.time), ' ', h('span', { class: 'late' }, toClock(t.at))] : p.time || '時間還沒決定'), h('b', {}, p.label),
         pointLines(p, t).map(x => h('span', {}, x)), used.length > 0 && h('span', { class: 'tag calm' }, '花了 ' + localMoney(used.reduce((n, e) => n + costOf(e), 0)))),
-        buysAt(dayAt, p.key).map(buy)));
+        buysAt(dayAt, p.key).map(buy)),
+      iconButton('go', '看' + p.label, () => openStop(p)));
   };
   return [tripHead('day'), strip,
     h('div', { class: 'sums' }, h('button', { type: 'button', class: 'small', onclick: () => openCosts(at) }, '這天花了 ' + localMoney(costOn(dayAt))),

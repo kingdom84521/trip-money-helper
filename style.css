@@ -174,3 +174,4 @@ button.line{width:100%;min-height:52px;text-align:left}
 .box .line>span>b,.box .line>span>.muted{display:block}
 .point{cursor:pointer}
 .trip .line{min-height:0}
+.point .icon{align-self:stretch;width:48px;margin:-14px -16px -14px -8px}

@@ -177,7 +177,7 @@ const orders = () => data.orders || [];
 const sameOrder = (a, b) => a.item === b.item && a.date === b.date && a.amount === b.amount;
 const findOrder = ref => [orders(), data.spends || []].flatMap(list => [list.find(o => o.row === ref.row && sameOrder(o, ref)), list.find(o => sameOrder(o, ref))]).find(Boolean);
 // 只有圖示的按鈕，name 給看不到畫面的人聽
-const ICONS = { share: 'M12 15V4M8 7.5 12 3.5l4 4M7 11H5.5v9.5h13V11H17' };
+const ICONS = { go: 'M9 5l7 7-7 7', share: 'M12 15V4M8 7.5 12 3.5l4 4M7 11H5.5v9.5h13V11H17' };
 function iconButton(icon, name, onclick) {
   const space = 'http://www.w3.org/2000/svg', svg = document.createElementNS(space, 'svg'), path = document.createElementNS(space, 'path');
   Object.entries({ viewBox: '0 0 24 24', width: 24, height: 24, fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }).forEach(([k, v]) => svg.setAttribute(k, v));
