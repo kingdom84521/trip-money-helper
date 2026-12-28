@@ -390,13 +390,12 @@ function orderView() {
       : [o.share.includes(me) && h('button', { type: 'button', class: 'small', disabled: busy, onclick: () => { claimExtra = { amount: '', currency: c, more: false }; draw(true); } }, '我要多出'),
         (!o.by || o.by === me) && h('button', { type: 'button', class: 'link', disabled: busy, onclick: () => orderCall('webDropExtra', me) }, '沒有人要多出')]);
 
-  const others = o.share.filter(n => !extras.includes(n));
-  const extraLines = extras.map(n => line(n, '多出 ' + money(o.extra[n].amount, o.extra[n].currency), o.open ? '' : money(due[n], c), n === me && mine(() => orderCall('webUndoExtra', me))));
-  const shareBox = (!o.open || extras.length > 0) && h('section', { class: 'box' }, h('h2', {}, o.open ? '多出' : '分擔'), extraLines,
-    !o.open && others.length > 0 && line(extras.length ? (others.length > 1 ? '其他人各' : others[0]) : '每人', '', money(each, c)));
-  const lines = o.open ? [] : owingOf(o), left = lines.filter(l => l.left), people = new Set(left.map(l => l.from)).size;
-  const netBox = [...new Set(lines.map(l => l.to))].map(to => h('section', { class: 'box' }, h('h2', {}, '欠' + (to === me ? '你' : to) + '的錢'),
-    lines.filter(l => l.to === to).map(l => owedLine(l, line))));
+  const extraLines = extras.map(n => line(n, '多出 ' + money(o.extra[n].amount, o.extra[n].currency), '', n === me && mine(() => orderCall('webUndoExtra', me))));
+  // 還在認領的要看得到大家，才知道還差誰。分好之後就只看跟自己有關的
+  const shareBox = o.open ? extras.length > 0 && h('section', { class: 'box' }, h('h2', {}, '多出'), extraLines)
+    : o.share.includes(me) && h('section', { class: 'box' }, line('你分擔的', o.extra[me] ? '多出 ' + money(o.extra[me].amount, o.extra[me].currency) : '', money(o.extra[me] ? due[me] : each, c)));
+  const lines = o.open ? [] : owingOf(o).filter(l => l.from === me || l.to === me), left = lines.filter(l => l.left), giving = left.filter(l => l.from === me), people = new Set(left.map(l => l.from)).size;
+  const netBox = lines.length > 0 && h('section', { class: 'box' }, lines.map(l => owedLine(l, line)));
 
   // 在哪一站花的：付錢的人可以改，其他人只能看
   const own = payments.length ? payments.some(p => p.name === me) : o.share.includes(me);
@@ -421,7 +420,7 @@ function orderView() {
   return [head,
     h('section', { class: 'card' }, h('div', { class: 'line' }, h('b', {}, o.item), h('b', {}, '總共 ' + money(o.amount, c))),
       o.open && h('div', { class: 'bar', 'aria-hidden': 'true' }, h('div', { style: 'width:' + percent + '%' })),
-      h('p', { class: 'state' }, unpaid ? '還差 ' + money(o.left, c) : o.open ? '已付完' : !lines.length ? '沒有人欠錢' : people ? '還有 ' + people + ' 個人沒結清' : '都結清了'), o.flag && h('p', { class: 'soft' }, '多出待認領')),
+      h('p', { class: 'state' }, unpaid ? '還差 ' + money(o.left, c) : o.open ? '已付完' : giving.length ? '你要給 ' + money(giving.reduce((t, l) => t + l.left, 0), c) : people ? '還有 ' + people + ' 個人沒給你' : lines.length ? '已結清' : '你沒有要給的，也沒有要收的'), o.flag && h('p', { class: 'soft' }, '多出待認領')),
     h('main', {}, errorBox(), whereBox, paidBox, payBox, extraBox, shareBox, netBox, edit)];
 }
 
@@ -430,7 +429,7 @@ function owedLine(l, line) {
   const hit = v => v.item === l.item && v.date === l.date, repay = (data.repays || []).filter(r => r.from === l.from && r.to === l.to && r.items.some(hit)).pop();
   const with_ = repay ? repay.items.filter(v => !hit(v)).map(v => v.item) : [];
   const sub = [l.left && l.left < l.due - tiny(l.currency) && '原本 ' + money(l.due, l.currency), repay && shortDay(repay.date) + ' ' + repay.method + (with_.length ? '，跟' + with_.join('、') + '一起給' : '')].filter(Boolean).join('，');
-  return line(l.from, sub, l.left ? money(l.left, l.currency) : h('span', { class: 'tag calm' }, '已結清'), repay && repay.date && l.from === me && h('button', { type: 'button', class: 'small', disabled: busy, onclick: () => send(() => call('webUndoRepayment', newId(), { ...repay, by: me })) }, '記錯了'));
+  return line((l.from === me ? '你' : l.from) + (l.left ? '要給' : '給') + (l.to === me ? '你' : l.to), sub, l.left ? money(l.left, l.currency) : h('span', { class: 'tag calm' }, '已結清'), repay && repay.date && l.from === me && h('button', { type: 'button', class: 'small', disabled: busy, onclick: () => send(() => call('webUndoRepayment', newId(), { ...repay, by: me })) }, '記錯了'));
 }
 
 // ----- 記好之後 -----
