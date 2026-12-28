@@ -144,7 +144,7 @@ select.text{background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.
 .sums .small{flex:1;font-variant-numeric:tabular-nums}
 a.small{display:flex;align-items:center;justify-content:center;text-decoration:none}
 .step{display:flex;align-items:stretch;gap:8px}
-.tick-box{flex:none;width:52px;background:#fff;border:1px solid #cfd8e3;border-radius:14px;display:flex;align-items:center;justify-content:center}
+.tick-box{flex:none;align-self:flex-start;width:52px;height:52px;background:#fff;border:1px solid #cfd8e3;border-radius:14px;display:flex;align-items:center;justify-content:center}
 .tick-box[aria-checked=true]{background:#eef3fa}
 .point{flex:1;min-width:0}
 .point .about{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
