@@ -4,7 +4,7 @@
 //   分帳設定：有哪些人、消費類別、還錢方式、幣別、匯率來源（由人填）
 //   分帳消費、分帳還錢：一列一筆，網站寫進來，也可以自己填
 //   分帳付款：「誰先付」是「大家認領」的消費，每個人各付了多少
-//   分帳行程：每天要去哪裡，自己填，網站的「每天」會讀
+//   分帳行程：每天經過的每一個點，自己填，網站的「行程」會讀
 //   分帳結果：誰欠誰多少，由程式算好寫上去，不要自己改
 // 欄位是照第一列的名稱找的，所以可以換順序，也可以自己多加欄位，只是不能改名稱。
 
@@ -16,10 +16,10 @@ const BOOK = {
   TEMPLATE: 'templates/new-trip.json'
 };
 // 程式會用到的欄位
-const EXPENSE_HEADERS = ['日期', '項目', '類別', '金額', '幣別', '付款方式', '匯率', '匯率來源', '誰先付', '誰要一起分', '誰多出多少', '有人要多出'];
+const EXPENSE_HEADERS = ['日期', '項目', '類別', '金額', '幣別', '付款方式', '匯率', '匯率來源', '誰先付', '誰要一起分', '誰多出多少', '有人要多出', '哪一站'];
 const PAID_HEADERS = ['日期', '訂單', '誰付', '金額', '幣別', '付款方式'];
 const REPAY_HEADERS = ['日期', '誰給', '給誰', '金額', '幣別', '匯率', '匯率來源', '怎麼給', '結哪幾筆'];
-const PLAN_HEADERS = ['日期', '時間', '地點', '車票'];
+const PLAN_HEADERS = ['日期', '時間', '地點', '待幾小時', '怎麼去下一站', '要幾分鐘', '備註', '地圖', '查班次'];
 const NO_CENTS = ['JPY', 'KRW', 'VND', 'TWD'];
 
 // ----- 第一次設定 -----
@@ -366,7 +366,7 @@ function ledgerAddExpense_(x) {
     '日期': x.date, '項目': x.item, '類別': x.type, '金額': x.amount, '幣別': x.currency, '付款方式': x.pay,
     '匯率': found ? found.rate : '', '匯率來源': found ? found.source : '',
     '誰先付': x.payer || BOOK.NOBODY, '誰要一起分': x.share.join('、'),
-    '誰多出多少': writeExtra_(x), '有人要多出': x.flag
+    '誰多出多少': writeExtra_(x), '有人要多出': x.flag, '哪一站': x.stop
   });
   if (x.paid) addPayment_(x.item, x.paid);
   writeResult_();
@@ -388,7 +388,7 @@ function ledgerExpenses_() {
     row: r.row, order: text(r['訂單']), date: day(r['日期']), name: text(r['誰付']), amount: r['金額'], currency: r['幣別'], pay: r['付款方式'] }));
   return readRows_(BOOK.EXPENSE, EXPENSE_HEADERS).filter(r => typeof r['金額'] === 'number' && r['金額'] > 0).map(r => ({
     row: r.row, date: day(r['日期']), item: text(r['項目']), type: r['類別'], amount: r['金額'], currency: r['幣別'], pay: r['付款方式'],
-    rate: single ? 1 : Number(r['匯率']) || 0, payer: text(r['誰先付']), share: splitNames_(r['誰要一起分']), extra: readExtra_(r['誰多出多少']) || {}, flag: r['有人要多出'] === true,
+    rate: single ? 1 : Number(r['匯率']) || 0, payer: text(r['誰先付']), share: splitNames_(r['誰要一起分']), extra: readExtra_(r['誰多出多少']) || {}, flag: r['有人要多出'] === true, stop: text(r['哪一站']),
     payments: text(r['誰先付']) === EVERYONE ? payments.filter(p => p.order === text(r['項目'])).map(({ order, ...p }) => p) : []
   }));
 }
@@ -405,6 +405,11 @@ function ledgerAddPayment_(o, p) {
 function ledgerRemovePayment_(o, p) {
   sheet_(BOOK.PAID).deleteRow(p.row);
   writeResult_();
+}
+
+function ledgerSetStop_(o, stop) {
+  const sheet = sheet_(BOOK.EXPENSE);
+  sheet.getRange(o.row, position_(sheet, '哪一站')).setValue(stop && "'" + stop);
 }
 
 function ledgerSetExtra_(o, name, extra, flag) {
@@ -471,12 +476,13 @@ function ledgerPlan_() {
   const book = SpreadsheetApp.getActive(), sheet = book.getSheetByName(BOOK.PLAN), days = {};
   if (!sheet || sheet.getLastRow() < 2) return [];
   const times = sheet.getRange(2, position_(sheet, '時間'), sheet.getLastRow() - 1, 1).getDisplayValues(); // 時間讀成畫面上的文字，才不會差幾分鐘
-  readRows_(BOOK.PLAN, PLAN_HEADERS).filter(r => isDate_(r['日期'])).forEach(r => {
-    const date = Utilities.formatDate(r['日期'], book.getSpreadsheetTimeZone(), 'yyyy-MM-dd'), name = String(r['地點']).trim();
-    const day = days[date] = days[date] || { date: date, steps: [], fare: 0 };
-    day.fare += Number(r['車票']) || 0;
-    const time = /^(\d{1,2}):(\d{2})/.exec(times[r.row - 2][0].trim());
-    if (name) day.steps.push({ time: time ? time[1].padStart(2, '0') + ':' + time[2] : '', name: name, kind: 'stop' });
+  const text = v => String(v).trim();
+  readRows_(BOOK.PLAN, PLAN_HEADERS).filter(r => isDate_(r['日期']) && text(r['地點'])).forEach(r => {
+    const date = Utilities.formatDate(r['日期'], book.getSpreadsheetTimeZone(), 'yyyy-MM-dd'), label = text(r['地點']);
+    const day = days[date] = days[date] || { date: date, steps: [] }, time = /^(\d{1,2}):(\d{2})/.exec(times[r.row - 2][0].trim());
+    day.steps.push({ time: time ? time[1].padStart(2, '0') + ':' + time[2] : '', label: label, name: label, kind: /\([^)]*[站場]\)$/.test(label) ? 'via' : 'stop',
+      stay: Number(r['待幾小時']) || 0, way: text(r['怎麼去下一站']), min: r['要幾分鐘'] === '' ? null : Number(r['要幾分鐘']) || 0,
+      note: text(r['備註']), map: text(r['地圖']), info: text(r['查班次']) });
   });
   return Object.keys(days).sort().map(d => days[d]);
 }

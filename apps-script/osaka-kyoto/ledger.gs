@@ -5,10 +5,11 @@
 
 const PAID = { SHEET: '付款紀錄', FIRST_ROW: 2, DATE: 1, ORDER: 2, NAME: 3, AMOUNT: 4, CURRENCY: 5, PAY: 6 };
 
-const PLAN = { SHEET: '行程', TIMES: '時刻表', YEAR: 2027 };
+const PLAN = { SHEET: '行程', TIMES: '時刻表', YEAR: 2027, WIDTH: 10 };
 
 const LEDGER = {
   FLAG: 26, // 消費紀錄的「有人要多出」
+  STOP: 32, // 消費紀錄的「哪一站」
   METHOD: 12, // 還錢紀錄的「怎麼給」
   ITEMS: 13, // 還錢紀錄的「結哪幾筆」
   NOBODY: '當場結清',
@@ -67,6 +68,7 @@ function ledgerAddExpense_(x) {
   sheet.getRange(row, EXPENSE.PAYER, 1, 1 + MEMBER_COUNT).setValues([[x.payer || LEDGER.NOBODY].concat(ledgerMembers_().map(n => x.share.includes(n)))]);
   sheet.getRange(row, EXPENSE.EXTRA, 1, MEMBER_COUNT * 2).setValues([extraCells_(x)]);
   sheet.getRange(row, LEDGER.FLAG).setValue(x.flag);
+  sheet.getRange(row, LEDGER.STOP).setValue(x.stop && "'" + x.stop);
   completeExpense_(book, sheet, row, false, false);
   if (x.paid) addPayment_(x.item, x.paid);
   return row;
@@ -87,13 +89,13 @@ function ledgerExpenses_() {
   };
   const payments = read(PAID.SHEET, PAID.FIRST_ROW, PAID.PAY).filter(r => r.at(PAID.AMOUNT) > 0 && names.includes(String(r.at(PAID.NAME)))).map(r => ({
     row: r.row, order: String(r.at(PAID.ORDER)), date: day(r.at(PAID.DATE)), name: String(r.at(PAID.NAME)), amount: r.at(PAID.AMOUNT), currency: r.at(PAID.CURRENCY), pay: r.at(PAID.PAY) }));
-  return read(EXPENSE.SHEET, EXPENSE.FIRST_ROW, LEDGER.FLAG).filter(r => typeof r.at(EXPENSE.AMOUNT) === 'number' && r.at(EXPENSE.AMOUNT) > 0).map(r => {
+  return read(EXPENSE.SHEET, EXPENSE.FIRST_ROW, LEDGER.STOP).filter(r => typeof r.at(EXPENSE.AMOUNT) === 'number' && r.at(EXPENSE.AMOUNT) > 0).map(r => {
     const item = String(r.at(EXPENSE.ITEM)), payer = String(r.at(EXPENSE.PAYER));
     const extra = names.map((n, i) => [n, { amount: r.at(EXPENSE.EXTRA + i * 2), currency: r.at(EXPENSE.EXTRA + i * 2 + 1) }]).filter(([, e]) => e.amount > 0 && e.currency);
     return {
       row: r.row, date: day(r.at(EXPENSE.DATE)), item: item, type: r.at(EXPENSE.TYPE), amount: r.at(EXPENSE.AMOUNT), currency: r.at(EXPENSE.CURRENCY),
       pay: r.at(EXPENSE.PAY), rate: Number(r.at(EXPENSE.RATE)) || 0, payer: payer, share: names.filter((n, i) => n && r.at(EXPENSE.MEMBER + i) === true),
-      extra: Object.fromEntries(extra), flag: r.at(LEDGER.FLAG) === true,
+      extra: Object.fromEntries(extra), flag: r.at(LEDGER.FLAG) === true, stop: String(r.at(LEDGER.STOP)),
       payments: payer === EVERYONE ? payments.filter(p => p.order === item).map(({ order, ...p }) => p) : []
     };
   });
@@ -117,6 +119,10 @@ function ledgerSetExtra_(o, name, extra, flag) {
   const sheet = SpreadsheetApp.getActive().getSheetByName(EXPENSE.SHEET);
   if (name) sheet.getRange(o.row, EXPENSE.EXTRA + ledgerMembers_().indexOf(name) * 2, 1, 2).setValues([extra ? [extra.amount, extra.currency] : ['', '']]);
   sheet.getRange(o.row, LEDGER.FLAG).setValue(flag);
+}
+
+function ledgerSetStop_(o, stop) {
+  SpreadsheetApp.getActive().getSheetByName(EXPENSE.SHEET).getRange(o.row, LEDGER.STOP).setValue(stop && "'" + stop);
 }
 
 function ledgerRemoveOrder_(o) {
@@ -161,6 +167,7 @@ function clearExpense_(sheet, row) {
   sheet.getRange(row, EXPENSE.EXTRA, 1, MEMBER_COUNT * 2).clearContent();
   sheet.getRange(row, LEDGER.FLAG).setValue(false);
   sheet.getRange(row, EXPENSE.PROOF - 1, 1, 2).clearContent(); // 備註和證據
+  sheet.getRange(row, LEDGER.STOP).clearContent();
 }
 
 function ledgerAddRepayment_(x) {
@@ -203,25 +210,28 @@ function ledgerRepayments_() {
 function ledgerPlan_() {
   const sheet = SpreadsheetApp.getActive().getSheetByName(PLAN.SHEET), days = [];
   if (!sheet) return [];
-  const rows = sheet.getRange(1, 1, sheet.getLastRow(), 9).getDisplayValues().map(v => ({ time: v[0], name: v[1].trim(), stay: v[2], way: v[3], hours: v[4], minutes: v[5], note: v[8] }));
-  const bare = name => name.replace(/（[^（]*）$/, ''), hotels = rows.filter(r => r.stay === '逗留至該天結束').map(r => bare(r.name));
+  const range = sheet.getRange(1, 1, sheet.getLastRow(), PLAN.WIDTH), links = range.getRichTextValues();
+  const rows = range.getDisplayValues().map((v, i) => ({ time: v[0], label: v[1].trim(), stay: v[2], way: v[3], hours: v[4], minutes: v[5], info: link_(v[6], links[i][6]), map: link_(v[7], links[i][7]), note: v[8].trim(), rain: v[9].trim() }));
+  const bare = name => name.replace(/（[^（]*）$/, ''), hotels = rows.filter(r => r.stay === '逗留至該天結束').map(r => bare(r.label));
   const place = /^(.+) \((?:[^)]*(?:站|場))\)$/;
   rows.forEach((r, i) => {
     const day = /^第\d+天 \((\d{2})\/(\d{2})/.exec(r.time);
-    if (day) return days.push({ date: PLAN.YEAR + '-' + day[1] + '-' + day[2], steps: [], fare: 0 });
-    if (!days.length || !r.name || r.name === '地點') return;
-    const now = days[days.length - 1], at = place.exec(r.name), next = place.exec((rows[i + 1] || {}).name || ''), taxi = at && r.way === '計程車';
-    const step = { time: clock_(r.time), name: taxi ? at[1] + '的計程車' : at ? at[1] : r.name, kind: hotels.includes(bare(r.name)) ? 'home' : at && !taxi ? 'via' : 'stop',
-      stay: parseFloat(r.stay) || 0, end: r.stay === '逗留至該天結束', way: r.way, min: r.hours || r.minutes ? (Number(r.hours) || 0) * 60 + (Number(r.minutes) || 0) : null };
-    if (/休息/.test(r.name)) step.rest = true; // 趕時間的時候可以縮短
-    if (/^(地鐵|電車|公車)/.test(r.way) && next) {
-      const fare = /([\d,]+)円/.exec(r.note);
-      if (fare) now.fare += Number(fare[1].replace(/,/g, ''));
-      Object.assign(step, { to: next[1], line: r.note.split(',').slice(0, 2).map(t => t.trim()).join(' ') });
-    }
-    now.steps.push(step);
+    if (day) return days.push({ date: PLAN.YEAR + '-' + day[1] + '-' + day[2], steps: [] });
+    if (!days.length || !r.label || r.label === '地點') return;
+    const at = place.exec(r.label), next = place.exec((rows[i + 1] || {}).label || '');
+    const step = { time: clock_(r.time), label: r.label, name: at ? at[1] : r.label, kind: hotels.includes(bare(r.label)) ? 'home' : at ? 'via' : 'stop',
+      stay: parseFloat(r.stay) || 0, end: r.stay === '逗留至該天結束', way: r.way, min: r.hours || r.minutes ? (Number(r.hours) || 0) * 60 + (Number(r.minutes) || 0) : null,
+      note: r.note, rain: r.rain, map: r.map, info: r.info };
+    if (/休息/.test(r.label)) step.rest = true; // 趕時間的時候可以縮短
+    if (/^(地鐵|電車|公車)/.test(r.way) && next) step.to = next[1];
+    days[days.length - 1].steps.push(step);
   });
   return days;
+}
+
+// 格子裡的網址：直接寫出來的，或是文字上的連結
+function link_(text, rich) {
+  return /^https:/.test(text) ? text : (rich && rich.getLinkUrl()) || '';
 }
 
 // 讀看不到的「時刻表」分頁：那一天每一段車的所有班次。times 是「9:03 07 10|10:00 04」，過了半夜寫 24 點

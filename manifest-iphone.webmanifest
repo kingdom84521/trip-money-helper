@@ -1,7 +1,7 @@
 {
   "name": "旅遊錢錢助手",
   "short_name": "錢錢助手",
-  "description": "旅行時記帳、分帳、代購和每天的預期花費",
+  "description": "旅行時看行程、記帳、分帳和代購",
   "lang": "zh-Hant",
   "display": "standalone",
   "orientation": "portrait",

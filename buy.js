@@ -46,10 +46,10 @@ function buyView() {
 // ----- 跟一個人收多少 -----
 function buyerView() {
   const p = buyers().find(x => x.who === buyerAt);
-  if (!p) return buyView();
+  if (!p) return [h('header', {}, h('h1', {}, buyerAt), backLink()), h('main', {}, h('p', { class: 'note' }, '已經沒有要跟' + buyerAt + '收的錢了。'))];
   const line = (name, sub, right) => h('div', { class: 'line' }, h('div', {}, h('b', {}, name), sub && h('div', { class: 'muted' }, sub)), h('b', { class: 'amount' }, right));
   const done = settledUp(p);
-  return [h('header', {}, h('h1', {}, p.who), topLinks(['代購', 'buy'])),
+  return [h('header', {}, h('h1', {}, p.who), backLink()),
     h('section', { class: 'card' }, h('p', {}, done ? '已經跟' + p.who + '收了' : '要跟' + p.who + '收'), h('p', { class: 'big' }, fmt(done ? p.total : p.left, foreign()), h('small', {}, unit(foreign()))),
       homeToo(p.left) && !done && h('p', { class: 'soft' }, home() + '的話是 ' + homeToo(p.left)),
       done ? h('button', { type: 'button', class: 'outline', onclick: () => { p.got.forEach(b => dropBuy(b.id)); draw(true); } }, '還沒收到')
@@ -73,38 +73,36 @@ async function tell(p) {
 
 // ----- 加一樣、修改 -----
 function openBuy(b, stop) {
-  buyAt = b ? { ...b } : { id: newId(), trip: trip.id, kind: 'item', who: buyerAt && view === 'buyer' ? buyerAt : '', name: '', qty: '', amount: '', currency: foreign(), real: '', realCurrency: foreign(), date: stop ? dayAt : '', stop: stop || '', from: view };
-  buyAt.from = view === 'day' || view === 'stop' ? 'day' : 'buy';
+  buyAt = b ? { ...b } : { id: newId(), trip: trip.id, kind: 'item', who: buyerAt && view === 'buyer' ? buyerAt : '', name: '', qty: '', amount: '', currency: foreign(), real: '', realCurrency: foreign(), date: stop ? stopAt.date : '', stop: stop || '' };
   solo('buyEdit');
 }
-function openFee() { buyAt = { id: newId(), trip: trip.id, kind: 'fee', name: '', amount: '', currency: foreign(), who: '', from: 'buy' }; solo('buyEdit'); }
+function openFee() { buyAt = { id: newId(), trip: trip.id, kind: 'fee', name: '', amount: '', currency: foreign(), who: '' }; solo('buyEdit'); }
 function buyEditView() {
   const f = buyAt, item = f.kind === 'item', old = buys.some(b => b.id === f.id), names = [...new Set(itemsHere().map(b => b.who))];
   const convert = (n, c) => byRate(n, c, PAYS[0]), ALL = '所有人';
-  const stops = f.date ? stopsOf(f.date).filter(s => s.name !== FARE && s.kind !== 'home').map(s => s.name) : [];
-  if (item && f.stop && !stops.includes(f.stop)) stops.push(f.stop);
   const days = h('select', { id: 'when', class: 'text', onchange: e => { f.date = e.target.value; f.stop = ''; draw(true); } }, h('option', { value: '' }, '還沒決定'), [...new Set(allDays().concat(f.date || []))].sort().map(d => h('option', { value: d }, day(d))));
-  const where = h('select', { id: 'where', class: 'text', disabled: !stops.length, onchange: e => { f.stop = e.target.value; } }, h('option', { value: '' }, '還沒決定'), stops.map(n => h('option', { value: n }, n)));
-  days.value = f.date || ''; where.value = f.stop || '';
+  const where = stopSelect(f, 'where');
+  where.options[0].textContent = '還沒決定';
+  days.value = f.date || '';
   const real = item && smallAmount('實際花費', f.real, f.realCurrency || f.currency, v => { f.real = v; }, c => { if (c !== (f.realCurrency || f.currency)) { f.real = num(f.real) ? convert(num(f.real), c) : ''; f.realCurrency = c; } });
-  return [h('header', {}, h('h1', {}, item ? (old ? '修改代購' : '加一樣代購') : old ? '修改運費' : '加運費'), h('button', { type: 'button', class: 'link', onclick: () => solo(f.from) }, '不記了')),
+  return [h('header', {}, h('h1', {}, item ? (old ? '修改代購' : '加一樣代購') : old ? '修改運費' : '加運費'), backLink()),
     h('section', { class: 'card' }, h('p', {}, item ? '預期小計' : '運費'), amountBox(f, item ? '預期小計' : '運費', () => {}, convert)),
     h('main', {}, errorBox(),
       item && plain('who', '誰要的', f.who, v => { f.who = v; }, { list: 'buyers', maxlength: '20' }), item && h('datalist', { id: 'buyers' }, names.map(value => h('option', { value }))),
       plain('what', item ? '買什麼' : '什麼運費', f.name, v => { f.name = v; }, { placeholder: item ? '例如：薯條餅乾禮盒' : '例如：行李加購、宅配' }),
       item && plain('qty', '數量', f.qty, v => { f.qty = v; }, { placeholder: '例如：2 盒', maxlength: '20' }),
       item && field('實際花費（買了再填）', real),
-      item && h('div', { class: 'grid', style: 'grid-template-columns:repeat(2,minmax(0,1fr))' }, h('div', { class: 'field' }, h('label', { for: 'when' }, '哪一天買'), days), h('div', { class: 'field' }, h('label', { for: 'where' }, '在哪裡買'), where)),
+      item && [h('div', { class: 'field' }, h('label', { for: 'when' }, '哪一天買'), days), h('div', { class: 'field' }, h('label', { for: 'where' }, '在哪裡買'), where)],
       !item && names.length > 0 && field('分給誰', chips([ALL].concat(names), f.who || ALL, v => { f.who = v === ALL ? '' : v; }, 3, true)),
-      old && h('button', { type: 'button', class: 'link danger', onclick: () => { if (!sure) { sure = true; draw(true); return; } dropBuy(f.id); solo(f.from); } }, sure ? '確定刪掉' : '刪掉')),
+      old && h('button', { type: 'button', class: 'link danger', onclick: () => { if (!sure) { sure = true; draw(true); return; } dropBuy(f.id); leave(); } }, sure ? '確定刪掉' : '刪掉')),
     h('footer', {}, h('button', { type: 'button', class: 'go half', onclick: () => {
-      const { from, kept, ...b } = f, clean = t => (t || '').replace(/\s+/g, ' ').trim();
+      const { kept, ...b } = f, clean = t => (t || '').replace(/\s+/g, ' ').trim();
       Object.assign(b, { name: clean(b.name), who: clean(b.who) }, item ? { qty: clean(b.qty) } : {});
       error = item && !b.who ? '請填誰要的。' : !b.name ? (item ? '請填買什麼。' : '請填什麼運費。') : !item && !num(b.amount) ? '請填運費多少錢。' : '';
       if (error) { draw(true); return; }
       const before = buys.find(x => x.id === b.id) || {};
       if (!b.rate || num(b.real) !== num(before.real)) b.rate = data.rates['現金'] || 0; // 填實際花費那一刻的匯率
-      putBuy(b); renew(); solo(from);
+      putBuy(b); renew(); leave();
     } }, '記下來'))];
 }
 

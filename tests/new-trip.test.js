@@ -234,10 +234,23 @@ test('每一筆還沒結清的加起來，等於每個人的欠款', () => {
   }
 });
 
-test('每天的行程', () => {
+test('每天的行程，包含車站', () => {
   const g = fakeGoogle(bank), s = g.sheet('分帳行程');
-  s.getRange(2, 1, 3, 4).setValues([['2027/2/22', '10:30', '海遊館', 240], ['2027/2/21', '', '瀑布', ''], ['2027/2/22', '', '', 190]]);
-  assert.equal(JSON.stringify(g.post('webLoad').plan), JSON.stringify([{ date: '2027-02-21', steps: [{ time: '', name: '瀑布', kind: 'stop' }], fare: 0 }, { date: '2027-02-22', steps: [{ time: '10:30', name: '海遊館', kind: 'stop' }], fare: 430 }]));
+  s.getRange(2, 1, 3, 9).setValues([['2027/2/22', '10:19', '大阪港 C11 (地鐵站)', '', '步行', 9, '', '', ''], ['2027/2/21', '', '瀑布', '', '', '', '', '', ''], ['2027/2/22', '10:28', '海遊館', 2, '', '', '要先買票', 'https://a.example', '']]);
+  const plan = g.post('webLoad').plan;
+  assert.deepEqual([...plan.map(d => d.date)], ['2027-02-21', '2027-02-22']);
+  assert.equal(JSON.stringify(plan[1].steps), JSON.stringify([
+    { time: '10:19', label: '大阪港 C11 (地鐵站)', name: '大阪港 C11 (地鐵站)', kind: 'via', stay: 0, way: '步行', min: 9, note: '', map: '', info: '' },
+    { time: '10:28', label: '海遊館', name: '海遊館', kind: 'stop', stay: 2, way: '', min: null, note: '要先買票', map: 'https://a.example', info: '' }]));
+});
+
+test('消費記在哪一站花的，只有付錢的人可以改', () => {
+  const g = fakeGoogle(bank), at = { item: '晚餐', date: '2027-02-21', amount: 1000 }, stop = () => g.post('webLoad').spends[0].stop;
+  g.spend({ amount: 1000, payer: '小明', share: ['小明', '小華'], stop: '瀑布' });
+  assert.equal(stop(), '瀑布');
+  assert.throws(() => g.post('webSetStop', 's1', at, '商場', '小華'), /只有付錢的人/);
+  g.post('webSetStop', 's2', at, '商場', '小明'); assert.equal(stop(), '商場');
+  g.post('webSetStop', 's3', at, '', '小明'); assert.equal(stop(), '');
 });
 
 test('同一筆送兩次只記一次', () => {

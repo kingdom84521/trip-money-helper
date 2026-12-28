@@ -15,6 +15,7 @@ function mark(date, name, time) {
 }
 const toMin = t => { const m = /^(\d+):(\d+)$/.exec(t || ''); return m ? m[1] * 60 + Number(m[2]) : null; };
 const toClock = n => String(Math.floor(n / 60) % 24).padStart(2, '0') + ':' + String(Math.round(n) % 60).padStart(2, '0');
+const keyOf = s => s.key || s.name;
 const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 
 // 「9:03 07|10:00」變成 [543, 547, 600]
@@ -22,17 +23,17 @@ const departures = text => text.split('|').flatMap(part => { const [hour, rest] 
 function trains(date, from, to) {
   return (data.rides || []).filter(r => r.date === date && r.from === from && r.to === to).flatMap(r => departures(r.times).map(dep => ({ dep, arr: dep + r.min, type: r.type }))).sort((a, b) => a.dep - b.dep);
 }
-// steps 是那天的每一站（name 不會重複），marks 是打勾的時間，now 是現在（不照現在排就是 null）
+// steps 是那天的每一站（key 不會重複，name 是時刻表用的站名），marks 是打勾的時間，now 是現在（不照現在排就是 null）
 // 回傳每一站的 { plan 原本幾點到, at 幾點到, leave 幾點離開, ride }
 function pace(date, steps, marks, now) {
-  const last = steps.reduce((n, s, i) => (marks[s.name] && s.kind !== 'via' ? i : n), -1), current = steps.findIndex((s, i) => i > last && s.kind !== 'via');
+  const last = steps.reduce((n, s, i) => (marks[keyOf(s)] ? i : n), -1), current = steps.findIndex((s, i) => i > last && s.kind !== 'via');
   let at = null, before = null, lost = false; // lost 是後面沒有車了，之後的時間都算不出來； before 是上一站離開的時間比原本晚多少，沒有寫要走多久時用
   return steps.map((s, i) => {
     const plan = toMin(s.time), stay = (s.stay || 0) * 60;
     const here = lost ? null : i <= last || at === null ? (plan === null || i <= last || before === null ? plan : plan + Math.max(0, before)) : at;
     let leave = null, ride = null;
     if (here !== null && !s.end) {
-      leave = marks[s.name] && s.kind !== 'via' ? toMin(marks[s.name]) : i < last ? plan + stay : s.kind === 'via' ? (plan !== null && plan >= here && plan - here <= 3 ? plan : here) : Math.max(here + (s.rest ? 0 : stay), plan === null ? 0 : plan + stay);
+      leave = marks[keyOf(s)] ? toMin(marks[keyOf(s)]) : i < last ? plan + stay : s.kind === 'via' ? (plan !== null && plan >= here && plan - here <= 3 ? plan : here) : Math.max(here + (s.rest ? 0 : stay), plan === null ? 0 : plan + stay);
       if (i === current && now !== null && now > leave) leave = now;
     }
     if (s.to && leave !== null) {
