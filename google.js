@@ -367,7 +367,7 @@ async function syncTab(page, loaded, tabs, removed) {
     const text = JSON.stringify(l.cells);
     sent[l.id] = text;
     if (before[l.id] === text) return; // 沒有變。自己在試算表刪掉的那一列也不會再寫回去
-    if (rowOf[l.id] && l.cells[GOOGLE.BACKUP] && rows[rowOf[l.id] - 1][backupAt] === l.cells[GOOGLE.BACKUP]) return; // 剛從試算表帶回來的
+    if (before[l.id] === undefined && rowOf[l.id] && l.cells[GOOGLE.BACKUP] && rows[rowOf[l.id] - 1][backupAt] === l.cells[GOOGLE.BACKUP]) return; // 剛從試算表帶回來的
     const row = rowOf[l.id] || ++next;
     const all = { ...l.cells, [GOOGLE.ID]: l.id };
     names.forEach((n, i) => { if (n in all) writes.push({ range: rangeOf(tab) + letter(i) + row, values: [[cell(all[n])]] }); });
