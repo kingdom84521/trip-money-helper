@@ -265,6 +265,7 @@ async function syncOnce(book) {
         if (!open || !await movePlan(t, book)) {
           link.files[key] = await newFile(book.fileName(t, open), props(key));
           pagesIn(t, open).forEach(p => { delete link.tabs[p.key]; }); // 新的一份是空的，全部重新寫
+          if (!open) delete link.tabs[t.id + ':overview'];
           saveLink();
         }
       }
@@ -272,6 +273,7 @@ async function syncOnce(book) {
       const tabs = await readTabs();
       if (!open) await takeTurn(id, tabs);
       for (const page of pagesIn(t, open)) await syncTab(page, book.loaded(t), tabs, removed);
+      if (!open) await addOverview(t, book, tabs);
     }
     settled[id] = content();
   }
@@ -279,6 +281,28 @@ async function syncOnce(book) {
   link.at = Date.now(); syncError = '';
   saveLink();
   return true;
+}
+// 私人的那一份最前面放總覽，全部是公式，會跟著我的花費和代購變。只建一次，自己改掉或刪掉都不會再動
+async function addOverview(t, book, tabs) {
+  const key = t.id + ':overview', id = book.idOf(t) + ':overview', there = tabs.find(x => x.about && x.about.id === id);
+  if (there || link.tabs[key]) { if (there) link.tabs[key] = { sheet: there.sheet }; return; }
+  const heads = {}, of = part => tabs.find(x => x.about && x.about.id === book.idOf(t) + part);
+  for (const part of ['', ':buy']) heads[part] = ((await readRows(of(part)))[0] || []).map(String);
+  let title = '總覽', n = 1;
+  while (tabs.some(x => x.title === title)) title = '總覽 ' + ++n;
+  const sheetId = 1 + Math.floor(Math.random() * 2e9), rows = book.overview(t, (part, name) => { const i = heads[part].indexOf(name); return i < 0 ? '' : letter(i); }, part => rangeOf(of(part)));
+  const value = v => (v === '' ? {} : { userEnteredValue: v[0] === '=' ? { formulaValue: v } : { stringValue: v } });
+  await change([
+    { addSheet: { properties: { sheetId, title, index: 0 } } }, markTab(sheetId, { id }),
+    { updateCells: { start: { sheetId, rowIndex: 0, columnIndex: 0 }, fields: 'userEnteredValue', rows: rows.map(r => ({ values: r.map(value) })) } },
+    { repeatCell: { range: { sheetId, startColumnIndex: 1, endColumnIndex: 3 }, cell: { userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern: '#,##0' } } }, fields: 'userEnteredFormat.numberFormat' } },
+    { repeatCell: { range: { sheetId, startColumnIndex: 5, endColumnIndex: 7 }, cell: { userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern: '#,##0' } } }, fields: 'userEnteredFormat.numberFormat' } },
+    { repeatCell: { range: { sheetId, startColumnIndex: 4, endColumnIndex: 5 }, cell: { userEnteredFormat: { numberFormat: { type: 'DATE', pattern: 'yyyy/m/d' }, horizontalAlignment: 'LEFT' } }, fields: 'userEnteredFormat(numberFormat,horizontalAlignment)' } },
+    ...[0, 5].map(r => ({ repeatCell: { range: { sheetId, startRowIndex: r, endRowIndex: r + 1 }, cell: { userEnteredFormat: headCell('').userEnteredFormat }, fields: 'userEnteredFormat(backgroundColor,textFormat,wrapStrategy,verticalAlignment)' } })),
+    { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: 0, endIndex: 1 }, properties: { pixelSize: 160 }, fields: 'pixelSize' } }
+  ]);
+  tabs.push({ sheet: sheetId, title, about: { id } });
+  link.tabs[key] = { sheet: sheetId }; saveLink();
 }
 // lines 是 [{ id, cells: { 欄位名稱: 內容 } }]
 async function syncTab(page, loaded, tabs, removed) {

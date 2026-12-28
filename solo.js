@@ -10,7 +10,7 @@ const YEN = '日圓', LIMIT = 5000; // 同一家店同一天，未稅滿 5,000 �
 const TAXES = ['10%', '8%', '兩種都有'];
 
 let records = parsed('split_solo', []);
-let edit = null, quick = null, got = null, sure = false, later = store.get('split_later') === '1', joining = '', sharing = null, fresh = null, moneys = [];
+let edit = null, quick = null, got = null, sure = false, joining = '', sharing = null, fresh = null, moneys = [];
 const saveRecords = () => store.set('split_solo', JSON.stringify(records));
 const stateOf = t => (t ? parsed('split_state_' + t.id, null) : null);
 const myTrips = () => trips().filter(t => (t.solo || t.me) && stateOf(t));
@@ -127,9 +127,9 @@ function newer(list, found, t) {
 const SPEND_PAGE = { key: '', title: '', headers: () => [...new Set(COLUMNS())], lines: sheetLines, bring: (found, t) => { records = newer(records, found.filter(r => r.date), t); saveRecords(); } };
 // google.js 用這些知道有哪些團、每一團要寫什麼。每一團有三頁：我的花費、行程、代購，各是一個分頁
 const BOOK = {
-  trips: myTrips,
+  trips: () => myTrips().filter(t => !t.local), // local 是選了只存在手機的，或是還沒選的
   pages: t => [SPEND_PAGE, t.solo ? SHEET_PLAN_PAGE : PLAN_PAGE, BUY_PAGE].map(p => ({
-    always: t.solo, open: Boolean(p.open), read: p.read && ((...args) => p.read(t, ...args)), // 「只有我」的團，開團時就把分頁都建好
+    always: t.solo || p.key !== 'plan', open: Boolean(p.open), read: p.read && ((...args) => p.read(t, ...args)), // 「只有我」的團，開團時就把分頁都建好
     key: t.id + (p.key && ':' + p.key), title: BOOK.tabName(p.key, t.solo), first: !p.key,
     about: p.key ? { id: BOOK.idOf(t) + ':' + p.key } : t.solo ? { id: t.id, title: t.title, solo: true, currencies: stateOf(t).currencies } : { id: BOOK.idOf(t) },
     headers: within(t, p.headers), lines: () => within(t, p.lines), bring: found => p.bring(found, t)
@@ -137,6 +137,17 @@ const BOOK = {
   idOf: t => (t.solo ? t.id : t.id.slice(-10)),
   tabName: (key, alone) => ({ plan: alone ? '行程' : '自己加的行程', buy: '代購' })[key] || '我的花費',
   fileName: (t, open) => t.title + (open ? '' : ' 我的花費'), // open 是公開的那一份
+  // 總覽的每一格。col 找欄位在哪一欄，from 是分頁的名稱。一格一條公式
+  overview: (t, col, from) => within(t, () => {
+    const money = [...new Set([foreign(), home()])], spend = from(''), buy = from(':buy'), shares = money.map(m => col('', '我分擔的（' + m + '）'));
+    const by = name => "=IFERROR(QUERY(" + spend + 'A:AZ,"select ' + col('', name) + ', ' + shares.map(c => 'sum(' + c + ')').join(', ') + ' where ' + col('', name) + ' is not null group by ' + col('', name) + ' order by ' + col('', name) +
+      " label " + shares.map((c, i) => 'sum(' + c + ") '" + money[i] + "'").join(', ') + '",1),"還沒有花費")';
+    const whole = c => c + '2:' + c, owe = m => 'SUM(' + buy + whole(col(':buy', '要收多少（' + m + '）')) + ')';
+    const got = '-SUMIF(' + buy + whole(col(':buy', '種類')) + ',"收到的錢",' + buy + whole(col(':buy', '實際花費')) + ')';
+    const pad = r => r.concat(money.length > 1 ? [] : ['']);
+    return [pad(['', ...money]), pad(['我總共花了', ...shares.map(c => '=SUM(' + spend + whole(c) + ')')]), pad(['代購還要收', ...money.map((m, i) => (i ? '=IFERROR(B3*' + owe(m) + '/' + owe(money[0]) + ',0)' : '=' + owe(m) + got))]),
+      [''], [''], [by('類別'), '', '', '', by('日期')]];
+  }),
   isOpen: t => Boolean(trip && trip.id === t.id),
   loaded: t => Boolean(t.solo || stateOf(t).spends),
   addSolo: a => addTrip({ id: a.id, title: a.title }, a.currencies)
@@ -159,11 +170,20 @@ setInterval(() => {
   if (text === synced && !(trip && trip.solo)) { if (view === 'solo') draw(true); return; }
   syncNow().then(ok => { if (ok) synced = text; });
 }, 60000);
-const connect = () => send(async () => { await askGoogle(); if (!await syncNow() && syncError) throw new Error(syncError); view = trip ? 'solo' : 'groups'; });
+// 連接，並且把現在這一團存到自己的試算表。then 是連好之後要去的地方
+const connect = then => send(async () => {
+  const was = trip && trip.local;
+  await allowed();
+  await still();
+  if (trip) { trip.local = false; saveTrip(); }
+  if (await syncNow()) { if (then) then(); else view = trip ? 'solo' : 'groups'; return; }
+  if (trip) { trip.local = was; saveTrip(); }
+  throw new Error(syncError || '試算表沒有建好，請再按一次。');
+});
 // 記東西的時候順便更新快過期的權限
 function renew() { if (connected() && tokenLeft() < 300000 && navigator.onLine) askGoogle().then(syncNow).catch(() => { syncError = '要重新連接。'; if (view === 'solo') draw(true); }); }
 function syncText() {
-  if (!connected()) return '只存在這支手機';
+  if (!connected() || (trip && trip.local)) return '只存在這支手機';
   if (syncing) return '同步中';
   const n = Math.floor((Date.now() - (link.at || 0)) / 60000);
   return tokenLeft() < 0 || syncError ? '重新連接' : n < 1 ? '剛剛同步' : n < 60 ? n + ' 分鐘前同步' : Math.floor(n / 60) + ' 小時前同步';
@@ -208,7 +228,7 @@ function groupsView() {
   };
   return [h('header', {}, h('h1', {}, '我的團')),
     h('main', {}, errorBox(), notice && h('p', { class: 'note' }, notice),
-      !connected() && !later && connectBox(), trips().map(card), installButton()),
+      !connected() && !trips().length && connectBox(), trips().map(card), installButton()),
     h('footer', {}, h('button', { type: 'button', class: 'half back', onclick: () => into('join') }, '加入別人的團'),
       h('button', { type: 'button', class: 'go half', onclick: openNew }, '開新的團'))];
 }
@@ -249,7 +269,7 @@ function createSolo() {
   }).then(() => { if (made) { fresh = null; openTrip(made); } });
 }
 // 有權限而且還沒過期，不然就問 Google。要在按下按鈕時呼叫
-const allowed = () => (connected() && tokenLeft() > 60000 ? Promise.resolve() : askGoogle());
+const allowed = () => (tokenLeft() > 60000 && link.token ? Promise.resolve() : askGoogle());
 // 一起的團：先確定真的連得到那份試算表，才打開。own 是開團的人，自己的試算表也要一起連好。from 是要變成一起的團的「只有我」的團
 function linkShared(own, from) {
   const found = readTrip(joining.replace(/^[^?]*/, ''));
@@ -261,6 +281,7 @@ function linkShared(own, from) {
     if (!state.names.length) throw new Error('試算表還沒有填成員，請先在「分帳設定」填名字。');
     if (from) { await still(); turnShared(from, found, state); }
     found.title = state.title;
+    if (own) found.local = false; // 開團的人已經連好了
     store.set('split_state_' + found.id, JSON.stringify(state));
     ok = true;
   }).then(() => { if (ok) { joining = ''; openTrip(found); } });
@@ -353,19 +374,31 @@ function joinView() {
 
 // ----- 連接試算表 -----
 function connectBox() {
-  return [h('section', { class: 'box' }, h('h2', {}, '連接 Google 試算表'), h('p', { class: 'muted' }, '每分鐘同步到你自己的一份試算表。'),
-    h('button', { type: 'button', class: 'small solid-go', disabled: busy, onclick: connect }, busy ? '連接中' : '連接'),
-    h('button', { type: 'button', class: 'link', disabled: busy, onclick: () => { later = true; store.set('split_later', '1'); solo(trip ? 'solo' : 'groups'); } }, '先存在手機，之後再連'))];
+  return h('section', { class: 'box' }, h('h2', {}, '連接 Google 試算表'), h('p', {}, '以前用過的話，會把自己的團都帶回來。'),
+    h('button', { type: 'button', class: 'small solid-go', disabled: busy, onclick: () => connect() }, busy ? '連接中' : '連接'));
+}
+// 每一團各自選：私人的記帳要存在自己的試算表，還是只存在這支手機。之後在「我的花費」右上角可以改成存試算表
+const undecided = () => !trip.solo && (trip.local === 'ask' || (trip.local !== true && !connected()));
+function keepBoxes(then, phoneOnly) {
+  return [h('section', { class: 'box' }, h('h2', {}, '存在我的試算表'), h('p', {}, '在你自己的 Google 帳號開一份，只有你看得到。有總覽，換手機也不會不見。'),
+      h('button', { type: 'button', class: 'small solid-go', disabled: busy, onclick: () => connect(then) }, busy ? '建立試算表中' : '開一份試算表')),
+    phoneOnly && h('section', { class: 'box' }, h('h2', {}, '只存在這支手機'), h('p', {}, '不用連接 Google，但是沒有總覽。換手機或清除瀏覽器資料，紀錄就會不見。'),
+      h('button', { type: 'button', class: 'small', disabled: busy, onclick: phoneOnly }, '只存在手機'))];
+}
+function keepView() {
+  loadGoogle();
+  return [h('header', {}, h('h1', {}, '你的私人記帳')),
+    h('main', {}, h('p', {}, '不用跟大家分的花費和代購要存在哪裡？'), errorBox(), keepBoxes(welcome, () => { trip.local = true; saveTrip(); welcome(); }))];
 }
 function connectView() {
-  return [tripHead('solo'), h('main', {}, errorBox(), connectBox())];
+  return [tripHead('solo'), h('main', {}, errorBox(), keepBoxes())];
 }
 
 // ----- 我的花費 -----
 function soloView() {
   const all = entries(), t = spent(), back = shops().filter(s => s.state !== '未達門檻' && s.state !== '已收到').reduce((n, s) => n + s.back, 0);
   const todo = mineHere().filter(r => missingOf(r).length).sort((a, b) => (a.date < b.date ? 1 : -1));
-  const status = syncText(), press = !connected() ? () => go('connect') : status === '重新連接' ? connect : null;
+  const status = syncText(), press = !connected() || trip.local ? () => go('connect') : status === '重新連接' ? connect : null;
   const row = (e, cls, tags) => h('button', { type: 'button', class: 'row entry ' + cls, onclick: () => openEntry(e) },
     h('span', { class: 'line' }, h('b', {}, e.item || '還沒填名稱'), h('b', { class: 'amount' }, cash(e.share === null ? e.amount : e.share, e.currency))),
     h('span', { class: 'line' }, h('span', { class: tags ? 'muted amount' : 'muted' }, tags ? day(e.date) : e.split ? '總共 ' + cash(e.amount, e.currency) + (e.payer && e.payer !== '我' ? '，' + e.payer + '先付' : '') : [e.type, e.pay].filter(Boolean).join('，')),
@@ -374,7 +407,7 @@ function soloView() {
   const done = all.filter(e => !todo.includes(e.r)), days = [...new Set(done.map(e => e.date))];
   const planned = (data.plan || []).map(p => p.date).concat(plansHere().map(p => p.date));
   return [tripHead('solo'),
-    h('section', { class: 'card' }, h('div', { class: 'line' }, h('span', { class: 'soft' }, '我花了'), press ? h('button', { type: 'button', class: 'soft under', disabled: busy, onclick: press }, status) : h('span', { class: 'soft' }, status)),
+    h('section', { class: 'card' }, h('div', { class: 'line' }, h('span', { class: 'soft' }, '我花了'), press ? h('button', { type: 'button', class: 'soft under', disabled: busy, onclick: () => press() }, status) : h('span', { class: 'soft' }, status)),
       h('p', { class: 'big' }, fmt(t.sum, foreign()), h('small', {}, unit(foreign()))),
       t.missing > 0 && h('p', { class: 'soft' }, '有 ' + t.missing + ' 筆沒有匯率，還沒算進去'),
       mineHere().some(r => r.refund) && h('button', { type: 'button', class: 'white between', onclick: () => solo('refund') }, h('span', {}, '預計退稅'), h('span', {}, back.toLocaleString('en-US') + ' ' + YEN))),

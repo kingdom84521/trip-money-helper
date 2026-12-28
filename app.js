@@ -217,8 +217,16 @@ const field = (label, ...kids) => h('div', { class: 'field', role: 'group', 'ari
 // ----- 第一次打開：你是誰 -----
 function whoView() {
   return [h('header', {}, h('h1', {}, '你是誰？')),
-    h('main', {}, data.names.map(n => h('button', { type: 'button', class: 'chip name', style: 'min-height:56px', onclick: () => { choose(n); notice = ''; if (phone === 'on' || phone === 'none') solo('day'); else go('mine'); if (phone === 'on') savePhone().catch(() => {}); } }, n)))];
+    h('main', {}, data.names.map(n => h('button', { type: 'button', class: 'chip name', style: 'min-height:56px', onclick: () => {
+      if (!trip.me && trip.local === undefined) trip.local = 'ask'; // 第一次進這一團，問要不要開私人的試算表
+      choose(n); notice = '';
+      if (phone === 'on') savePhone().catch(() => {});
+      if (undecided()) go('keep'); else welcome();
+    } }, n)))];
 }
+
+// 選好自己是誰之後：還沒打開通知就先問通知，不然就看行程
+function welcome() { if (phone === 'on' || phone === 'none') solo('day'); else go('mine'); }
 
 // ----- 我：換人、收錢通知 -----
 function mineView() {
@@ -531,7 +539,7 @@ function saveRepay() {
 }
 
 // ----- 開始 -----
-const VIEWS = () => ({ groups: groupsView, new: newView, join: joinView, connect: connectView, solo: soloView, quick: quickView, edit: editView, refund: refundView, day: dayView, stop: stopView, buy: buyView, buyer: buyerView, buyEdit: buyEditView, share: shareSoloView, wait: waitView, who: whoView, mine: mineView, spend: spendView, saved: savedView, order: orderView, debts: debtsView, repay: repayView }); // 有些畫面在別的檔案，用到時才找
+const VIEWS = () => ({ groups: groupsView, new: newView, join: joinView, connect: connectView, solo: soloView, quick: quickView, edit: editView, refund: refundView, day: dayView, stop: stopView, buy: buyView, buyer: buyerView, buyEdit: buyEditView, keep: keepView, share: shareSoloView, wait: waitView, who: whoView, mine: mineView, spend: spendView, saved: savedView, order: orderView, debts: debtsView, repay: repayView }); // 有些畫面在別的檔案，用到時才找
 const offlineBar = () => !navigator.onLine && h('p', { class: 'offline', role: 'status' }, data && trip ? '現在沒有網路，看到的是上次的資料。' : '現在沒有網路。');
 ['online', 'offline'].forEach(name => addEventListener(name, () => { // 填到一半的時候不要動到輸入框
   const bar = document.querySelector('.offline'), now = offlineBar();
@@ -552,7 +560,7 @@ function readTrip(query) { // 網址的 s 是哪一趟旅行，k 是通行碼，
   const at = new URLSearchParams(query), id = at.get('s') || '', key = at.get('k') || '';
   if (!/^[\w-]{20,200}$/.test(id) || !/^[\w-]+$/.test(key)) return null;
   const old = trips().find(t => t.id === id) || {};
-  return { id, key, me: old.me || '', title: old.title || '', slot: at.get('me') };
+  return { id, key, me: old.me || '', title: old.title || '', local: old.local, slot: at.get('me') };
 }
 // 主畫面圖示的捷徑：打開那一團之後直接到那一頁
 let goTo = '';
@@ -569,6 +577,7 @@ function enter() {
   const known = data.names[/^\d+$/.test(trip.slot || '') ? Number(trip.slot) : -1] || trip.me;
   if (!data.names.includes(known)) return go('who');
   choose(known);
+  if (undecided() && location.hash !== '#debts') return go('keep');
   if (!shortcut()) solo(location.hash === '#debts' ? 'debts' : 'day'); // 先到分頁，從那裡去哪一頁都是一步
 }
 // 不能取名叫 open，會蓋掉瀏覽器的 window.open，Google 的視窗就跳不出來
