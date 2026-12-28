@@ -1,15 +1,16 @@
 // ===== 帳本：新的旅行 =====
 // 這個檔案決定帳怎麼存。分頁長什麼樣子（欄位、選單、預設內容）寫在 GitHub 的「templates/new-trip.json」，第一次設定時會照著建立。
-// 總共六個分頁，試算表裡的其他分頁都不會碰：
+// 總共七個分頁，試算表裡的其他分頁都不會碰：
 //   分帳設定：有哪些人、消費類別、還錢方式、幣別、匯率來源（由人填）
 //   分帳消費、分帳還錢：一列一筆，網站寫進來，也可以自己填
 //   分帳付款：「誰先付」是「大家認領」的消費，每個人各付了多少
 //   分帳行程：每天經過的每一個點，自己填，網站的「行程」會讀
+//   時刻表：行程會搭到的每一段車，那一天的所有班次。平常看不到
 //   分帳結果：誰欠誰多少，由程式算好寫上去，不要自己改
 // 欄位是照第一列的名稱找的，所以可以換順序，也可以自己多加欄位，只是不能改名稱。
 
 const BOOK = {
-  SETTING: '分帳設定', EXPENSE: '分帳消費', PAID: '分帳付款', REPAY: '分帳還錢', PLAN: '分帳行程', OWN_PLAN: '行程', RESULT: '分帳結果',
+  SETTING: '分帳設定', EXPENSE: '分帳消費', PAID: '分帳付款', REPAY: '分帳還錢', PLAN: '分帳行程', OWN_PLAN: '行程', RIDES: '時刻表', RESULT: '分帳結果',
   NOBODY: '當場結清',
   LISTS: { MEMBER: '成員', TYPE: '消費類別', METHOD: '還錢方式', NAME: '設定', VALUE: '內容', ABOUT: '說明' },
   ROWS: 1000,
@@ -19,7 +20,8 @@ const BOOK = {
 const EXPENSE_HEADERS = ['日期', '項目', '類別', '金額', '幣別', '付款方式', '匯率', '匯率來源', '誰先付', '誰要一起分', '誰多出多少', '有人要多出', '哪一站'];
 const PAID_HEADERS = ['日期', '訂單', '誰付', '金額', '幣別', '付款方式'];
 const REPAY_HEADERS = ['日期', '誰給', '給誰', '金額', '幣別', '匯率', '匯率來源', '怎麼給', '結哪幾筆'];
-const PLAN_HEADERS = ['日期', '時間', '地點', '待幾小時', '怎麼去下一站', '要幾分鐘', '備註', '地圖', '查班次'];
+const PLAN_HEADERS = ['日期', '時間', '地點', '待幾小時', '怎麼去下一站', '要幾分鐘', '備註', '雨天備案', '地圖', '查班次'];
+const RIDE_HEADERS = ['日期', '起站', '終站', '路線', '車種', '搭幾分鐘', '出發時間', '資料來源', '查證日期'];
 const NO_CENTS = ['JPY', 'KRW', 'VND', 'TWD'];
 
 // ----- 第一次設定 -----
@@ -41,7 +43,7 @@ function showSiteUrl() {
 
 function ledgerSetUp_() {
   const book = SpreadsheetApp.getActive();
-  const all = [[BOOK.SETTING, Object.values(BOOK.LISTS)], [BOOK.EXPENSE, EXPENSE_HEADERS], [BOOK.PAID, PAID_HEADERS], [BOOK.REPAY, REPAY_HEADERS], [planName_(), PLAN_HEADERS], [BOOK.RESULT, []]];
+  const all = [[BOOK.SETTING, Object.values(BOOK.LISTS)], [BOOK.EXPENSE, EXPENSE_HEADERS], [BOOK.PAID, PAID_HEADERS], [BOOK.REPAY, REPAY_HEADERS], [planName_(), PLAN_HEADERS], [BOOK.RIDES, RIDE_HEADERS], [BOOK.RESULT, []]];
   if (all.some(([n]) => !book.getSheetByName(n))) {
     const template = readTemplate_();
     template.sheets.filter(t => !book.getSheetByName(t.name === BOOK.PLAN ? planName_() : t.name)).forEach(t => makeSheet_(book, t, template)); // 已經有的分頁不會動
@@ -79,6 +81,7 @@ function makeSheet_(book, sheetTemplate, { style, lists }) {
   const sheet = book.insertSheet(sheetTemplate.name, book.getNumSheets());
   sheet.getRange(1, 1, 1, columns.length).setValues([columns.map(c => c.name)]).setFontWeight('bold').setBackground(style.header).setFontColor(style.headerText);
   sheet.setFrozenRows(1);
+  if (sheetTemplate.hidden) sheet.hideSheet();
   columns.forEach((c, i) => {
     const at = i + 1;
     if (c.width) sheet.setColumnWidth(at, c.width);
@@ -488,16 +491,23 @@ function ledgerPlan_() {
   readRows_(planName_(), PLAN_HEADERS).filter(r => isDate_(r['日期']) && text(r['地點'])).forEach(r => {
     const date = Utilities.formatDate(r['日期'], book.getSpreadsheetTimeZone(), 'yyyy-MM-dd'), label = text(r['地點']);
     const day = days[date] = days[date] || { date: date, steps: [] }, time = /^(\d{1,2}):(\d{2})/.exec(times[r.row - 2][0].trim());
-    day.steps.push({ time: time ? time[1].padStart(2, '0') + ':' + time[2] : '', label: label, name: label, kind: /\([^)]*[站場]\)$/.test(label) ? 'via' : 'stop',
+    const at = /^(.+) \((?:[^)]*[站場])\)$/.exec(label), step = { time: time ? time[1].padStart(2, '0') + ':' + time[2] : '', label: label, name: at ? at[1] : label, kind: at ? 'via' : 'stop',
       stay: Number(r['待幾小時']) || 0, way: text(r['怎麼去下一站']), min: r['要幾分鐘'] === '' ? null : Number(r['要幾分鐘']) || 0,
-      note: text(r['備註']), map: text(r['地圖']), info: text(r['查班次']) });
+      note: text(r['備註']), rain: text(r['雨天備案']), map: text(r['地圖']), info: text(r['查班次']) };
+    if (/休息/.test(label)) step.rest = true; // 趕時間的時候可以縮短
+    const last = day.steps[day.steps.length - 1];
+    if (last && last.kind === 'via' && at && /^(地鐵|電車|公車)/.test(last.way)) last.to = at[1];
+    day.steps.push(step);
   });
   return Object.keys(days).sort().map(d => days[d]);
 }
 
 // 班次很難自己填，所以新的旅行沒有時刻表。落後時，後面的行程會照原本的間隔往後移
 function ledgerRides_() {
-  return [];
+  if (!SpreadsheetApp.getActive().getSheetByName(BOOK.RIDES)) return [];
+  const zone = SpreadsheetApp.getActive().getSpreadsheetTimeZone(), text = v => String(v).trim();
+  return readRows_(BOOK.RIDES, RIDE_HEADERS).filter(r => isDate_(r['日期']) && /^\d+:\d/.test(text(r['出發時間']))).map(r => ({
+    date: Utilities.formatDate(r['日期'], zone, 'yyyy-MM-dd'), from: text(r['起站']), to: text(r['終站']), line: text(r['路線']), type: text(r['車種']), min: Number(r['搭幾分鐘']) || 0, times: text(r['出發時間']) }));
 }
 
 // 網站每次讀取前先做：補匯率，並把結果更新成最新的

@@ -157,7 +157,7 @@ const PLAN_PAGE = {
 
 // 「只有我」的團：行程就寫在自己的試算表，欄位跟一起的團的「分帳行程」一樣。在試算表填的、改的、刪的，每次同步都會讀回來
 const SHEET_PLAN_PAGE = {
-  ...PLAN_PAGE, title: '行程', headers: () => ['日期', '時間', '地點', '待幾小時', '怎麼去下一站', '要幾分鐘', '備註', '地圖', '查班次'],
+  ...PLAN_PAGE, title: '行程', headers: () => ['日期', '時間', '地點', '待幾小時', '怎麼去下一站', '要幾分鐘', '備註', '雨天備案', '地圖', '查班次'],
   lines: () => plansHere().map(p => ({ id: p.id, cells: { 日期: p.date, 時間: p.time || '', 地點: p.name, [GOOGLE.BACKUP]: JSON.stringify(p) } })),
   read: (t, names, rows, before) => {
     const days = {}, ids = [];
@@ -167,8 +167,8 @@ const SHEET_PLAN_PAGE = {
       if (id) ids.push(id);
       if (!date || !label || (link.removed || []).includes(id)) return;
       const list = days[date] = days[date] || [], time = sheetTime(at('時間'));
-      const step = { time, label, name: label, kind: /\([^)]*[站場]\)$/.test(label) ? 'via' : 'stop', stay: Number(at('待幾小時')) || 0, way: text('怎麼去下一站'), min: at('要幾分鐘') === '' ? null : Number(at('要幾分鐘')) || 0,
-        note: text('備註'), map: text('地圖'), info: text('查班次'), ...(id && { id }) };
+      const station = /^(.+) \([^)]*[站場]\)$/.exec(label), step = { time, label, name: station ? station[1] : label, kind: station ? 'via' : 'stop', ...(/休息/.test(label) && { rest: true }), stay: Number(at('待幾小時')) || 0, way: text('怎麼去下一站'), min: at('要幾分鐘') === '' ? null : Number(at('要幾分鐘')) || 0,
+        note: text('備註'), rain: text('雨天備案'), map: text('地圖'), info: text('查班次'), ...(id && { id }) };
       const later = id && time ? list.findIndex(s => s.time > time) : -1; // 用手機加的會寫在最下面，照時間插進去
       list.splice(later < 0 ? list.length : later, 0, step);
     });

@@ -35,7 +35,7 @@ function fakeGoogle(bankRows) {
     getDataRange() { return new Range(this, 1, 1, Math.max(1, this.getLastRow()), this.getLastColumn()); }
     getMaxRows() { return this.max; } insertRowsAfter(_, n) { this.max += n; } insertRowAfter() { this.max++; }
     deleteRow(n) { this.data.splice(n - 1, 1); this.max--; }
-    setFrozenRows() {} setColumnWidth() { return this; }
+    setFrozenRows() {} hideSheet() { this.hidden = true; } setColumnWidth() { return this; }
   }
   const book = {
     getName: () => '測試旅行', getSpreadsheetTimeZone: () => 'Asia/Taipei', getNumSheets: () => books.sheets.length,
@@ -80,9 +80,9 @@ const test = (name, work) => { work(); console.log('通過：' + name); };
 
 test('空白試算表會建好六個分頁，重複執行不會再建', () => {
   const g = fakeGoogle(bank);
-  assert.deepEqual(g.books.sheets.map(s => s.name), ['分帳設定', '分帳消費', '分帳付款', '分帳還錢', '分帳行程', '分帳結果']);
+  assert.deepEqual(g.books.sheets.map(s => s.name), ['分帳設定', '分帳消費', '分帳付款', '分帳還錢', '分帳行程', '時刻表', '分帳結果']);
   g.context.setUpWebsite(); // 再執行一次不會重複建立，通行碼也不變
-  assert.equal(g.books.sheets.length, 6); assert.equal(g.books.props.website_key, g.key);
+  assert.equal(g.books.sheets.length, 7); assert.equal(g.books.props.website_key, g.key);
   const s = g.post('webLoad');
   assert.deepEqual([...s.names], ['小明', '小華']); assert.equal(s.currencies[0].name, '日圓'); assert.equal(s.rates['現金'], 0.2); assert.equal(s.rates['刷卡'], 0.198); assert(s.pushKey);
 });
@@ -234,20 +234,23 @@ test('每一筆還沒結清的加起來，等於每個人的欠款', () => {
   }
 });
 
-test('每天的行程，包含車站', () => {
-  const g = fakeGoogle(bank), s = g.sheet('分帳行程');
-  s.getRange(2, 1, 3, 9).setValues([['2027/2/22', '10:19', '大阪港 C11 (地鐵站)', '', '步行', 9, '', '', ''], ['2027/2/21', '', '瀑布', '', '', '', '', '', ''], ['2027/2/22', '10:28', '海遊館', 2, '', '', '要先買票', 'https://a.example', '']]);
-  const plan = g.post('webLoad').plan;
+test('每天的行程，包含車站和時刻表', () => {
+  const g = fakeGoogle(bank), s = g.sheet('分帳行程'), blank = ['', '', '', '', '', '', ''];
+  s.getRange(2, 1, 4, 10).setValues([['2027/2/22', '10:07', '本町 C16 (地鐵站)', '', '地鐵/捷運', 12, '中央線', '', '', ''], ['2027/2/21', '', '瀑布', ...blank],
+    ['2027/2/22', '10:19', '大阪港 C11 (地鐵站)', '', '步行', 9, '', '', '', ''], ['2027/2/22', '10:28', '海遊館（休息）', 2, '', '', '要先買票', '商場', 'https://a.example', '']]);
+  g.sheet('時刻表').getRange(2, 1, 1, 9).setValues([['2027/2/22', '本町 C16', '大阪港 C11', '中央線', '', 12, "'10:07 15|11:02", '', '']]);
+  assert.equal(g.sheet('時刻表').hidden, true);
+  const { plan, rides } = g.post('webLoad'), [a, b, c] = plan[1].steps;
   assert.deepEqual([...plan.map(d => d.date)], ['2027-02-21', '2027-02-22']);
-  assert.equal(JSON.stringify(plan[1].steps), JSON.stringify([
-    { time: '10:19', label: '大阪港 C11 (地鐵站)', name: '大阪港 C11 (地鐵站)', kind: 'via', stay: 0, way: '步行', min: 9, note: '', map: '', info: '' },
-    { time: '10:28', label: '海遊館', name: '海遊館', kind: 'stop', stay: 2, way: '', min: null, note: '要先買票', map: 'https://a.example', info: '' }]));
+  assert.deepEqual([a.label, a.name, a.kind, a.to, a.min], ['本町 C16 (地鐵站)', '本町 C16', 'via', '大阪港 C11', 12]);
+  assert.deepEqual([b.to, c.stay, c.min, c.rest, c.rain, c.note], [undefined, 2, null, true, '商場', '要先買票']);
+  assert.equal(JSON.stringify(rides), JSON.stringify([{ date: '2027-02-22', from: '本町 C16', to: '大阪港 C11', line: '中央線', type: '', min: 12, times: '10:07 15|11:02' }]));
 });
 
 test('原本是只有我的團，沿用裡面的行程分頁', () => {
   const g = fakeGoogle(bank), own = g.book.insertSheet('行程');
   g.books.sheets.splice(g.books.sheets.findIndex(s => s.name === '分帳行程'), 1);
-  own.getRange(1, 1, 1, 11).setValues([['日期', '時間', '地點', '待幾小時', '怎麼去下一站', '要幾分鐘', '備註', '地圖', '查班次', '網站代號', '網站備份']]);
+  own.getRange(1, 1, 1, 12).setValues([['日期', '時間', '地點', '待幾小時', '怎麼去下一站', '要幾分鐘', '備註', '雨天備案', '地圖', '查班次', '網站代號', '網站備份']]);
   own.getRange(2, 1, 1, 3).setValues([['2027/2/22', '10:28', '海遊館']]);
   g.context.setUpWebsite();
   assert.equal(g.sheet('分帳行程'), null);
