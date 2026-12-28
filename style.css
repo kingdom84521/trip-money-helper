@@ -161,3 +161,4 @@ a.small{display:flex;align-items:center;justify-content:center;text-decoration:n
 .photos{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .shot{display:block;width:96px;height:96px;border-radius:12px;object-fit:cover;background:#dfe8f3}
 .whole{width:100%;border-radius:14px;background:#dfe8f3}
+.chosen{border:2px solid #1d3f72;padding:13px 15px}

@@ -43,6 +43,7 @@ function picture(p, look, alt) {
   if (!pictures[p.id]) loadPhoto(p).then(url => { if (url) el.src = url; else if (alt) el.replaceWith(h('p', { class: 'note' }, '這支手機還沒有這張圖片。連接 Google 之後就看得到。')); });
   return el;
 }
+const photosOf = b => (b.wishes ? b.wishes.flatMap(w => w.photos || []) : b.photos || []);
 const thumb = b => (b.photos || []).length > 0 && picture(b.photos[0], 'thumb');
 
 // ----- 畫面 -----
@@ -68,7 +69,7 @@ function dropPhotos(list) {
   list.forEach(p => { delete pictures[p.id]; photoBox('readwrite', box => box.delete(p.id)).catch(() => {}); });
   link.photosGone = (link.photosGone || []).concat(list.map(p => p.file).filter(Boolean)); saveLink();
 }
-const waitingPhotos = () => BOOK.trips().flatMap(t => buys.filter(b => b.trip === t.id).flatMap(b => (b.photos || []).filter(p => !p.file && !lost.has(p.id)).map(p => ({ t, b, p }))));
+const waitingPhotos = () => BOOK.trips().flatMap(t => buys.filter(b => b.trip === t.id).flatMap(b => photosOf(b).filter(p => !p.file && !lost.has(p.id)).map(p => ({ t, b, p }))));
 async function photoFolder(t) {
   const key = BOOK.idOf(t);
   link.folders = link.folders || {};
@@ -95,12 +96,13 @@ async function syncPhotos() {
       body: new Blob(['--' + line + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(about) + '\r\n--' + line + '\r\nContent-Type: image/jpeg\r\n\r\n', blob, '\r\n--' + line + '--']) });
     if (!res.ok) throw new Error('圖片還沒存到雲端硬碟，等一下會再試。');
     const file = (await res.json()).id, now = buys.find(x => x.id === b.id);
-    if (!now || !(now.photos || []).some(x => x.id === p.id)) { link.photosGone = (link.photosGone || []).concat(file); saveLink(); continue; } // 存的時候剛好被刪掉
-    putBuy({ ...now, photos: now.photos.map(x => (x.id === p.id ? { ...x, file } : x)) });
+    if (!now || !photosOf(now).some(x => x.id === p.id)) { link.photosGone = (link.photosGone || []).concat(file); saveLink(); continue; } // 存的時候剛好被刪掉
+    const saved = list => (list || []).map(x => (x.id === p.id ? { ...x, file } : x));
+    putBuy({ ...now, photos: saved(now.photos), ...(now.wishes && { wishes: now.wishes.map(w => ({ ...w, photos: saved(w.photos) })) }) });
   }
 }
 // 選了圖片但是沒有按「記下來」的，隔天清掉
 function cleanPhotos() {
-  const used = new Set(buys.flatMap(b => (b.photos || []).map(p => p.id))), old = (Date.now() - 86400000).toString(36);
+  const used = new Set(buys.flatMap(b => photosOf(b).map(p => p.id))), old = (Date.now() - 86400000).toString(36);
   photoBox('readonly', box => box.getAllKeys()).then(ids => ids.filter(id => !used.has(id) && id < old).forEach(id => photoBox('readwrite', box => box.delete(id)).catch(() => {}))).catch(() => {});
 }
