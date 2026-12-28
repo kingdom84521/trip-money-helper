@@ -1,8 +1,9 @@
 // 連接使用者自己的 Google 試算表。只要求 drive.file 這個權限，所以只碰得到這個網站自己建立的檔案。
 // 同步的規則：
-//   一團有三個分頁（我的花費、預期花費、代購），分頁上有看不見的標記記著是哪一團，所以分頁可以改名字、換順序。
+//   一團有三個分頁（我的花費、行程、代購），分頁上有看不見的標記記著是哪一團，所以分頁可以改名字、換順序。
 //   一列是一筆消費，用「網站代號」認出是哪一筆，所以可以排序、換欄位順序、自己加欄位。
 //   只改內容有變的那幾列，自己在試算表改的格子不會每次都被蓋掉。
+//   只有「只有我」的團的行程是在試算表填的，每次同步都會讀回來（page.read）。
 //   「網站備份」存這筆的完整內容，換手機或瀏覽器清掉資料時，連接同一份試算表就會帶回來。
 const GOOGLE = {
   CLIENT: '411746910999-23og4i0jllhbevq2rqln809s1eun5130.apps.googleusercontent.com', // 公開的代號，不是密碼
@@ -172,7 +173,7 @@ async function syncOnce(book) {
 // lines 是 [{ id, cells: { 欄位名稱: 內容 } }]
 async function syncTab(page, loaded, tabs, removed) {
   const about = page.about;
-  if (!tabs.some(x => x.about && x.about.id === about.id) && !page.lines().length) return; // 還沒有東西就先不建分頁
+  if (!tabs.some(x => x.about && x.about.id === about.id) && !page.always && !page.lines().length) return; // 還沒有東西就先不建分頁
   const { tab, rows, old } = await prepareTab(tabs, page.title, about, page.headers.concat(GOOGLE.ID, GOOGLE.BACKUP), page.first);
   const names = (rows[0] || []).map(String), idAt = names.indexOf(GOOGLE.ID), backupAt = names.indexOf(GOOGLE.BACKUP), sheetId = tab.sheet;
   if (idAt < 0 || backupAt < 0) throw new Error('試算表「' + tab.title + '」分頁的「' + GOOGLE.ID + '」或「' + GOOGLE.BACKUP + '」欄不見了，請把它復原。');
@@ -180,6 +181,7 @@ async function syncTab(page, loaded, tabs, removed) {
   const rowOf = {};
   rows.forEach((r, i) => { if (i && r[idAt]) rowOf[r[idAt]] = i + 1; });
   const before = old ? Object.fromEntries(Object.keys(rowOf).map(id => [id, ''])) : (link.tabs[page.key] || {}).sent || {};
+  if (page.read) page.read(names, rows.slice(1), Object.keys(before));
   const lines = page.lines(), writes = [], sent = {};
   // 先在現有內容的下面加新的，再改舊的
   let next = Math.max(1, rows.length);

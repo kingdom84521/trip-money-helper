@@ -6,7 +6,7 @@ let plans = parsed('split_plans', []).filter(p => p.own !== false), dayAt = '', 
 const plansHere = () => plans.filter(p => p.trip === trip.id);
 const savePlans = () => store.set('split_plans', JSON.stringify(plans));
 function putPlan(p) { p.at = Date.now(); plans = plans.filter(x => x.id !== p.id).concat(p); savePlans(); }
-function dropPlan(id) { plans = plans.filter(x => x.id !== id); savePlans(); link.removed = (link.removed || []).concat(id); saveLink(); }
+function dropPlan(id) { plans = plans.filter(x => x.id !== id); savePlans(); link.removed = (link.removed || []).concat(id); saveLink(); if (data.plan && trip.solo) keepPlan(trip, data.plan.map(d => ({ ...d, steps: d.steps.filter(s => s.id !== id) })).filter(d => d.steps.length)); }
 
 // 換成當地的錢。沒有匯率就回傳 0
 const local = (n, currency, rate) => (currency === foreign() ? n : (rate || data.rates['現金']) ? n / (rate || data.rates['現金']) : 0);
@@ -27,7 +27,8 @@ function stepsOf(date) {
 // 這天的每一個點：大家的，加上自己加的，照時間排
 function pointsOf(date) {
   const list = stepsOf(date);
-  plansHere().filter(p => p.date === date && !list.some(s => s.key === p.name)).forEach(p => {
+  const there = (data.plan || []).flatMap(d => d.steps.map(s => s.id)); // 已經寫進試算表的，以試算表為準
+  plansHere().filter(p => p.date === date && !there.includes(p.id) && !list.some(s => s.key === p.name)).forEach(p => {
     const at = p.time ? list.findIndex(s => s.time > p.time) : -1;
     list.splice(at < 0 ? list.length : at, 0, { time: p.time || '', label: p.name, key: p.name, name: p.name, kind: 'stop', own: true, id: p.id });
   });
@@ -85,10 +86,15 @@ function dayView() {
   return [tripHead('day'), strip,
     h('div', { class: 'sums' }, h('button', { type: 'button', class: 'small', onclick: () => openCosts(at) }, '這天花了 ' + localMoney(costOn(dayAt))),
       buys.length > 0 && h('button', { type: 'button', class: 'small', onclick: () => solo('buy') }, wait.length ? '代購預期 ' + localMoney(wait.reduce((n, b) => n + itemCost(b), 0)) : '代購都買了')),
-    h('main', { class: 'tight' }, errorBox(), !points.length && h('p', { class: 'note' }, '這天還沒有行程。'), lateBox(steps, marks, times, live), points.map(point),
+    h('main', { class: 'tight' }, errorBox(), !points.length && h('p', { class: 'note' }, '這天還沒有行程。'), planLink(), lateBox(steps, marks, times, live), points.map(point),
       loose.length > 0 && [h('h2', {}, '還沒決定在哪裡買'), loose.map(buy)],
       h('button', { type: 'button', class: 'link', onclick: () => openStop(null) }, '加一個行程')),
     h('footer', {}, h('button', { type: 'button', class: 'go half', disabled: busy, onclick: () => spendAt(live ? stopNow() : '') }, '記一筆'))];
+}
+// 只有自己的團，行程寫在自己的試算表裡，可以直接打開來填
+function planLink() {
+  const tab = trip.solo && connected() && (link.tabs || {})[trip.id + ':plan'];
+  return tab && h('a', { class: 'small', href: 'https://docs.google.com/spreadsheets/d/' + link.file + '/edit#gid=' + tab.sheet, target: '_blank', rel: 'noopener' }, '在試算表填行程');
 }
 // 過了該離開的時間還沒打勾，就問要不要重新排。車站不問，坐車的時候不用一直打勾
 function lateBox(steps, marks, times, live) {
@@ -126,7 +132,7 @@ function stopView() {
       (map || p.info) && h('div', { class: 'pair' }, out('地圖', map), out('查班次', p.info))),
       used.length > 0 && field('在這裡花的', used.map(e => row(e.item || '還沒填名稱', e.split ? '總共 ' + money(e.amount, e.currency) : e.pay, localMoney(costOf(e)), () => openEntry(e)))),
       buys.length > 0 && field('要幫別人買的', buys.map(b => row(b.name, b.who + (b.qty ? '，' + b.qty : ''), (num(b.real) ? '花了 ' : '預期 ') + localMoney(itemCost(b)), () => openBuy(b)))),
-      p.own && h('button', { type: 'button', class: 'link danger', onclick: () => { if (!sure) { sure = true; draw(true); return; } dropPlan(p.id); leave(); } }, sure ? '確定刪掉' : '刪掉這個行程')),
+      (p.own || p.id) && h('button', { type: 'button', class: 'link danger', onclick: () => { if (!sure) { sure = true; draw(true); return; } dropPlan(p.id); leave(); } }, sure ? '確定刪掉' : '刪掉這個行程')),
     h('footer', {}, h('button', { type: 'button', class: 'half back', onclick: () => openBuy(null, p.key) }, '加一樣代購'), h('button', { type: 'button', class: 'go half', disabled: busy, onclick: () => spendAt(p.key) }, '記一筆'))];
 }
 function newStopView(f) {
@@ -148,3 +154,40 @@ const PLAN_PAGE = {
   lines: () => plansHere().map(p => ({ id: p.id, cells: { 日期: p.date, 時間: p.time || '', 去哪裡: p.name, [GOOGLE.BACKUP]: JSON.stringify(p) } })),
   bring: (found, t) => { plans = newer(plans, found.filter(p => p.own !== false), t); savePlans(); }
 };
+
+// 「只有我」的團：行程就寫在自己的試算表，欄位跟一起的團的「分帳行程」一樣。在試算表填的、改的、刪的，每次同步都會讀回來
+const SHEET_PLAN_PAGE = {
+  ...PLAN_PAGE, title: '行程', headers: () => ['日期', '時間', '地點', '待幾小時', '怎麼去下一站', '要幾分鐘', '備註', '地圖', '查班次'],
+  lines: () => plansHere().map(p => ({ id: p.id, cells: { 日期: p.date, 時間: p.time || '', 地點: p.name, [GOOGLE.BACKUP]: JSON.stringify(p) } })),
+  read: (t, names, rows, before) => {
+    const days = {}, ids = [];
+    rows.forEach(r => {
+      const at = n => { const v = r[names.indexOf(n)]; return v === undefined || v === null ? '' : v; }, text = n => String(at(n)).trim();
+      const id = text(GOOGLE.ID), date = sheetDate(at('日期')), label = text('地點');
+      if (id) ids.push(id);
+      if (!date || !label || (link.removed || []).includes(id)) return;
+      const list = days[date] = days[date] || [], time = sheetTime(at('時間'));
+      const step = { time, label, name: label, kind: /\([^)]*[站場]\)$/.test(label) ? 'via' : 'stop', stay: Number(at('待幾小時')) || 0, way: text('怎麼去下一站'), min: at('要幾分鐘') === '' ? null : Number(at('要幾分鐘')) || 0,
+        note: text('備註'), map: text('地圖'), info: text('查班次'), ...(id && { id }) };
+      const later = id && time ? list.findIndex(s => s.time > time) : -1; // 用手機加的會寫在最下面，照時間插進去
+      list.splice(later < 0 ? list.length : later, 0, step);
+    });
+    plans = plans.filter(p => p.trip !== t.id || ids.includes(p.id) || !before.includes(p.id)); savePlans(); // 在試算表刪掉的
+    keepPlan(t, Object.keys(days).sort().map(date => ({ date, steps: days[date] })));
+  }
+};
+function keepPlan(t, plan) {
+  store.set('split_state_' + t.id, JSON.stringify({ ...stateOf(t), plan }));
+  if (trip && trip.id === t.id) data.plan = plan;
+}
+// 試算表的日期是從 1899/12/30 開始算的天數，時間是一天的幾分之幾。也可能是文字
+function sheetDate(v) {
+  if (typeof v === 'number') return new Date(Math.round((Math.floor(v) - 25569) * 86400000)).toISOString().slice(0, 10);
+  const m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(String(v).trim());
+  return m ? m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0') : '';
+}
+function sheetTime(v) {
+  if (typeof v === 'number') return toClock(Math.round(v % 1 * 1440));
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(v).trim());
+  return m ? m[1].padStart(2, '0') + ':' + m[2] : '';
+}

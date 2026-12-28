@@ -125,10 +125,11 @@ function newer(list, found, t) {
   return list;
 }
 const SPEND_PAGE = { key: '', title: '', headers: () => [...new Set(COLUMNS())], lines: sheetLines, bring: (found, t) => { records = newer(records, found.filter(r => r.date), t); saveRecords(); } };
-// google.js 用這些知道有哪些團、每一團要寫什麼。每一團有三頁：我的花費、自己加的行程、代購，各是一個分頁
+// google.js 用這些知道有哪些團、每一團要寫什麼。每一團有三頁：我的花費、行程、代購，各是一個分頁
 const BOOK = {
   trips: myTrips,
-  pages: t => [SPEND_PAGE, PLAN_PAGE, BUY_PAGE].map(p => ({
+  pages: t => [SPEND_PAGE, t.solo ? SHEET_PLAN_PAGE : PLAN_PAGE, BUY_PAGE].map(p => ({
+    always: t.solo, read: p.read && ((...args) => p.read(t, ...args)), // 「只有我」的團，開團時就把分頁都建好
     key: t.id + (p.key && ':' + p.key), title: t.title + (p.title && ' ' + p.title), first: !p.key,
     about: p.key ? { id: BOOK.idOf(t) + ':' + p.key } : t.solo ? { id: t.id, title: t.title, solo: true, currencies: stateOf(t).currencies } : { id: BOOK.idOf(t) },
     headers: within(t, p.headers), lines: () => within(t, p.lines), bring: found => p.bring(found, t)
@@ -139,14 +140,15 @@ const BOOK = {
 };
 async function syncNow() {
   const done = await syncSheet(BOOK);
-  if (['solo', 'groups'].includes(view) && !busy) draw(true);
+  if (['solo', 'groups'].concat(trip && trip.solo ? 'day' : []).includes(view) && !busy) draw(true);
   return done;
 }
 let synced = '';
 setInterval(() => {
   if (document.hidden || !connected()) return;
   const text = JSON.stringify([records, plans, buys, link.removed, link.gone, myTrips().map(t => [t.title, stateOf(t).spends])]);
-  if (text === synced) { if (view === 'solo') draw(true); return; }
+  // 只有自己的團，行程可能在試算表改過，所以每次都讀
+  if (text === synced && !(trip && trip.solo)) { if (view === 'solo') draw(true); return; }
   syncNow().then(ok => { if (ok) synced = text; });
 }, 60000);
 const connect = () => send(async () => { await askGoogle(); if (!await syncNow() && syncError) throw new Error(syncError); view = trip ? 'solo' : 'groups'; });
@@ -217,13 +219,42 @@ function newView() {
   return [h('header', {}, h('h1', {}, '開新的團'), backLink()),
     h('main', {}, errorBox(),
       h('section', { class: 'box' }, h('h2', {}, '只有我'), title, h('div', { class: 'field' }, h('label', { for: 'money' }, '當地的錢'), pick),
-        h('button', { type: 'button', class: 'small solid-go', onclick: () => {
-          if (!fresh.title.trim()) { error = '請填名稱。'; draw(true); return; }
-          const [, name, code] = /^(.+)（([A-Z]{3})）$/.exec(fresh.money), there = code === 'TWD' ? null : { name, unit: name, digits: NO_CENTS.includes(code) ? 0 : 2, code };
-          const t = addTrip({ id: 'solo-' + newId(), title: fresh.title.trim() }, there ? [there, TWD] : [TWD]);
-          fresh = null; openTrip(t);
-        } }, '開團')),
-      h('section', { class: 'box' }, h('h2', {}, '跟別人一起'), h('button', { type: 'button', class: 'small', onclick: () => window.open(GUIDE, '_blank', 'noopener') }, '看設定說明')))];
+        h('button', { type: 'button', class: 'small solid-go', disabled: busy, onclick: createSolo }, busy ? '建立試算表中' : connected() ? '開團' : '連接 Google 試算表並開團')),
+      h('section', { class: 'box' }, h('h2', {}, '跟別人一起'), h('button', { type: 'button', class: 'small', onclick: () => window.open(GUIDE, '_blank', 'noopener') }, '看怎麼設定試算表'),
+        plain('url', '試算表給你的網址', joining, v => { joining = v; }, { placeholder: 'https://', maxlength: '500' }),
+        h('button', { type: 'button', class: 'small solid-go', disabled: busy, onclick: () => linkShared(true) }, busy ? '連接中' : '連接並開團')))];
+}
+// 開團的時候就把試算表連好、分頁都建好，才進得去。沒有連好就當作還沒開
+function createSolo() {
+  if (!fresh.title.trim()) { error = '請填名稱。'; draw(true); return; }
+  const [, name, code] = /^(.+)（([A-Z]{3})）$/.exec(fresh.money), there = code === 'TWD' ? null : { name, unit: name, digits: NO_CENTS.includes(code) ? 0 : 2, code };
+  let made = null;
+  send(async () => {
+    await allowed();
+    made = addTrip({ id: 'solo-' + newId(), title: fresh.title.trim() }, there ? [there, TWD] : [TWD]);
+    while (syncing) await new Promise(ok => setTimeout(ok, 200));
+    if (await syncNow()) return;
+    store.set('split_trips', JSON.stringify(trips().filter(t => t.id !== made.id)));
+    link.gone = (link.gone || []).concat(made.id); saveLink(); // 建到一半的分頁，下次同步時刪掉
+    made = null;
+    throw new Error(syncError || '試算表沒有建好，請再按一次。');
+  }).then(() => { if (made) { fresh = null; openTrip(made); } });
+}
+// 有權限而且還沒過期，不然就問 Google。要在按下按鈕時呼叫
+const allowed = () => (connected() && tokenLeft() > 60000 ? Promise.resolve() : askGoogle());
+// 一起的團：先確定真的連得到那份試算表，才打開。own 是開團的人，自己的試算表也要一起連好
+function linkShared(own) {
+  const found = readTrip(joining.replace(/^[^?]*/, ''));
+  if (!found) { error = '這個網址不完整，請整串複製再貼一次。'; draw(true); return; }
+  let ok = false;
+  send(async () => {
+    if (own) { await allowed(); if (!connected() && !await syncNow()) throw new Error(syncError); }
+    const state = await callTrip(found, 'webLoad');
+    if (!state.names.length) throw new Error('試算表還沒有填成員，請先在「分帳設定」填名字。');
+    found.title = state.title;
+    store.set('split_state_' + found.id, JSON.stringify(state));
+    ok = true;
+  }).then(() => { if (ok) { joining = ''; openTrip(found); } });
 }
 function addTrip({ id, title }, currencies) {
   const t = { id, key: '', me: '', title, solo: true };
@@ -236,18 +267,20 @@ function openSolo(t) {
   saveTrip();
   history.replaceState(history.state, '', address());
   document.title = data.title;
-  if (!shortcut()) solo('solo');
+  if (!shortcut()) solo('day');
   soloRates(t);
+  syncNow();
 }
 // 台灣銀行牌告匯率，資料來自 FinMind。跟一起的團用同一個來源和同樣的規則：現金用現金賣出，刷卡用即期賣出
 async function soloRates(t) {
-  const state = stateOf(t);
+  let state = stateOf(t);
   if (state.currencies.length === 1) return;
   const from = new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10);
   try {
     const last = (await (await fetch('https://api.finmindtrade.com/api/v4/data?dataset=TaiwanExchangeRate&data_id=' + state.currencies[0].code + '&start_date=' + from)).json()).data.pop();
     const cash = last.cash_sell > 0, spot = last.spot_sell > 0, set = k => [k ? last.cash_sell : last.spot_sell, k ? '台銀現金賣出' : '台銀即期賣出'];
     const [a, b] = [set(cash), set(!spot)];
+    state = stateOf(t); // 等匯率的時候，行程可能已經同步過了
     Object.assign(state, { rates: { 現金: a[0], 刷卡: b[0] }, rateNames: { 現金: a[1], 刷卡: b[1] } });
   } catch (e) { return; }
   store.set('split_state_' + t.id, JSON.stringify(state));
@@ -275,11 +308,7 @@ function joinView() {
   input.addEventListener('input', () => { joining = input.value; });
   return [h('header', {}, h('h1', {}, '加入別人的團'), backLink()),
     h('main', {}, h('div', { class: 'field' }, h('label', { for: 'url' }, '網址'), input), errorBox()),
-    h('footer', {}, h('button', { type: 'button', class: 'go half', onclick: () => {
-      const found = readTrip(joining.replace(/^[^?]*/, ''));
-      if (!found) { error = '這個網址不完整，請整串複製再貼一次。'; draw(true); return; }
-      joining = ''; openTrip(found);
-    } }, '加入'))];
+    h('footer', {}, h('button', { type: 'button', class: 'go half', disabled: busy, onclick: () => linkShared(false) }, busy ? '連接中' : '加入'))];
 }
 
 // ----- 連接試算表 -----
