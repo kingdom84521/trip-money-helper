@@ -274,8 +274,11 @@ async function addOverview(t, book, tabs) {
   let title = there ? there.title : '總覽', n = 1;
   while (tabs.some(x => x !== there && x.title === title)) title = '總覽 ' + ++n;
   const sheetId = 1 + Math.floor(Math.random() * 2e9);
+  const work = overviewLook(sheetId, content), charts = work.filter(w => w.addChart).map(w => w.addChart.chart);
+  charts.forEach(c => { c.chartId = 1 + Math.floor(Math.random() * 2e9); });
   await change((there ? [{ deleteSheet: { sheetId: there.sheet } }] : []).concat(
-    { addSheet: { properties: { sheetId, title, index: 0, gridProperties: { rowCount: 120, columnCount: 26, hideGridlines: true } } } }, markTab(sheetId, about), overviewLook(sheetId, content)));
+    { addSheet: { properties: { sheetId, title, index: 0, gridProperties: { rowCount: 120, columnCount: 26, hideGridlines: true } } } }, markTab(sheetId, about), work));
+  await change(charts.map(({ chartId, spec }) => ({ updateChartSpec: { chartId, spec } }))); // 建立的時候顏色和標籤會不見，要再給一次
   if (there) tabs.splice(tabs.indexOf(there), 1);
   tabs.push({ sheet: sheetId, title, about });
   link.tabs[key] = { sheet: sheetId }; saveLink();
