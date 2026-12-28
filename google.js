@@ -98,6 +98,7 @@ async function readTabs() {
 const rangeOf = tab => "'" + tab.title.replace(/'/g, "''") + "'!";
 const readRows = async tab => (await api(SHEETS + link.file + '/values/' + encodeURIComponent(rangeOf(tab) + 'A1:AZ') + '?valueRenderOption=UNFORMATTED_VALUE')).values || [];
 const markTab = (sheetId, about) => ({ createDeveloperMetadata: { developerMetadata: { metadataKey: GOOGLE.MARK, metadataValue: JSON.stringify(about), location: { sheetId }, visibility: 'DOCUMENT' } } });
+const headCell = t => ({ userEnteredValue: { stringValue: t }, userEnteredFormat: { backgroundColor: { red: 0.114, green: 0.247, blue: 0.447 }, textFormat: { bold: true, foregroundColor: { red: 1, green: 1, blue: 1 } }, wrapStrategy: 'WRAP', verticalAlignment: 'MIDDLE' } });
 // 找這一團的分頁，沒有就建一個。回傳 { tab, rows, old }
 async function prepareTab(tabs, title, about, headers, main) {
   const found = tabs.find(t => t.about && t.about.id === about.id);
@@ -118,7 +119,7 @@ async function prepareTab(tabs, title, about, headers, main) {
     tab === first ? { updateSheetProperties: { properties, fields: 'title,gridProperties.frozenRowCount' } } : { addSheet: { properties } },
     markTab(sheetId, about),
     { updateCells: { start: { sheetId, rowIndex: 0, columnIndex: 0 }, fields: 'userEnteredValue,userEnteredFormat(backgroundColor,textFormat,wrapStrategy,verticalAlignment)',
-      rows: [{ values: headers.map(t => ({ userEnteredValue: { stringValue: t }, userEnteredFormat: { backgroundColor: { red: 0.114, green: 0.247, blue: 0.447 }, textFormat: { bold: true, foregroundColor: { red: 1, green: 1, blue: 1 } }, wrapStrategy: 'WRAP', verticalAlignment: 'MIDDLE' } })) }] } },
+      rows: [{ values: headers.map(headCell) }] } },
     { repeatCell: { range: { sheetId, startRowIndex: 1, startColumnIndex: 0, endColumnIndex: 1 }, cell: { userEnteredFormat: { numberFormat: { type: 'DATE', pattern: 'yyyy/m/d' } } }, fields: 'userEnteredFormat.numberFormat' } },
     { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: 1, endIndex: 2 }, properties: { pixelSize: 200 }, fields: 'pixelSize' } },
     { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: last - 2, endIndex: last }, properties: { hiddenByUser: true }, fields: 'hiddenByUser' } }
@@ -177,6 +178,12 @@ async function syncTab(page, loaded, tabs, removed) {
   const { tab, rows, old } = await prepareTab(tabs, page.title, about, page.headers.concat(GOOGLE.ID, GOOGLE.BACKUP), page.first);
   const names = (rows[0] || []).map(String), idAt = names.indexOf(GOOGLE.ID), backupAt = names.indexOf(GOOGLE.BACKUP), sheetId = tab.sheet;
   if (idAt < 0 || backupAt < 0) throw new Error('試算表「' + tab.title + '」分頁的「' + GOOGLE.ID + '」或「' + GOOGLE.BACKUP + '」欄不見了，請把它復原。');
+  // 網站更新後多出來的欄位，加在最右邊。加過一次就記著，自己刪掉的不會再加回來
+  const known = (link.tabs[page.key] || {}).headers || [], more = page.headers.filter(n => !names.includes(n) && !known.includes(n));
+  if (more.length) {
+    await change([{ updateCells: { start: { sheetId, rowIndex: 0, columnIndex: names.length }, fields: 'userEnteredValue,userEnteredFormat(backgroundColor,textFormat,wrapStrategy,verticalAlignment)', rows: [{ values: more.map(headCell) }] } }]);
+    names.push(...more);
+  }
   page.bring(rows.slice(1).filter(r => r[backupAt] && !removed.includes(r[idAt])).map(r => { try { return JSON.parse(r[backupAt]); } catch (e) { return null; } }).filter(Boolean));
   const rowOf = {};
   rows.forEach((r, i) => { if (i && r[idAt]) rowOf[r[idAt]] = i + 1; });
@@ -200,6 +207,6 @@ async function syncTab(page, loaded, tabs, removed) {
   const extra = removed.concat(Object.keys(before).filter(id => !(id in sent) && (loaded || !id.startsWith('g:'))));
   const drop = [...new Set(extra)].map(id => rowOf[id]).filter(Boolean).sort((a, b) => b - a);
   if (drop.length) await change(drop.map(r => ({ deleteDimension: { range: { sheetId, dimension: 'ROWS', startIndex: r - 1, endIndex: r } } })));
-  link.tabs[page.key] = { sheet: sheetId, sent };
+  link.tabs[page.key] = { sheet: sheetId, sent, headers: page.headers };
   saveLink();
 }
