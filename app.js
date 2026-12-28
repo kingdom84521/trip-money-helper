@@ -460,7 +460,6 @@ function openDebts() {
 }
 function debtsView() {
   const mine = data.debts.filter(d => d.from === me), tome = data.debts.filter(d => d.to === me);
-  const rest = data.debts.filter(d => d.from !== me);
   const sum = { amounts: Object.fromEntries(data.currencies.map(x => [x.name, tome.reduce((n, d) => n + d.amounts[x.name], 0)])) };
   const [main, ...more] = data.currencies.map(x => x.name);
   const pay = d => { repay = newRepay(d.to); into('repay'); };
@@ -480,11 +479,11 @@ function debtsView() {
     waiting.length > 0 && h('div', { class: 'waiting' }, h('h2', {}, '待認領'), waiting.map(pending), h('h2', {}, '欠款')),
     mine.map(d => h('section', { class: 'card', style: 'margin-bottom:12px;gap:12px' }, amount('你還要給' + d.to, d),
       h('button', { type: 'button', class: 'white', onclick: () => pay(d) }, '給錢了'))),
-    !mine.length && h('section', { class: 'card' }, tome.length ? amount('大家總共還要給你', sum) : h('p', { style: 'font-size:20px;font-weight:700' }, data.debts.length ? '你現在沒有欠錢' : '現在大家都互不相欠')),
+    !mine.length && h('section', { class: 'card' }, tome.length ? amount('大家總共還要給你', sum) : h('p', { style: 'font-size:20px;font-weight:700' }, '你沒有要給的，也沒有要收的')),
     h('main', {}, notice && h('p', { class: 'note' }, notice), errorBox(),
-      rest.length > 0 && h('h2', {}, tome.length ? '還沒給' : '其他人'),
-      rest.map(d => h('section', { class: 'row' }, h('div', { class: 'line' },
-        h('div', {}, h('b', {}, d.from + '要給' + (d.to === me ? '你' : d.to)), h('div', { class: 'muted' }, [main, ...more].map(c => money(d.amounts[c], c)).join('，或 ')))))),
+      tome.length > 0 && h('h2', {}, '還沒給你'), // 別人之間的不用看
+      tome.map(d => h('section', { class: 'row' }, h('div', { class: 'line' },
+        h('div', {}, h('b', {}, d.from + '要給你'), h('div', { class: 'muted' }, [main, ...more].map(c => money(d.amounts[c], c)).join('，或 ')))))),
       done.length > 0 && [h('h2', {}, '消費'), done.map(o => h('button', { type: 'button', class: 'row done-order', onclick: () => showOrder(o) },
         h('span', {}, h('b', {}, o.item), h('span', { class: 'muted' }, shortDay(o.date) + '，總共 ' + money(o.amount, o.currency))), state(o)))]),
     h('footer', {}, h('button', { type: 'button', class: 'go half', onclick: () => { notice = ''; if (!num(spend.amount) && !spend.item) spend = newSpend(); into('spend'); } }, '記一筆消費'))];
@@ -570,6 +569,7 @@ let goTo = '';
 function shortcut() {
   const to = goTo;
   goTo = '';
+  if (putBack()) return true;
   if (!['quick', 'day', 'buy'].includes(to)) return false;
   toTab('day'); // 返回的時候要有地方可以回去
   if (to === 'quick') quick = newRecord();
@@ -607,16 +607,20 @@ async function openTrip(which) {
   if (view === 'mine') draw(true);
 }
 function start() {
-  history.replaceState({ depth: 0 }, '', location.href);
+  returning = lastPlace();
+  if (!returning) history.replaceState({ depth: 0 }, '', location.href);
   const back = backFromGoogle(), query = new URLSearchParams(location.search), id = query.get('s');
   const last = query.get('go') && trips().find(t => t.solo || t.me); // 從主畫面打開，回到上次的那一團
   if (last) goTo = query.get('go');
-  const at = !back && (last || trips().find(t => t.solo && t.id === id) || readTrip(location.search));
+  const at = !back && (returning && !returning.trip ? null : (returning && trips().find(t => t.id === returning.trip)) || last || trips().find(t => t.solo && t.id === id) || readTrip(location.search));
   records.forEach(r => { if (!r.trip && trips().length) r.trip = trips()[0].id; }); // 以前沒有分團的紀錄
   if (at) openTrip(at);
   else {
     const failed = error;
+    const p = returning;
+    returning = null;
     showGroups();
+    if (p && !back) { returning = p; putBack(); }
     if (failed) { error = failed; draw(); }
     if (back && !failed) syncNow();
   }
