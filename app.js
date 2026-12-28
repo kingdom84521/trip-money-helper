@@ -592,6 +592,7 @@ function draw(stay) {
   const parts = [VIEWS()[view]()].flat(4).filter(Boolean), rest = parts.findIndex(el => !el.matches('header, .tabs, .days'));
   // 每一頁最上面的標題、分頁和日期留在原位，只有中間會捲
   document.getElementById('app').replaceChildren(...[offlineBar(), h('div', { class: 'stuck' }, parts.slice(0, rest)), ...parts.slice(rest)].filter(Boolean));
+  document.documentElement.style.setProperty('--top', document.querySelector('.stuck').offsetHeight + 'px');
   if (!stay) { hideUndo(); window.scrollTo(0, 0); }
 }
 

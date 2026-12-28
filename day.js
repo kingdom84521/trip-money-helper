@@ -59,8 +59,10 @@ function dayView() {
   const point = p => {
     const t = times[steps.indexOf(p)], late = t && t.at !== null && t.plan !== null && t.at > t.plan && !marks[p.key], used = usedAt(dayAt, p.key);
     const check = () => {
+      const i = steps.indexOf(p), top = () => document.querySelectorAll('.step')[i].getBoundingClientRect().top, was = top();
       mark(dayAt, p.key, marks[p.key] ? '' : live ? toClock(nowMin()) : t && t.leave !== null ? toClock(t.leave) : p.time || '00:00');
       draw(true);
+      scrollBy(0, top() - was); // 上面的提醒會出現或消失，手指按的這一站不要跟著跳
     };
     // 打勾是左邊自己的一塊，右邊的卡片整張點了都是打開那一站
     return h('div', { class: 'step' },
