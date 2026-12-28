@@ -12,7 +12,7 @@
     "finance"
   ],
   "id": "./",
-  "start_url": "./?go=last",
+  "start_url": "./",
   "scope": "./",
   "icons": [
     {

@@ -3,8 +3,8 @@ const isIPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.plat
 const fromHome = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {}); // 讓網站在網路不好時也打得開
 
-// iPhone 主畫面上的網站跟 Safari 不共用資料，所以要用現在的網址打開，才知道是哪一團（那一份 manifest 沒有寫 start_url）。
-// 其他手機和電腦會共用資料，打開時直接到上次的那一團，長按圖示也有捷徑
+// iPhone 主畫面上的網站跟 Safari 不共用資料，所以要用現在的網址打開，才知道是哪一團（那一份 manifest 沒有寫 start_url）。加入過之後，打開會先到「我的團」。
+// 其他手機和電腦會共用資料，打開時到「我的團」，長按圖示也有捷徑
 if (!isIPhone) document.querySelector('link[rel=manifest]').href = 'manifest.webmanifest';
 let installer = null; // 瀏覽器說可以安裝時才有
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; if (['groups', 'mine'].includes(view) && !busy) draw(true); });

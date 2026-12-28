@@ -609,9 +609,10 @@ function start() {
   returning = lastPlace();
   if (!returning) history.replaceState({ depth: 0 }, '', location.href);
   const back = backFromGoogle(), query = new URLSearchParams(location.search), id = query.get('s');
-  const last = query.get('go') && trips().find(t => t.solo || t.me); // 從主畫面打開，回到上次的那一團
+  const last = ['quick', 'day', 'buy'].includes(query.get('go')) && trips().find(t => t.solo || t.me); // 長按圖示的捷徑，用上次的那一團
   if (last) goTo = query.get('go');
-  const at = !back && (returning && !returning.trip ? null : (returning && trips().find(t => t.id === returning.trip)) || last || trips().find(t => t.solo && t.id === id) || readTrip(location.search));
+  const known = isIPhone && fromHome && !returning && !location.hash && trips().some(t => t.id === id && (t.solo || t.me)); // iPhone 的圖示帶著那一團的網址，加入過了就先選團
+  const at = !back && !known && (returning && !returning.trip ? null : (returning && trips().find(t => t.id === returning.trip)) || last || trips().find(t => t.solo && t.id === id) || readTrip(location.search));
   records.forEach(r => { if (!r.trip && trips().length) r.trip = trips()[0].id; }); // 以前沒有分團的紀錄
   if (at) openTrip(at);
   else {
