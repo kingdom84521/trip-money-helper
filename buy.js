@@ -193,7 +193,7 @@ function goodsFields(f, w, i, convert) {
 function wishBoxes(f, convert) {
   const now = nowWish(f);
   return f.wishes.map((w, i) => h('section', { class: 'box' + (i === now ? ' chosen' : ''), 'aria-label': WISH(i) },
-    h('div', { class: 'line' }, h('h2', {}, WISH(i)), check('沒有賣', Boolean(w.out), on => { w.out = on; })),
+    h('h2', {}, WISH(i)),
     goodsFields(f, w, i, convert),
     h('div', { class: 'pair' }, i > 0 && h('button', { type: 'button', class: 'small', onclick: () => { f.wishes.splice(i - 1, 2, w, f.wishes[i - 1]); draw(true); } }, '往前移'),
       h('button', { type: 'button', class: 'small', onclick: () => { f.wishes.splice(i, 1); if (f.wishes.length < 2) oneWish(f); draw(true); } }, '刪掉這個志願'))));
