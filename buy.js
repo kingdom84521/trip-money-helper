@@ -4,7 +4,7 @@
 //        有志願序的多一個 wishes: [{ id, name, price, qty, amount, currency, photos, out 沒有賣 }]，name、qty、amount、photos 是現在輪到的那一個（見 settleWish）
 //   fee  運費 { name, amount, currency, who }，who 是空的就是所有代購的人一起分
 //   got  收到的錢 { who, amount, currency, date }
-let buys = parsed('split_buys', []), buyAt = null, buyerAt = '';
+let buys = parsed('split_buys', []), buyAt = null, itemAt = '', buyerAt = '';
 const buysHere = () => buys.filter(b => b.trip === trip.id);
 const itemsHere = () => buysHere().filter(b => b.kind === 'item');
 const saveBuys = () => store.set('split_buys', JSON.stringify(buys));
@@ -21,7 +21,7 @@ function multiply(w) {
 function settleWish(b) {
   delete b.none;
   if (b.kind !== 'item') return b;
-  if (!b.wishes) { multiply(b); return b; }
+  if (!b.wishes) { multiply(b); return b.out ? Object.assign(b, { none: true, real: '', amount: '' }) : b; }
   b.wishes.forEach(multiply);
   const at = nowWish(b), w = b.wishes[Math.max(0, at)];
   Object.assign(b, { name: w.name, price: w.price, qty: w.qty, amount: at < 0 ? '' : w.amount, currency: w.currency, photos: w.photos || [] });
@@ -63,7 +63,7 @@ function buyView() {
     h('section', { class: 'card' }, h('p', {}, '要跟大家收'), h('p', { class: 'big' }, fmt(left, foreign()), h('small', {}, unit(foreign()))), h('p', { class: 'soft' }, '商品 ' + localMoney(goods) + '，運費 ' + localMoney(cost))),
     h('main', {}, errorBox(), notice && h('p', { class: 'note' }, notice),
       people.length > 0 && field('要收錢的人', people.map(p => row(p.who, about(p), settledUp(p) ? h('span', { class: 'tag calm' }, '收到了') : h('b', { class: 'amount' }, localMoney(p.left)), () => { buyerAt = p.who; solo('buyer'); }))),
-      items.length > 0 && field('要買的東西', items.map(b => row(b.name + howMany(b), [b.who, b.date && shortDay(b.date), wishText(b)].filter(Boolean).join('，'), state(b), () => openBuy(b), thumb(b)))),
+      items.length > 0 && field('要買的東西', items.map(b => row(b.name + howMany(b), [b.who, b.date && shortDay(b.date), wishText(b)].filter(Boolean).join('，'), state(b), () => openItem(b), thumb(b)))),
       fees.length > 0 && field('運費', fees.map(b => row(b.name, b.who ? '算在' + b.who + '身上' : '所有代購的人一起分', h('b', { class: 'amount' }, money(num(b.amount), b.currency)), () => openBuy(b))))),
     h('footer', {}, h('button', { type: 'button', class: 'half back', onclick: () => openFee() }, '加運費'), h('button', { type: 'button', class: 'go half', onclick: () => openBuy(null) }, '加一樣代購'))];
 }
@@ -96,6 +96,26 @@ async function tell(p) {
   draw(true);
 }
 
+// ----- 看一樣代購：在店裡只要勾「沒有賣」，其他的要按編輯 -----
+function openItem(b) { itemAt = b.id; into('item'); }
+function itemView() {
+  const b = buys.find(x => x.id === itemAt);
+  if (!b) return [h('header', {}, h('h1', {}, '代購'), backLink()), h('main', {}, h('p', { class: 'note' }, '這一樣已經刪掉了。'))];
+  const bought = num(b.real), now = nowWish(b);
+  const box = (w, i) => h('section', { class: 'box' + (b.wishes && i === now ? ' chosen' : '') },
+    h('div', { class: 'line' }, h('h2', {}, b.wishes ? WISH(i) : '要買的'), !bought && check('沒有賣', Boolean(w.out), on => { // 馬上記下來
+      const next = JSON.parse(JSON.stringify(b));
+      (next.wishes ? next.wishes[i] : next).out = on;
+      putBuy(next); renew();
+    })),
+    h('div', { class: 'line' }, h('b', {}, w.name + howMany(w)), num(w.price) > 0 && h('b', { class: 'amount' }, money(num(w.price) * countOf(w), w.currency))),
+    (w.photos || []).length > 0 && h('div', { class: 'photos' }, w.photos.map((p, n) => h('button', { type: 'button', 'aria-label': '看第 ' + (n + 1) + ' 張圖片', onclick: () => openPhoto(p) }, picture(p, 'shot')))));
+  return [h('header', {}, h('h1', { class: 'title' }, '幫' + b.who + '買的'), backLink()),
+    h('section', { class: 'card' }, bought ? [h('p', {}, '買了：' + b.name), h('p', { class: 'big' }, fmt(bought, b.realCurrency || b.currency), h('small', {}, unit(b.realCurrency || b.currency)))] : wishCard(b)),
+    h('main', {}, errorBox(), (b.date || b.stop) && h('p', { class: 'muted' }, [b.date && day(b.date), b.stop].filter(Boolean).join('，')), (b.wishes || [b]).map(box)),
+    h('footer', {}, h('button', { type: 'button', class: 'go half', onclick: () => openBuy(b) }, '編輯'))];
+}
+
 // ----- 加一樣、修改 -----
 function openBuy(b, stop) {
   buyAt = b ? JSON.parse(JSON.stringify(b)) : { id: newId(), trip: trip.id, kind: 'item', who: buyerAt && view === 'buyer' ? buyerAt : '', name: '', price: '', qty: '1', amount: '', currency: foreign(), real: '', realCurrency: foreign(), date: stop ? stopAt.date : '', stop: stop || '' };
@@ -121,7 +141,7 @@ function buyEditView() {
       item && field('實際花費（買了再填）', real),
       item && [h('div', { class: 'field' }, h('label', { for: 'when' }, '哪一天買'), days), h('div', { class: 'field' }, h('label', { for: 'where' }, '在哪裡買'), where)],
       !item && names.length > 0 && field('分給誰', chips([ALL].concat(names), f.who || ALL, v => { f.who = v === ALL ? '' : v; }, 3, true)),
-      old && h('button', { type: 'button', class: 'link danger', onclick: () => { if (!sure) { sure = true; draw(true); return; } dropBuy(f.id); leave(); } }, sure ? '確定刪掉' : '刪掉')),
+      old && h('button', { type: 'button', class: 'link danger', onclick: () => { if (!sure) { sure = true; draw(true); return; } dropBuy(f.id); leave(null, 'item'); } }, sure ? '確定刪掉' : '刪掉')),
     h('footer', {}, h('button', { type: 'button', class: 'go half', disabled: busy, onclick: () => {
       const { kept, ...b } = f, clean = t => (t || '').replace(/\s+/g, ' ').trim();
       if (b.wishes) {
@@ -142,17 +162,18 @@ function buyEditView() {
 
 
 // ----- 志願序：第一個沒有賣，就換下一個 -----
-const wishOf = b => ({ id: newId(), name: b.name, price: b.price || '', qty: b.qty || '1', amount: b.amount, currency: b.currency, photos: b.photos || [] });
+const wishOf = b => ({ id: newId(), name: b.name, price: b.price || '', qty: b.qty || '1', amount: b.amount, currency: b.currency, photos: b.photos || [], ...(b.out && { out: true }) });
 function addWish(f) {
   f.wishes = (f.wishes || [wishOf(f)]).concat(wishOf({ name: '', amount: '', currency: f.currency }));
   draw(true);
 }
 function oneWish(f) { // 剩一個就不用排了
   const w = f.wishes[0] || wishOf({ name: '', amount: '', currency: f.currency });
-  delete f.wishes; delete f.none; delete f.kept;
-  Object.assign(f, { name: w.name, price: w.price, qty: w.qty, amount: w.amount, currency: w.currency, photos: w.photos });
+  delete f.wishes; delete f.none; delete f.out; delete f.kept;
+  Object.assign(f, { name: w.name, price: w.price, qty: w.qty, amount: w.amount, currency: w.currency, photos: w.photos, ...(w.out && { out: true }) });
 }
 function wishCard(f) {
+  if (f.none && !f.wishes) return h('p', { class: 'state' }, '沒有賣，不用買');
   if (!f.wishes) return [h('p', {}, '預期小計'), h('p', { class: 'big' }, fmt(num(f.amount), f.currency), h('small', {}, unit(f.currency)))];
   const at = nowWish(f), w = f.wishes[at];
   return at < 0 ? h('p', { class: 'state' }, '都沒有賣，不用買') : [h('p', {}, '現在要買' + WISH(at) + (w.name ? '：' + w.name : '')), h('p', { class: 'big' }, fmt(num(w.amount), w.currency), h('small', {}, unit(w.currency)))];
@@ -179,14 +200,23 @@ function wishBoxes(f, convert) {
 }
 
 const BUY_PAGE = {
-  key: 'buy', title: '代購', headers: () => [...new Set(['種類', '誰要的', '名稱', '數量', '預期小計', '實際花費', '幣別', '分到的運費（' + foreign() + '）', '要收多少（' + foreign() + '）', '要收多少（' + home() + '）', '哪一天買', '在哪裡買', '圖片', '志願序', '單價'])],
+  key: 'buy', title: '代購', headers: () => [...new Set(['種類', '誰要的', '名稱', '數量', '預期小計', '實際花費', '幣別', '分到的運費（' + foreign() + '）', '要收多少（' + foreign() + '）', '要收多少（' + home() + '）', '哪一天買', '在哪裡買', '圖片', '志願序', '單價', '狀態'])],
   lines: () => {
     const r2 = n => Math.round(n * 100) / 100, people = buyers();
-    return buysHere().map(b => {
-      const item = b.kind === 'item', p = people.find(x => x.who === b.who), cost = item ? itemCost(b) : 0;
-      const fee = item && p ? p.fees.reduce((t, x) => t + x.cost, 0) * (p.goods ? cost / p.goods : 1 / p.own.length) : 0, all = cost + fee, now = data.rates['現金'] || 0;
-      return { id: b.id, cells: { 單價: item ? num(b.price) || '' : '', 種類: item ? '東西' : b.kind === 'fee' ? '運費' : '收到的錢', 誰要的: b.who || '所有人', 名稱: b.name || '', 數量: item ? countOf(b) : '', 預期小計: item ? num(b.amount) || '' : '', 實際花費: item ? (num(b.real) && (b.realCurrency || b.currency) !== b.currency ? r2(b.currency === foreign() ? itemCost(b) : itemCost(b) * (b.rate || now)) : num(b.real) || '') : num(b.amount), 幣別: b.currency,
-        ['分到的運費（' + foreign() + '）']: item ? r2(fee) : '', ['要收多少（' + home() + '）']: item && now ? r2(all * now) : '', ['要收多少（' + foreign() + '）']: item ? r2(all) : '', 哪一天買: b.date || '', 在哪裡買: b.stop || '', 圖片: (b.photos || []).filter(p => p.file).map(p => 'https://drive.google.com/file/d/' + p.file + '/view').join('\n'), 志願序: (b.wishes || []).map((w, i) => WISH(i) + '：' + w.name + howMany(w) + (num(w.amount) ? '，' + money(num(w.amount), w.currency) : '') + (w.out ? '，沒有賣' : '')).join('\n'), [GOOGLE.BACKUP]: JSON.stringify(b) } };
+    const now = data.rates['現金'] || 0, blank = Object.fromEntries(BUY_PAGE.headers().map(n => [n, '']));
+    const links = list => (list || []).filter(p => p.file).map(p => 'https://drive.google.com/file/d/' + p.file + '/view').join('\n');
+    return buysHere().flatMap(b => {
+      const common = { ...blank, 誰要的: b.who || '所有人', 幣別: b.currency, [GOOGLE.BACKUP]: JSON.stringify(b) };
+      if (b.kind !== 'item') return [{ id: b.id, cells: { ...common, 種類: b.kind === 'fee' ? '運費' : '收到的錢', 名稱: b.name || '', 實際花費: num(b.amount), 哪一天買: b.date || '' } }];
+      const p = people.find(x => x.who === b.who), cost = itemCost(b), fee = p && !b.none ? p.fees.reduce((t, x) => t + x.cost, 0) * (p.goods ? cost / p.goods : 1 / p.own.filter(x => !x.none).length) : 0, all = cost + fee;
+      const real = !num(b.real) ? '' : (b.realCurrency || b.currency) === b.currency ? num(b.real) : r2(b.currency === foreign() ? cost : cost * (b.rate || now));
+      // 一個志願一列，現在輪到的那一列才有實際花費和要收多少。完整的內容只放在第一列
+      return (b.wishes || [b]).map((w, i, list) => {
+        const turn = !b.wishes ? !b.none : i === nowWish(b);
+        return { id: i ? b.id + ':' + (i + 1) : b.id, after: i === 1 ? b.id : i && b.id + ':' + i, cells: { ...common, 種類: '東西', 名稱: w.name, 單價: num(w.price) || '', 數量: countOf(w), 預期小計: num(w.price) ? r2(num(w.price) * countOf(w)) : num(w.amount) || '', 幣別: w.currency,
+          志願序: list.length > 1 ? WISH(i) : '只有一個', 狀態: w.out ? '沒有賣' : !turn ? '備案' : real ? '買了' : '還沒買', 哪一天買: b.date || '', 在哪裡買: b.stop || '', 圖片: links(w.photos),
+          ...(turn && { 實際花費: real, ['分到的運費（' + foreign() + '）']: r2(fee), ['要收多少（' + home() + '）']: now ? r2(all * now) : '', ['要收多少（' + foreign() + '）']: r2(all) }), ...(i && { [GOOGLE.BACKUP]: '' }) } };
+      });
     });
   },
   bring: (found, t) => { buys = newer(buys, found, t); saveBuys(); }

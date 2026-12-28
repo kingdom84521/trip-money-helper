@@ -332,7 +332,7 @@ async function addOverview(t, book, tabs) {
   tabs.push({ sheet: sheetId, title, about: { id } });
   link.tabs[key] = { sheet: sheetId }; saveLink();
 }
-// lines 是 [{ id, cells: { 欄位名稱: 內容 } }]
+// lines 是 [{ id, cells: { 欄位名稱: 內容 }, after }]，after 是新的一列要插在哪一列下面
 async function syncTab(page, loaded, tabs, removed) {
   const about = page.about;
   if (!tabs.some(x => x.about && x.about.id === about.id) && !page.always && !page.lines().length) return; // 還沒有東西就先不建分頁
@@ -351,6 +351,16 @@ async function syncTab(page, loaded, tabs, removed) {
   const before = old ? Object.fromEntries(Object.keys(rowOf).map(id => [id, ''])) : (link.tabs[page.key] || {}).sent || {};
   if (page.read) page.read(names, rows.slice(1), Object.keys(before));
   const lines = page.lines(), writes = [], sent = {};
+  // 要緊接在某一列下面的，先插入空白的一列
+  const gaps = [];
+  lines.filter(l => l.after && !rowOf[l.id] && before[l.id] === undefined && rowOf[l.after]).forEach(l => {
+    const at = rowOf[l.after];
+    gaps.push({ insertDimension: { range: { sheetId, dimension: 'ROWS', startIndex: at, endIndex: at + 1 }, inheritFromBefore: true } });
+    Object.keys(rowOf).forEach(id => { if (rowOf[id] > at) rowOf[id]++; });
+    rowOf[l.id] = at + 1;
+    rows.splice(at, 0, []); tab.height++;
+  });
+  if (gaps.length) await change(gaps);
   // 先在現有內容的下面加新的，再改舊的
   let next = Math.max(1, rows.length);
   lines.forEach(l => {

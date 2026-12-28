@@ -69,7 +69,7 @@ function dayView() {
   const buys = itemsHere().filter(b => b.date === dayAt), loose = buys.filter(b => !points.some(p => p.key === b.stop)), wait = buys.filter(toBuy), at = dayAt;
   const strip = h('div', { class: 'days' }, days.map(d => { const [y, m, n] = d.split('-').map(Number);
     return h('button', { type: 'button', 'aria-pressed': String(d === dayAt), 'aria-label': m + '月' + n + '日', onclick: () => { dayAt = d; draw(); } }, h('b', {}, days.length > 1 && days.some(x => x.slice(0, 7) !== d.slice(0, 7)) ? m + '/' + n : n), h('span', {}, '日一二三四五六'[new Date(y, m - 1, n).getDay()])); }));
-  const buy = b => h('button', { type: 'button', class: 'errand', onclick: () => openBuy(b) }, thumb(b), h('span', {}, '幫' + b.who + '買' + b.name + howMany(b) + (wishText(b) ? '，' + wishText(b) : '')),
+  const buy = b => h('button', { type: 'button', class: 'errand', onclick: () => openItem(b) }, thumb(b), h('span', {}, '幫' + b.who + '買' + b.name + howMany(b) + (wishText(b) ? '，' + wishText(b) : '')),
     h('b', { class: 'amount' }, b.none ? '都沒有賣' : num(b.real) ? '花了 ' + localMoney(itemCost(b)) : num(b.amount) ? '預期 ' + localMoney(itemCost(b)) : '還沒填金額'));
   const point = p => {
     const t = times[steps.indexOf(p)], late = t && t.at !== null && t.plan !== null && t.at > t.plan && !marks[p.key], used = usedAt(dayAt, p.key);
@@ -131,7 +131,7 @@ function stopView() {
     h('main', {}, errorBox(), h('section', { class: 'box' }, h('b', {}, day(f.date) + ' ' + (p.time || '時間還沒決定')), lines.map(x => h('p', {}, x)),
       (map || p.info) && h('div', { class: 'pair' }, out('地圖', map), out('查班次', p.info))),
       used.length > 0 && field('在這裡花的', used.map(e => row(e.item || '還沒填名稱', e.split ? '總共 ' + money(e.amount, e.currency) : e.pay, localMoney(costOf(e)), () => openEntry(e)))),
-      buys.length > 0 && field('要幫別人買的', buys.map(b => row(b.name + howMany(b), [b.who, wishText(b)].filter(Boolean).join('，'), b.none ? '都沒有賣' : (num(b.real) ? '花了 ' : '預期 ') + localMoney(itemCost(b)), () => openBuy(b), thumb(b)))),
+      buys.length > 0 && field('要幫別人買的', buys.map(b => row(b.name + howMany(b), [b.who, wishText(b)].filter(Boolean).join('，'), b.none ? '都沒有賣' : (num(b.real) ? '花了 ' : '預期 ') + localMoney(itemCost(b)), () => openItem(b), thumb(b)))),
       (p.own || p.id) && h('button', { type: 'button', class: 'link danger', onclick: () => { if (!sure) { sure = true; draw(true); return; } dropPlan(p.id); leave(); } }, sure ? '確定刪掉' : '刪掉這個行程')),
     h('footer', {}, h('button', { type: 'button', class: 'half back', onclick: () => openBuy(null, p.key) }, '加一樣代購'), h('button', { type: 'button', class: 'go half', disabled: busy, onclick: () => spendAt(p.key) }, '記一筆'))];
 }

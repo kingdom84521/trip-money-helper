@@ -104,11 +104,14 @@ function restore(to) {
   window.scrollTo(0, to.y);
 }
 // from 是存好之後才離開的那一頁。如果這時候人已經自己離開了，就不用再退一次
-function leave(from) {
+// past 是不用再看的那一頁（例如剛刪掉的東西），直接跳過它
+function leave(from, past) {
   if (from && view !== from) return;
+  const skip = past && trail.length > 1 && trail[trail.length - 1].view === past;
+  if (skip) trail.pop();
   const to = trail.pop();
   if (!to) return toTab('day');
-  history.back();
+  history.go(skip ? -2 : -1);
   restore(to);
 }
 function toTab(name) {
@@ -539,7 +542,7 @@ function saveRepay() {
 }
 
 // ----- 開始 -----
-const VIEWS = () => ({ groups: groupsView, new: newView, join: joinView, connect: connectView, solo: soloView, quick: quickView, edit: editView, refund: refundView, day: dayView, stop: stopView, buy: buyView, buyer: buyerView, buyEdit: buyEditView, photo: photoView, keep: keepView, share: shareSoloView, wait: waitView, who: whoView, mine: mineView, spend: spendView, saved: savedView, order: orderView, debts: debtsView, repay: repayView }); // 有些畫面在別的檔案，用到時才找
+const VIEWS = () => ({ groups: groupsView, new: newView, join: joinView, connect: connectView, solo: soloView, quick: quickView, edit: editView, refund: refundView, day: dayView, stop: stopView, buy: buyView, buyer: buyerView, item: itemView, buyEdit: buyEditView, photo: photoView, keep: keepView, share: shareSoloView, wait: waitView, who: whoView, mine: mineView, spend: spendView, saved: savedView, order: orderView, debts: debtsView, repay: repayView }); // 有些畫面在別的檔案，用到時才找
 const offlineBar = () => !navigator.onLine && h('p', { class: 'offline', role: 'status' }, data && trip ? '現在沒有網路，看到的是上次的資料。' : '現在沒有網路。');
 ['online', 'offline'].forEach(name => addEventListener(name, () => { // 填到一半的時候不要動到輸入框
   const bar = document.querySelector('.offline'), now = offlineBar();
