@@ -107,15 +107,6 @@ function spent() {
 const missingOf = r => [!r.item.trim() && '名稱待填', r.split && !r.opened && '還沒開放分攤', r.refund && !r.store.trim() && '退稅待填'].filter(Boolean);
 
 // ----- 同步 -----
-const COLUMNS = () => ['日期', '買了什麼', '類別', '哪一站', '金額', '幣別', '怎麼付', '匯率', '我付的（' + foreign() + '）', '我付的（' + home() + '）', '我分擔的（' + foreign() + '）', '我分擔的（' + home() + '）', '店名', '稅率', '預計退稅', '退稅進度', '收到的退稅'];
-function sheetLines() {
-  const headers = COLUMNS(), r2 = n => (n === null || n === undefined ? '' : Math.round(n * 100) / 100);
-  return entries().map(e => {
-    const paid = both(e.paid, e.currency, e.rate, e.out), share = e.share === null ? { out: null, home: null } : both(e.share, e.currency, e.rate, e.out), r = e.r, tax = r && r.refund;
-    const values = [e.date, e.item, e.type, e.stop, e.amount, e.currency, e.pay, e.rate || '', r2(paid.out), r2(paid.home), r2(share.out), r2(share.home), tax ? r.store : '', tax ? r.tax : '', tax ? refundOf(r) : '', tax ? shopState(r) : '', r && r.got !== undefined ? r.got : ''];
-    return { id: e.id, cells: { ...Object.fromEntries(headers.map((n, i) => [n, values[i]])), [GOOGLE.BACKUP]: r ? JSON.stringify(r) : '' } };
-  });
-}
 // 換手機時把紀錄帶回來：試算表裡有、手機沒有，或是比較新的
 function newer(list, found, t) {
   found.filter(r => r && r.id).forEach(r => {
@@ -124,31 +115,20 @@ function newer(list, found, t) {
   });
   return list;
 }
-const SPEND_PAGE = { key: '', title: '', headers: () => [...new Set(COLUMNS())], lines: sheetLines, bring: (found, t) => { records = newer(records, found.filter(r => r.date), t); saveRecords(); } };
-// google.js 用這些知道有哪些團、每一團要寫什麼。每一團有三頁：我的花費、行程、代購，各是一個分頁
+// google.js 用這些知道有哪些團、每一團要寫什麼。有哪些分頁見 sheets.js
 const BOOK = {
   before: () => syncPhotos(), // 先存圖片，試算表才有圖片的網址
   trips: () => myTrips().filter(t => !t.local), // local 是選了只存在手機的，或是還沒選的
-  pages: t => [SPEND_PAGE, t.solo ? SHEET_PLAN_PAGE : PLAN_PAGE, BUY_PAGE].map(p => ({
-    always: t.solo || p.key !== 'plan', open: Boolean(p.open), read: p.read && ((...args) => p.read(t, ...args)), // 「只有我」的團，開團時就把分頁都建好
-    key: t.id + (p.key && ':' + p.key), title: BOOK.tabName(p.key, t.solo), first: !p.key,
+  pages: t => PAGES(t).map(p => ({
+    always: ALWAYS.includes(p.key) || (t.solo && p.key === 'plan'), open: Boolean(p.open), read: p.read && ((...args) => p.read(t, ...args)),
+    key: t.id + (p.key && ':' + p.key), title: p.title, unit: p.key === 'owe' && within(t, () => decimals(foreign()) + '" ' + foreign() + '"'),
     about: p.key ? { id: BOOK.idOf(t) + ':' + p.key } : t.solo ? { id: t.id, title: t.title, solo: true, currencies: stateOf(t).currencies } : { id: BOOK.idOf(t) },
-    headers: within(t, p.headers), lines: () => within(t, p.lines), bring: found => p.bring(found, t)
+    headers: within(t, p.headers), lines: () => within(t, p.lines), bring: p.bring && (found => p.bring(found, t))
   })),
   idOf: t => (t.solo ? t.id : t.id.slice(-10)),
-  tabName: (key, alone) => ({ plan: alone ? '行程' : '自己加的行程', buy: '代購' })[key] || '我的花費',
   fileName: (t, open) => t.title + (open ? '' : ' 我的花費'), // open 是公開的那一份
-  // 總覽的每一格。col 找欄位在哪一欄，from 是分頁的名稱。一格一條公式
-  overview: (t, col, from) => within(t, () => {
-    const money = [...new Set([foreign(), home()])], spend = from(''), buy = from(':buy'), shares = money.map(m => col('', '我分擔的（' + m + '）'));
-    const by = name => "=IFERROR(QUERY(" + spend + 'A:AZ,"select ' + col('', name) + ', ' + shares.map(c => 'sum(' + c + ')').join(', ') + ' where ' + col('', name) + ' is not null group by ' + col('', name) + ' order by ' + col('', name) +
-      " label " + shares.map((c, i) => 'sum(' + c + ") '" + money[i] + "'").join(', ') + '",1),"還沒有花費")';
-    const whole = c => c + '2:' + c, owe = m => 'SUM(' + buy + whole(col(':buy', '要收多少（' + m + '）')) + ')';
-    const got = '-SUMIF(' + buy + whole(col(':buy', '種類')) + ',"收到的錢",' + buy + whole(col(':buy', '實際花費')) + ')';
-    const pad = r => r.concat(money.length > 1 ? [] : ['']);
-    return [pad(['', ...money]), pad(['我總共花了', ...shares.map(c => '=SUM(' + spend + whole(c) + ')')]), pad(['代購還要收', ...money.map((m, i) => (i ? '=IFERROR(B3*' + owe(m) + '/' + owe(money[0]) + ',0)' : '=' + owe(m) + got))]),
-      [''], [''], [by('類別'), '', '', '', by('日期')]];
-  }),
+  overview: (t, col, from) => within(t, () => overviewFormulas(t, col, from)),
+  bringOld: found => bringOld(found), // 舊的試算表裡的紀錄（見 sheets.js）
   isOpen: t => Boolean(trip && trip.id === t.id),
   loaded: t => Boolean(t.solo || stateOf(t).spends),
   addSolo: a => addTrip({ id: a.id, title: a.title }, a.currencies)

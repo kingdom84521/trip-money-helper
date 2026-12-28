@@ -198,26 +198,3 @@ function wishBoxes(f, convert) {
     h('div', { class: 'pair' }, i > 0 && h('button', { type: 'button', class: 'small', onclick: () => { f.wishes.splice(i - 1, 2, w, f.wishes[i - 1]); draw(true); } }, '往前移'),
       h('button', { type: 'button', class: 'small', onclick: () => { f.wishes.splice(i, 1); if (f.wishes.length < 2) oneWish(f); draw(true); } }, '刪掉這個志願'))));
 }
-
-const BUY_PAGE = {
-  key: 'buy', title: '代購', headers: () => [...new Set(['種類', '誰要的', '名稱', '數量', '預期小計', '實際花費', '幣別', '分到的運費（' + foreign() + '）', '要收多少（' + foreign() + '）', '要收多少（' + home() + '）', '哪一天買', '在哪裡買', '圖片', '志願序', '單價', '狀態'])],
-  lines: () => {
-    const r2 = n => Math.round(n * 100) / 100, people = buyers();
-    const now = data.rates['現金'] || 0, blank = Object.fromEntries(BUY_PAGE.headers().map(n => [n, '']));
-    const links = list => (list || []).filter(p => p.file).map(p => 'https://drive.google.com/file/d/' + p.file + '/view').join('\n');
-    return buysHere().flatMap(b => {
-      const common = { ...blank, 誰要的: b.who || '所有人', 幣別: b.currency, [GOOGLE.BACKUP]: JSON.stringify(b) };
-      if (b.kind !== 'item') return [{ id: b.id, cells: { ...common, 種類: b.kind === 'fee' ? '運費' : '收到的錢', 名稱: b.name || '', 實際花費: num(b.amount), 哪一天買: b.date || '' } }];
-      const p = people.find(x => x.who === b.who), cost = itemCost(b), fee = p && !b.none ? p.fees.reduce((t, x) => t + x.cost, 0) * (p.goods ? cost / p.goods : 1 / p.own.filter(x => !x.none).length) : 0, all = cost + fee;
-      const real = !num(b.real) ? '' : (b.realCurrency || b.currency) === b.currency ? num(b.real) : r2(b.currency === foreign() ? cost : cost * (b.rate || now));
-      // 一個志願一列，現在輪到的那一列才有實際花費和要收多少。完整的內容只放在第一列
-      return (b.wishes || [b]).map((w, i, list) => {
-        const turn = !b.wishes ? !b.none : i === nowWish(b);
-        return { id: i ? b.id + ':' + (i + 1) : b.id, after: i === 1 ? b.id : i && b.id + ':' + i, cells: { ...common, 種類: '東西', 名稱: w.name, 單價: num(w.price) || '', 數量: countOf(w), 預期小計: num(w.price) ? r2(num(w.price) * countOf(w)) : num(w.amount) || '', 幣別: w.currency,
-          志願序: list.length > 1 ? WISH(i) : '只有一個', 狀態: w.out ? '沒有賣' : !turn ? '備案' : real ? '買了' : '還沒買', 哪一天買: b.date || '', 在哪裡買: b.stop || '', 圖片: links(w.photos),
-          ...(turn && { 實際花費: real, ['分到的運費（' + foreign() + '）']: r2(fee), ['要收多少（' + home() + '）']: now ? r2(all * now) : '', ['要收多少（' + foreign() + '）']: r2(all) }), ...(i && { [GOOGLE.BACKUP]: '' }) } };
-      });
-    });
-  },
-  bring: (found, t) => { buys = newer(buys, found, t); saveBuys(); }
-};

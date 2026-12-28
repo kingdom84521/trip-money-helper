@@ -80,22 +80,24 @@ async function api(url, method, body) {
 // 私人的一份放我的花費和代購，只有自己看得到。「只有我」的團另外有公開的一份，只放行程，可以分享給別人。
 // 一起的團，公開的是大家共用的那一份（由它自己的 Apps Script 讀寫），這裡只管私人的。
 // 檔案上有看不見的標記（appProperties）：trip 是哪一團，公開的後面多一個 OPEN；was 是變成一起的團之前的代號。
-const OPEN = ':open';
+// model 是私人那一份的分頁怎麼分的，換了分法就另外開一份新的，舊的留著（見 retire）。
+const OPEN = ':open', MODEL = '2';
 let file = '', listed = false, settled = {}; // 正在同步的那一份；這次打開網頁有沒有找過檔案；每一團上次同步時的內容
 let seen = {}; // 每一份試算表有哪些分頁。記著就不用每次都先問一次
-const props = (trip, was) => ({ tripSplit: 'solo', trip, ...(was && { was }) });
+const props = (trip, was) => ({ tripSplit: 'solo', trip, model: MODEL, ...(was && { was }) });
 const newFile = (name, appProperties) => api(DRIVE + 'files?fields=id', 'POST', { name, mimeType: 'application/vnd.google-apps.spreadsheet', appProperties }).then(f => f.id);
 const setFile = (id, body) => api(DRIVE + 'files/' + id + '?fields=id', 'PATCH', body);
 // 找這個網站以前建立過的試算表
 async function listFiles(book) {
   const q = "appProperties has { key='tripSplit' and value='solo' } and trashed=false";
-  const all = (await api(DRIVE + 'files?' + new URLSearchParams({ q, orderBy: 'createdTime', pageSize: 1000, fields: 'files(id,appProperties)' }))).files, found = {};
+  const all = (await api(DRIVE + 'files?' + new URLSearchParams({ q, orderBy: 'createdTime', pageSize: 1000, fields: 'files(id,name,appProperties)' }))).files, found = {};
+  const isOld = f => { const at = f.appProperties || {}; return !at.trip || (at.model !== MODEL && !at.trip.endsWith(OPEN) && !at.trip.endsWith(':group')); }, old = all.filter(isOld);
   link.was = [];
-  all.forEach(f => { const at = f.appProperties || {}; if (at.trip && !found[at.trip]) found[at.trip] = f.id; if (at.was) link.was.push(at.was); });
+  all.forEach(f => { const at = f.appProperties || {}; if (!isOld(f) && !found[at.trip]) found[at.trip] = f.id; if (at.was) link.was.push(at.was); });
   // 記得但是沒找到的：剛建立的要過幾秒才找得到，丟到垃圾桶的就當作沒有了
-  for (const [id, old] of Object.entries(link.files || {})) if (!found[id] && !await fileGone(old)) found[id] = old;
+  for (const [id, f] of Object.entries(link.files || {})) if (!found[id] && !old.some(x => x.id === f) && !await fileGone(f)) found[id] = f;
   link.files = found; saveLink();
-  for (const f of all.filter(x => !(x.appProperties || {}).trip)) await splitOld(f.id, book);
+  for (const f of old) await retire(f, book);
   // 「只有我」的團在別支手機開的，也帶過來
   for (const id of Object.keys(link.files).filter(x => x.startsWith('solo-') && !x.endsWith(OPEN) && !(link.gone || []).includes(x) && !book.trips().some(t => t.id === x))) {
     file = link.files[id];
@@ -106,59 +108,17 @@ async function listFiles(book) {
   link.on = true; delete link.file; listed = true;
   saveLink();
 }
-// 以前所有的團放在同一份，拆成一團一份。第一團留在原本那份，其他的整個分頁複製到新的一份，自己加的欄位和格式都會留著
-async function splitOld(old, book) {
-  file = old;
-  const tabs = await readTabs(), owner = t => (t.about ? String(t.about.id).split(':')[0] : ''), ids = [...new Set(tabs.map(owner).filter(Boolean))];
-  const tripOfId = id => book.trips().find(t => book.idOf(t) === id);
-  const about = id => { const main = tabs.find(t => t.about && t.about.id === id) || tabs.find(t => owner(t) === id) || {}, t = tripOfId(id); return { title: t ? t.title : (main.about && main.about.title) || main.title || '旅行', solo: id.startsWith('solo-') }; };
-  const rename = (tab, sheetId, id) => { // 分頁名稱沒有自己改過，才換成新的
-    const base = about(id).title, part = String(tab.about.id).split(':')[1] || '';
-    return tab.title === base || tab.title.startsWith(base + ' ') ? [{ updateSheetProperties: { properties: { sheetId, title: book.tabName(part, about(id).solo) }, fields: 'title' } }] : [];
-  };
-  const free = ids.filter(id => !link.files[id]), stay = ids.length ? free[0] : (book.trips().find(t => !link.files[book.idOf(t)] && book.pages(t).some(p => p.lines().length)) || {}).id;
-  if (!stay) return;
-  const first = ids.length ? stay : book.idOf(book.trips().find(t => t.id === stay));
-  for (const id of free.slice(1)) {
-    const mine = tabs.filter(t => owner(t) === id), made = await newFile(book.fileName(about(id), false), { tripSplit: 'making' }), work = [];
-    for (const tab of mine) {
-      const copy = await api(SHEETS + old + '/sheets/' + tab.sheet + ':copyTo', 'POST', { destinationSpreadsheetId: made });
-      work.push({ tab, sheetId: copy.sheetId });
-    }
-    file = made;
-    const now = await readTabs();
-    await change(work.flatMap(w => rename(w.tab, w.sheetId, id).concat((now.find(t => t.sheet === w.sheetId) || {}).about ? [] : markTab(w.sheetId, w.tab.about)))
-      .concat(now.filter(t => !work.some(w => w.sheetId === t.sheet)).map(t => ({ deleteSheet: { sheetId: t.sheet } }))));
-    await setFile(made, { appProperties: props(id) }); // 都複製好了才算數
-    link.files[id] = made; saveLink();
-    file = old;
-    await change(mine.map(t => ({ deleteSheet: { sheetId: t.sheet } })));
-  }
-  const names = tabs.filter(t => owner(t) === first).flatMap(t => rename(t, t.sheet, first));
-  if (names.length) await change(names);
-  await setFile(old, { name: book.fileName(about(first), false), appProperties: props(first) });
-  link.files[first] = old; saveLink();
-}
-// 以前行程跟花費放在同一份：把行程搬到公開的那一份。沒有東西要搬就回傳 false
-async function movePlan(t, book) {
-  const id = book.idOf(t), old = link.files[id];
-  if (!old) return false;
-  file = old;
-  const plan = (await readTabs()).find(x => x.about && x.about.id === id + ':plan');
-  if (!plan) return false;
-  const made = await newFile(book.fileName(t, true), { tripSplit: 'making' });
-  const copy = await api(SHEETS + old + '/sheets/' + plan.sheet + ':copyTo', 'POST', { destinationSpreadsheetId: made });
-  file = made;
-  const now = await readTabs();
-  await change([{ updateSheetProperties: { properties: { sheetId: copy.sheetId, title: plan.title }, fields: 'title' } }]
-    .concat((now.find(x => x.sheet === copy.sheetId) || {}).about ? [] : markTab(copy.sheetId, plan.about))
-    .concat(now.filter(x => x.sheet !== copy.sheetId).map(x => ({ deleteSheet: { sheetId: x.sheet } }))));
-  await setFile(made, { appProperties: props(id + OPEN) }); // 都複製好了才算數
-  link.files[id + OPEN] = made; saveLink();
-  file = old;
-  await change([{ deleteSheet: { sheetId: plan.sheet } }]);
-  await setFile(old, { name: book.fileName(t, false) });
-  return true;
+// 分頁的分法換新之前的試算表：把紀錄收回手機，之後會寫到新的一份。舊的那一份改名留著，網站不會再碰它
+async function retire(f, book) {
+  file = f.id;
+  const tabs = (await readFile()).filter(t => t.about && t.rows), gone = (link.removed || []).concat(link.gone || []);
+  tabs.filter(t => t.about.solo && !gone.includes(t.about.id) && !book.trips().some(x => x.id === t.about.id)).forEach(t => book.addSolo(t.about));
+  book.bringOld(tabs.flatMap(t => {
+    const names = (t.rows[0] || []).map(String), idAt = names.indexOf(GOOGLE.ID), at = names.indexOf(GOOGLE.BACKUP);
+    return at < 0 ? [] : t.rows.slice(1).filter(r => r[at] && !gone.includes(r[idAt])).map(r => { try { return JSON.parse(r[at]); } catch (e) { return null; } });
+  }));
+  delete seen[file];
+  await setFile(f.id, { name: f.name + '（舊版）', appProperties: { tripSplit: 'old' } });
 }
 // 「只有我」的團變成一起的團：私人的那一份繼續用，把分頁的標記換成新的。公開的那一份就是大家共用的，之後由它的 Apps Script 讀寫
 async function takeTurn(id, tabs) {
@@ -167,7 +127,7 @@ async function takeTurn(id, tabs) {
   delete seen[file];
   const own = tabs.filter(t => t.about && String(t.about.id).split(':')[0] === was), work = [];
   own.forEach(t => {
-    const part = String(t.about.id).split(':')[1], about = { id: id + (part ? ':' + part : '') };
+    const part = String(t.about.id).split(':')[1], about = { id: id + (part ? ':' + part : ''), ...(t.about.look && { look: t.about.look }) };
     work.push({ deleteDeveloperMetadata: { dataFilter: { developerMetadataLookup: { metadataId: t.mark } } } });
     if (part !== 'plan') work.push(markTab(t.sheet, about));
     t.about = part === 'plan' ? null : about;
@@ -212,39 +172,30 @@ async function readFile() {
 const rangeOf = tab => "'" + tab.title.replace(/'/g, "''") + "'!";
 const readRows = async tab => (await api(SHEETS + file + '/values/' + encodeURIComponent(rangeOf(tab) + 'A1:AZ') + '?valueRenderOption=UNFORMATTED_VALUE')).values || [];
 const markTab = (sheetId, about) => ({ createDeveloperMetadata: { developerMetadata: { metadataKey: GOOGLE.MARK, metadataValue: JSON.stringify(about), location: { sheetId }, visibility: 'DOCUMENT' } } });
-const headCell = t => ({ userEnteredValue: { stringValue: t }, userEnteredFormat: { backgroundColor: { red: 0.114, green: 0.247, blue: 0.447 }, textFormat: { bold: true, foregroundColor: { red: 1, green: 1, blue: 1 } }, wrapStrategy: 'WRAP', verticalAlignment: 'MIDDLE' } });
-// 找這一團的分頁，沒有就建一個。回傳 { tab, rows, old }
-async function prepareTab(tabs, title, about, headers, main) {
+const headCell = t => ({ userEnteredValue: { stringValue: t } });
+// 找這一團的分頁，沒有就建一個。回傳 { tab, rows }
+async function prepareTab(tabs, title, about, headers) {
   const found = tabs.find(t => t.about && t.about.id === about.id);
   if (found) return { tab: found, rows: found.rows || await readRows(found) };
   delete seen[file]; // 要多一個分頁，下次重新問
   let name = title, n = 1;
   while (tabs.some(t => t.title === name)) name = title + ' ' + ++n;
   const first = tabs.find(t => t.sheet === 0 && !t.about), rows = first ? await readRows(first) : [];
-  if (first && main && !about.solo && rows.length && rows[0].includes(GOOGLE.ID)) { // 以前所有的團都放在同一個分頁，把它變成這一團的
-    const extra = rows[0].indexOf('哪一團'), sheetId = first.sheet;
-    await change([{ updateSheetProperties: { properties: { sheetId, title: name }, fields: 'title' } }, markTab(sheetId, about)]
-      .concat(extra < 0 ? [] : { deleteDimension: { range: { sheetId, dimension: 'COLUMNS', startIndex: extra, endIndex: extra + 1 } } }));
-    Object.assign(first, { title: name, about });
-    return { tab: first, rows: await readRows(first), old: true };
-  }
-  const tab = first && !rows.length ? first : { sheet: 1 + Math.floor(Math.random() * 2e9), height: 1000 }, sheetId = tab.sheet, last = headers.length;
+  const tab = first && !rows.length ? first : { sheet: 1 + Math.floor(Math.random() * 2e9), height: 1000 }, sheetId = tab.sheet, hidden = headers.indexOf(GOOGLE.ID);
   const properties = { sheetId, title: name, gridProperties: { frozenRowCount: 1 } };
   await change([
     tab === first ? { updateSheetProperties: { properties, fields: 'title,gridProperties.frozenRowCount' } } : { addSheet: { properties } },
     markTab(sheetId, about),
-    { updateCells: { start: { sheetId, rowIndex: 0, columnIndex: 0 }, fields: 'userEnteredValue,userEnteredFormat(backgroundColor,textFormat,wrapStrategy,verticalAlignment)',
+    { updateCells: { start: { sheetId, rowIndex: 0, columnIndex: 0 }, fields: 'userEnteredValue',
       rows: [{ values: headers.map(headCell) }] } },
-    { repeatCell: { range: { sheetId, startRowIndex: 1, startColumnIndex: 0, endColumnIndex: 1 }, cell: { userEnteredFormat: { numberFormat: { type: 'DATE', pattern: 'yyyy/m/d' } } }, fields: 'userEnteredFormat.numberFormat' } },
-    { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: 1, endIndex: 2 }, properties: { pixelSize: 200 }, fields: 'pixelSize' } },
-    { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: last - 2, endIndex: last }, properties: { hiddenByUser: true }, fields: 'hiddenByUser' } }
+    { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: hidden, endIndex: headers.length }, properties: { hiddenByUser: true }, fields: 'hiddenByUser' } }
   ]);
   Object.assign(tab, { title: name, about });
   if (tab !== first) tabs.push(tab);
   return { tab, rows: [headers] };
 }
 const letter = n => (n > 25 ? String.fromCharCode(64 + Math.floor(n / 26)) : '') + String.fromCharCode(65 + n % 26);
-const cell = v => (typeof v === 'string' && v && !/^\d{4}-\d{2}-\d{2}$/.test(v) ? "'" + v : v); // 前面加單引號，試算表才不會把文字當成公式
+const cell = v => (v && v.url ? '=HYPERLINK("' + v.url + '","' + v.text + '")' : typeof v === 'string' && v && !/^\d{4}-\d{2}-\d{2}$/.test(v) ? "'" + v : v); // 前面加單引號，試算表才不會把文字當成公式
 
 // book 告訴這裡有哪些團、每一團要寫什麼（見 solo.js 的 BOOK）
 async function syncSheet(book) {
@@ -289,12 +240,10 @@ async function syncOnce(book) {
       const key = keyOfFile(t, open);
       if (!link.files[key]) {
         if (!needs(t, open)) continue;
-        if (!open || !await movePlan(t, book)) {
-          link.files[key] = await newFile(book.fileName(t, open), props(key));
-          pagesIn(t, open).forEach(p => { delete link.tabs[p.key]; }); // 新的一份是空的，全部重新寫
-          if (!open) delete link.tabs[t.id + ':overview'];
-          saveLink();
-        }
+        link.files[key] = await newFile(book.fileName(t, open), props(key));
+        pagesIn(t, open).forEach(p => { delete link.tabs[p.key]; }); // 新的一份是空的，全部重新寫
+        if (!open) delete link.tabs[t.id + ':overview'];
+        saveLink();
       }
       file = link.files[key];
       const tabs = await readFile();
@@ -309,46 +258,46 @@ async function syncOnce(book) {
   saveLink();
   return true;
 }
-// 私人的那一份最前面放總覽，全部是公式，會跟著我的花費和代購變。只建一次，自己改掉或刪掉都不會再動
+// 私人的那一份最前面放總覽，全部是公式，會跟著我的花費和代購變。只建一次，自己改掉或刪掉都不會再動；網站的版面換新版時會重新建一次
 async function addOverview(t, book, tabs) {
-  const key = t.id + ':overview', id = book.idOf(t) + ':overview', there = tabs.find(x => x.about && x.about.id === id);
-  if (there || link.tabs[key]) { if (there) link.tabs[key] = { sheet: there.sheet }; return; }
+  const key = t.id + ':overview', id = book.idOf(t) + ':overview', there = tabs.find(x => x.about && x.about.id === id), of = part => tabs.find(x => x.about && x.about.id === book.idOf(t) + part), tax = Boolean(of(':tax'));
+  if (there ? there.about.look === LOOK && Boolean(there.about.tax) === tax : link.tabs[key]) { if (there) link.tabs[key] = { sheet: there.sheet }; return; }
   delete seen[file];
-  const heads = {}, of = part => tabs.find(x => x.about && x.about.id === book.idOf(t) + part);
-  for (const part of ['', ':buy']) heads[part] = ((await readRows(of(part)))[0] || []).map(String);
-  let title = '總覽', n = 1;
-  while (tabs.some(x => x.title === title)) title = '總覽 ' + ++n;
-  const sheetId = 1 + Math.floor(Math.random() * 2e9), rows = book.overview(t, (part, name) => { const i = heads[part].indexOf(name); return i < 0 ? '' : letter(i); }, part => rangeOf(of(part)));
-  const value = v => (v === '' ? {} : { userEnteredValue: v[0] === '=' ? { formulaValue: v } : { stringValue: v } });
-  await change([
-    { addSheet: { properties: { sheetId, title, index: 0 } } }, markTab(sheetId, { id }),
-    { updateCells: { start: { sheetId, rowIndex: 0, columnIndex: 0 }, fields: 'userEnteredValue', rows: rows.map(r => ({ values: r.map(value) })) } },
-    { repeatCell: { range: { sheetId, startColumnIndex: 1, endColumnIndex: 3 }, cell: { userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern: '#,##0' } } }, fields: 'userEnteredFormat.numberFormat' } },
-    { repeatCell: { range: { sheetId, startColumnIndex: 5, endColumnIndex: 7 }, cell: { userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern: '#,##0' } } }, fields: 'userEnteredFormat.numberFormat' } },
-    { repeatCell: { range: { sheetId, startColumnIndex: 4, endColumnIndex: 5 }, cell: { userEnteredFormat: { numberFormat: { type: 'DATE', pattern: 'yyyy/m/d' }, horizontalAlignment: 'LEFT' } }, fields: 'userEnteredFormat(numberFormat,horizontalAlignment)' } },
-    ...[0, 5].map(r => ({ repeatCell: { range: { sheetId, startRowIndex: r, endRowIndex: r + 1 }, cell: { userEnteredFormat: headCell('').userEnteredFormat }, fields: 'userEnteredFormat(backgroundColor,textFormat,wrapStrategy,verticalAlignment)' } })),
-    { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: 0, endIndex: 1 }, properties: { pixelSize: 160 }, fields: 'pixelSize' } }
-  ]);
-  tabs.push({ sheet: sheetId, title, about: { id } });
+  const heads = {};
+  for (const part of ['', ':owe', ':tax']) if (of(part)) heads[part] = ((await readRows(of(part)))[0] || []).map(String);
+  const at = part => (part && ':') + part, content = book.overview(t, (part, name) => letter(heads[at(part)].indexOf(name)), part => (of(at(part)) ? rangeOf(of(at(part))) : '')), about = { id, look: LOOK, ...(tax && { tax }) };
+  if (there && there.about.look === LOOK) { // 剛有退稅的分頁，只換那一個數字的公式
+    await change(cardCells(there.sheet, 2, content.cards[2]).concat(lookMark(there.sheet, about)));
+    there.about = about;
+    return;
+  }
+  let title = there ? there.title : '總覽', n = 1;
+  while (tabs.some(x => x !== there && x.title === title)) title = '總覽 ' + ++n;
+  const sheetId = 1 + Math.floor(Math.random() * 2e9);
+  await change((there ? [{ deleteSheet: { sheetId: there.sheet } }] : []).concat(
+    { addSheet: { properties: { sheetId, title, index: 0, gridProperties: { rowCount: 120, columnCount: 26, hideGridlines: true } } } }, markTab(sheetId, about), overviewLook(sheetId, content)));
+  if (there) tabs.splice(tabs.indexOf(there), 1);
+  tabs.push({ sheet: sheetId, title, about });
   link.tabs[key] = { sheet: sheetId }; saveLink();
 }
 // lines 是 [{ id, cells: { 欄位名稱: 內容 }, after }]，after 是新的一列要插在哪一列下面
 async function syncTab(page, loaded, tabs, removed) {
   const about = page.about;
   if (!tabs.some(x => x.about && x.about.id === about.id) && !page.always && !page.lines().length) return; // 還沒有東西就先不建分頁
-  const { tab, rows, old } = await prepareTab(tabs, page.title, about, page.headers.concat(GOOGLE.ID, GOOGLE.BACKUP), page.first);
+  const { tab, rows } = await prepareTab(tabs, page.title, about, page.headers.concat(GOOGLE.ID, page.bring ? GOOGLE.BACKUP : []));
   const names = (rows[0] || []).map(String), idAt = names.indexOf(GOOGLE.ID), backupAt = names.indexOf(GOOGLE.BACKUP), sheetId = tab.sheet;
-  if (idAt < 0 || backupAt < 0) throw new Error('試算表「' + tab.title + '」分頁的「' + GOOGLE.ID + '」或「' + GOOGLE.BACKUP + '」欄不見了，請把它復原。');
+  if (idAt < 0 || (page.bring && backupAt < 0)) throw new Error('試算表「' + tab.title + '」分頁的「' + GOOGLE.ID + '」或「' + GOOGLE.BACKUP + '」欄不見了，請把它復原。');
   // 網站更新後多出來的欄位，加在最右邊。加過一次就記著，自己刪掉的不會再加回來
   const known = (link.tabs[page.key] || {}).headers || [], more = page.headers.filter(n => !names.includes(n) && !known.includes(n));
   if (more.length) {
-    await change([{ updateCells: { start: { sheetId, rowIndex: 0, columnIndex: names.length }, fields: 'userEnteredValue,userEnteredFormat(backgroundColor,textFormat,wrapStrategy,verticalAlignment)', rows: [{ values: more.map(headCell) }] } }]);
+    await change([{ updateCells: { start: { sheetId, rowIndex: 0, columnIndex: names.length }, fields: 'userEnteredValue', rows: [{ values: more.map(headCell) }] } }]);
     names.push(...more);
   }
-  page.bring(rows.slice(1).filter(r => r[backupAt] && !removed.includes(r[idAt])).map(r => { try { return JSON.parse(r[backupAt]); } catch (e) { return null; } }).filter(Boolean));
+  if (tab.about.look !== LOOK || more.length) await dressTab(tab, names, page);
+  if (page.bring) page.bring(rows.slice(1).filter(r => r[backupAt] && !removed.includes(r[idAt])).map(r => { try { return JSON.parse(r[backupAt]); } catch (e) { return null; } }).filter(Boolean));
   const rowOf = {};
   rows.forEach((r, i) => { if (i && r[idAt]) rowOf[r[idAt]] = i + 1; });
-  const before = old ? Object.fromEntries(Object.keys(rowOf).map(id => [id, ''])) : (link.tabs[page.key] || {}).sent || {};
+  const before = (link.tabs[page.key] || {}).sent || {};
   if (page.read) page.read(names, rows.slice(1), Object.keys(before));
   const lines = page.lines(), writes = [], sent = {};
   // 要緊接在某一列下面的，先插入空白的一列
