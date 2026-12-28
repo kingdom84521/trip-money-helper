@@ -1,6 +1,6 @@
 // 連接使用者自己的 Google 試算表。只要求 drive.file 這個權限，所以只碰得到這個網站自己建立的檔案。
 // 同步的規則：
-//   一團一個分頁，分頁上有看不見的標記記著是哪一團，所以分頁可以改名字、換順序。
+//   一團有三個分頁（我的花費、預期花費、代購），分頁上有看不見的標記記著是哪一團，所以分頁可以改名字、換順序。
 //   一列是一筆消費，用「網站代號」認出是哪一筆，所以可以排序、換欄位順序、自己加欄位。
 //   只改內容有變的那幾列，自己在試算表改的格子不會每次都被蓋掉。
 //   「網站備份」存這筆的完整內容，換手機或瀏覽器清掉資料時，連接同一份試算表就會帶回來。
@@ -98,13 +98,13 @@ const rangeOf = tab => "'" + tab.title.replace(/'/g, "''") + "'!";
 const readRows = async tab => (await api(SHEETS + link.file + '/values/' + encodeURIComponent(rangeOf(tab) + 'A1:AZ') + '?valueRenderOption=UNFORMATTED_VALUE')).values || [];
 const markTab = (sheetId, about) => ({ createDeveloperMetadata: { developerMetadata: { metadataKey: GOOGLE.MARK, metadataValue: JSON.stringify(about), location: { sheetId }, visibility: 'DOCUMENT' } } });
 // 找這一團的分頁，沒有就建一個。回傳 { tab, rows, old }
-async function prepareTab(tabs, title, about, headers) {
+async function prepareTab(tabs, title, about, headers, main) {
   const found = tabs.find(t => t.about && t.about.id === about.id);
   if (found) return { tab: found, rows: await readRows(found) };
   let name = title, n = 1;
   while (tabs.some(t => t.title === name)) name = title + ' ' + ++n;
   const first = tabs.find(t => t.sheet === 0 && !t.about), rows = first ? await readRows(first) : [];
-  if (first && !about.solo && rows.length && rows[0].includes(GOOGLE.ID)) { // 以前所有的團都放在同一個分頁，把它變成這一團的
+  if (first && main && !about.solo && rows.length && rows[0].includes(GOOGLE.ID)) { // 以前所有的團都放在同一個分頁，把它變成這一團的
     const extra = rows[0].indexOf('哪一團'), sheetId = first.sheet;
     await change([{ updateSheetProperties: { properties: { sheetId, title: name }, fields: 'title' } }, markTab(sheetId, about)]
       .concat(extra < 0 ? [] : { deleteDimension: { range: { sheetId, dimension: 'COLUMNS', startIndex: extra, endIndex: extra + 1 } } }));
@@ -156,12 +156,13 @@ async function syncOnce(book) {
   const tabs = await readTabs(), removed = link.removed.slice(), gone = (link.gone || []).slice();
   // 刪掉的團，連分頁一起刪。試算表至少要留一個分頁，只剩它的時候就先留著
   for (const id of gone) {
-    const i = tabs.findIndex(t => t.about && t.about.id === id);
-    if (i >= 0 && tabs.length > 1) { await change([{ deleteSheet: { sheetId: tabs[i].sheet } }]); tabs.splice(i, 1); }
+    for (const tab of tabs.filter(t => t.about && String(t.about.id).split(':')[0] === id)) {
+      if (tabs.length > 1) { await change([{ deleteSheet: { sheetId: tab.sheet } }]); tabs.splice(tabs.indexOf(tab), 1); }
+    }
   }
   // 「只有我」的團在別支手機開的，也帶過來
   tabs.filter(t => t.about && t.about.solo && !gone.includes(t.about.id) && !book.trips().some(x => x.id === t.about.id)).forEach(t => book.addSolo(t.about));
-  for (const t of book.trips()) await syncTab(book, t, tabs, removed);
+  for (const t of book.trips()) for (const page of book.pages(t)) await syncTab(page, book.loaded(t), tabs, removed);
   link.removed = link.removed.filter(id => !removed.includes(id));
   link.gone = (link.gone || []).filter(id => tabs.some(t => t.about && t.about.id === id));
   link.at = Date.now(); syncError = '';
@@ -169,17 +170,17 @@ async function syncOnce(book) {
   return true;
 }
 // lines 是 [{ id, cells: { 欄位名稱: 內容 } }]
-async function syncTab(book, t, tabs, removed) {
-  const about = book.about(t);
-  if (!tabs.some(x => x.about && x.about.id === about.id) && !book.lines(t).length) return; // 還沒有東西就先不建分頁
-  const { tab, rows, old } = await prepareTab(tabs, t.title, about, book.headers(t).concat(GOOGLE.ID, GOOGLE.BACKUP));
+async function syncTab(page, loaded, tabs, removed) {
+  const about = page.about;
+  if (!tabs.some(x => x.about && x.about.id === about.id) && !page.lines().length) return; // 還沒有東西就先不建分頁
+  const { tab, rows, old } = await prepareTab(tabs, page.title, about, page.headers.concat(GOOGLE.ID, GOOGLE.BACKUP), page.first);
   const names = (rows[0] || []).map(String), idAt = names.indexOf(GOOGLE.ID), backupAt = names.indexOf(GOOGLE.BACKUP), sheetId = tab.sheet;
   if (idAt < 0 || backupAt < 0) throw new Error('試算表「' + tab.title + '」分頁的「' + GOOGLE.ID + '」或「' + GOOGLE.BACKUP + '」欄不見了，請把它復原。');
-  book.bring(rows.slice(1).filter(r => r[backupAt] && !removed.includes(r[idAt])).map(r => { try { return JSON.parse(r[backupAt]); } catch (e) { return null; } }).filter(Boolean), t);
+  page.bring(rows.slice(1).filter(r => r[backupAt] && !removed.includes(r[idAt])).map(r => { try { return JSON.parse(r[backupAt]); } catch (e) { return null; } }).filter(Boolean));
   const rowOf = {};
   rows.forEach((r, i) => { if (i && r[idAt]) rowOf[r[idAt]] = i + 1; });
-  const before = old ? Object.fromEntries(Object.keys(rowOf).map(id => [id, ''])) : (link.tabs[t.id] || {}).sent || {};
-  const lines = book.lines(t), writes = [], sent = {};
+  const before = old ? Object.fromEntries(Object.keys(rowOf).map(id => [id, ''])) : (link.tabs[page.key] || {}).sent || {};
+  const lines = page.lines(), writes = [], sent = {};
   // 先在現有內容的下面加新的，再改舊的
   let next = Math.max(1, rows.length);
   lines.forEach(l => {
@@ -194,9 +195,9 @@ async function syncTab(book, t, tabs, removed) {
   if (next > tab.height) await change([{ appendDimension: { sheetId, dimension: 'ROWS', length: next - tab.height + 200 } }]);
   if (writes.length) await api(SHEETS + link.file + '/values:batchUpdate', 'POST', { valueInputOption: 'USER_ENTERED', data: writes });
   // 刪掉的、換到別團的、團裡已經沒有的
-  const extra = removed.concat(Object.keys(before).filter(id => !(id in sent) && (book.loaded(t) || !id.startsWith('g:'))));
+  const extra = removed.concat(Object.keys(before).filter(id => !(id in sent) && (loaded || !id.startsWith('g:'))));
   const drop = [...new Set(extra)].map(id => rowOf[id]).filter(Boolean).sort((a, b) => b - a);
   if (drop.length) await change(drop.map(r => ({ deleteDimension: { range: { sheetId, dimension: 'ROWS', startIndex: r - 1, endIndex: r } } })));
-  link.tabs[t.id] = { sheet: sheetId, sent };
+  link.tabs[page.key] = { sheet: sheetId, sent };
   saveLink();
 }

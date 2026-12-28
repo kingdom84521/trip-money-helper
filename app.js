@@ -62,12 +62,14 @@ async function callTrip(at, name, ...args) {
   const state = name === 'webLoad' ? result.value : result.value.state;
   if (state && trip && at.id === trip.id) keep(state);
   else if (state) { // 不是現在打開的那一團，只更新存起來的資料
-    store.set('split_state_' + at.id, JSON.stringify(state));
+    const old = parsed('split_state_' + at.id, {});
+    store.set('split_state_' + at.id, JSON.stringify({ ...state, rides: state.rides || old.rides || [] }));
     store.set('split_trips', JSON.stringify(trips().map(t => (t.id === at.id ? { ...t, title: state.title } : t))));
   }
   return result.value;
 }
 function keep(state) {
+  state.rides = state.rides || (data && data.rides) || []; // 時刻表只有讀取時會送
   data = state;
   trip.title = state.title;
   saveTrip();
@@ -92,10 +94,10 @@ function owed(a, b, currency) { // a 還欠 b 多少，b 欠 a 就是負數
 function newSpend() { // 跟我的花費的紀錄是同一種表單，所以欄位也一樣
   return { ...newRecord(), trip: trip.id, share: data.names.slice(), type: data.types[0] };
 }
-function newRepay(from, to) {
-  const first = data.debts.find(d => d.from === me) || data.debts[0];
-  const a = from || (first && first.from) || me;
-  return { id: newId(), amount: '', currency: data.currencies[0].name, from: a, to: to || (first && first.to) || data.names.find(n => n !== a), method: data.methods[0], other: '', date: today() };
+// 只能記自己給出去的錢，所以給錢的人一定是自己
+function newRepay(to) {
+  const first = data.debts.find(d => d.from === me);
+  return { id: newId(), amount: '', currency: data.currencies[0].name, from: me, to: to || (first && first.to) || data.names.find(n => n !== me), picks: [], method: data.methods[0], other: '', date: today() };
 }
 function choose(name) {
   me = name;
@@ -127,7 +129,14 @@ function shares(o) {
 }
 const orders = () => data.orders || [];
 const sameOrder = (a, b) => a.item === b.item && a.date === b.date && a.amount === b.amount;
-const findOrder = ref => orders().find(o => o.row === ref.row && sameOrder(o, ref)) || orders().find(o => sameOrder(o, ref));
+const findOrder = ref => [orders(), data.spends || []].flatMap(list => [list.find(o => o.row === ref.row && sameOrder(o, ref)), list.find(o => sameOrder(o, ref))]).find(Boolean);
+// ----- 每一筆消費還欠多少，由試算表那邊算好（見 README 的 owing） -----
+const owing = () => data.owing || [];
+const owingOf = o => owing().filter(l => l.row === o.row && l.item === o.item && l.date === o.date);
+const lineKey = l => l.row + '|' + l.item + '|' + l.date;
+const shortDay = d => d.slice(5).split('-').map(Number).join('/');
+// 換成另一種幣別，用那一筆消費當天的匯率
+const lineIn = (l, n, c) => (c === l.currency ? n : c === data.currencies[0].name ? n / l.rate : n * l.rate);
 const ratePay = s => (s.currency === data.currencies[0].name ? s.pay : PAYS[0]); // 用哪一種匯率
 // 換幣別時，填好的數字也照匯率換算；換回來會是原本填的數字
 function switchCurrency(form, currency, convert) {
@@ -178,13 +187,13 @@ function mineView() {
       wide(busy ? '傳送中' : '試傳一則', '', () => send(async () => { await call('webTestPush', me); notice = '已經送出，等幾秒看看。'; })),
       h('button', { type: 'button', class: 'link', disabled: busy, onclick: () => send(async () => { await turnOffPhone(); notice = ''; }) }, '關掉通知')],
     install: () => [title, h('p', {}, 'iPhone 要先加到主畫面：'),
-      h('ol', { class: 'steps' }, h('li', {}, '用 Safari 打開這個網頁，按「分享」。'), h('li', {}, '選「加入主畫面」。'), h('li', {}, '從主畫面的「旅行分帳」打開，再按右上角的「我是' + me + '」。'))],
-    blocked: () => [title, h('p', { class: 'note' }, '通知被關掉了，請到手機設定打開「旅行分帳」的通知。')],
+      h('ol', { class: 'steps' }, h('li', {}, '用 Safari 打開這個網頁，按「分享」。'), h('li', {}, '選「加入主畫面」。'), h('li', {}, '從主畫面打開，再按右上角的「我是' + me + '」。'))],
+    blocked: () => [title, h('p', { class: 'note' }, '通知被關掉了，請到手機設定打開這個網站的通知。')],
     none: () => [h('p', { class: 'note' }, '這個瀏覽器不能收通知。')],
     unknown: () => []
   };
   return [h('header', {}, h('h1', {}, '我是' + me), h('button', { type: 'button', class: 'link', disabled: busy, onclick: () => go('who') }, '換人')),
-    h('main', {}, errorBox(), parts[phone](),
+    h('main', {}, errorBox(), parts[phone](), installButton(),
       h('button', { type: 'button', class: 'link', disabled: busy, onclick: () => solo('groups') }, '我的團')),
     h('footer', {}, h('button', { type: 'button', class: 'go half', disabled: busy, onclick: () => go('spend') }, '記一筆消費'))];
 }
@@ -280,7 +289,7 @@ function saveSpend() {
     if (s.refund) store1({ ...s, split: true, opened: { trip: trip.id, item: at.item, date: at.date, amount: at.amount, payer: sent.payer, open: r.open, sent } }); // 退稅是自己的事，另外記在我的花費
     spend = newSpend();
     if (r.open) return showOrder(at);
-    saved = { form: s, sent, each: r.each, open: '', draft: '', given: {}, ids: {}, undo: newId() };
+    saved = { form: s, sent, each: r.each, undo: newId() };
     view = 'saved';
   });
 }
@@ -296,18 +305,17 @@ const orderCall = (name, ...args) => send(async () => { await call(name, newId()
 function orderView() {
   const o = findOrder(order);
   const back = h('button', { type: 'button', class: 'link', disabled: busy, onclick: () => openDebts() }, '看誰欠誰');
-  const head = h('header', {}, h('h1', {}, '這筆訂單'), h('div', { class: 'links' }, back, meLink()));
+  const head = h('header', {}, h('h1', {}, o && !o.open ? '這筆消費' : '這筆訂單'), h('div', { class: 'links' }, back, meLink()));
   if (!o) return [head, h('main', {}, errorBox(), h('p', { class: 'note' }, '找不到這筆，可能已經有人改過了。'))];
   const everyone = o.payer === EVERYONE, unpaid = everyone && o.left > orderTiny(o), c = o.currency;
   const { each, due, paid } = shares(o), extras = Object.keys(o.extra);
   const mine = onclick => h('button', { type: 'button', class: 'small', disabled: busy, onclick }, '修改');
   const line = (name, sub, right, button) => h('div', { class: 'line' }, h('div', {}, h('b', {}, name), sub && h('div', { class: 'muted' }, sub)), h('div', { class: 'line-end' }, h('b', {}, right), button));
-  const day = d => d.slice(5).split('-').map(Number).join('/');
   const convert = (n, to) => fmt(o.rate ? (to === data.currencies[0].name ? n / o.rate : n * o.rate) : n, to);
 
   const payments = everyone ? o.payments : o.payer && data.names.includes(o.payer) ? [{ name: o.payer, amount: o.amount, currency: c, date: o.date, pay: o.pay }] : [];
   const paidBox = payments.length > 0 && h('section', { class: 'box' }, h('h2', {}, '已付'),
-    payments.map(p => line(p.name, day(p.date) + ' ' + p.pay, money(p.amount, p.currency), everyone && p.name === me && mine(() => orderCall('webUndoPayment', p)))));
+    payments.map(p => line(p.name, shortDay(p.date) + ' ' + p.pay, money(p.amount, p.currency), everyone && p.name === me && mine(() => orderCall('webUndoPayment', p)))));
 
   if (unpaid && !claim) claim = { id: newId(), amount: fmt(o.left, c), currency: c, pay: PAYS[0] };
   const payBox = unpaid && h('section', { class: 'box ask' }, h('h2', {}, '我付了'),
@@ -327,14 +335,15 @@ function orderView() {
         orderCall('webClaimExtra', { name: me, amount: num(x.amount), currency: x.currency, more: x.more });
       } }, busy ? '儲存中' : '記下來')]
       : [o.share.includes(me) && h('button', { type: 'button', class: 'small', disabled: busy, onclick: () => { claimExtra = { amount: '', currency: c, more: false }; draw(true); } }, '我要多出'),
-        h('button', { type: 'button', class: 'link', disabled: busy, onclick: () => orderCall('webDropExtra') }, '沒有人要多出')]);
+        (!o.by || o.by === me) && h('button', { type: 'button', class: 'link', disabled: busy, onclick: () => orderCall('webDropExtra', me) }, '沒有人要多出')]);
 
   const others = o.share.filter(n => !extras.includes(n));
   const extraLines = extras.map(n => line(n, '多出 ' + money(o.extra[n].amount, o.extra[n].currency), o.open ? '' : money(due[n], c), n === me && mine(() => orderCall('webUndoExtra', me))));
   const shareBox = (!o.open || extras.length > 0) && h('section', { class: 'box' }, h('h2', {}, o.open ? '多出' : '分擔'), extraLines,
     !o.open && others.length > 0 && line(extras.length ? (others.length > 1 ? '其他人各' : others[0]) : '每人', '', money(each, c)));
-  const net = !o.open && Object.keys(paid).some(n => data.names.includes(n)) ? data.names.map(n => [n, (paid[n] || 0) - (due[n] || 0)]).filter(([, v]) => Math.abs(v) > tiny(c)) : [];
-  const netBox = net.length > 0 && h('section', { class: 'box' }, h('h2', {}, '欠款'), net.map(([n, v]) => line(n, '', (v > 0 ? '收回 ' : '要給 ') + money(Math.abs(v), c))));
+  const lines = o.open ? [] : owingOf(o), left = lines.filter(l => l.left), people = new Set(left.map(l => l.from)).size;
+  const netBox = [...new Set(lines.map(l => l.to))].map(to => h('section', { class: 'box' }, h('h2', {}, '欠' + (to === me ? '你' : to) + '的錢'),
+    lines.filter(l => l.to === to).map(l => owedLine(l, line))));
 
   // 還沒有別人認領的時候，可以整筆拿回來改
   const canEdit = o.open && payments.map(p => p.name).concat(extras).every(n => n === me);
@@ -351,17 +360,22 @@ function orderView() {
   const percent = Math.max(0, Math.min(100, 100 - o.left / o.amount * 100));
   return [head,
     h('section', { class: 'card' }, h('div', { class: 'line' }, h('b', {}, o.item), h('b', {}, '總共 ' + money(o.amount, c))),
-      h('div', { class: 'bar', 'aria-hidden': 'true' }, h('div', { style: 'width:' + percent + '%' })),
-      h('p', { class: 'state' }, unpaid ? '還差 ' + money(o.left, c) : o.open ? '已付完' : '已分攤'), o.flag && h('p', { class: 'soft' }, '多出待認領')),
+      o.open && h('div', { class: 'bar', 'aria-hidden': 'true' }, h('div', { style: 'width:' + percent + '%' })),
+      h('p', { class: 'state' }, unpaid ? '還差 ' + money(o.left, c) : o.open ? '已付完' : !lines.length ? '沒有人欠錢' : people ? '還有 ' + people + ' 個人沒結清' : '都結清了'), o.flag && h('p', { class: 'soft' }, '多出待認領')),
     h('main', {}, errorBox(), paidBox, payBox, extraBox, shareBox, netBox, edit)];
+}
+
+// 一個人在這筆消費還欠多少。用哪一次還錢結清的，自己可以取消
+function owedLine(l, line) {
+  const hit = v => v.item === l.item && v.date === l.date, repay = (data.repays || []).filter(r => r.from === l.from && r.to === l.to && r.items.some(hit)).pop();
+  const with_ = repay ? repay.items.filter(v => !hit(v)).map(v => v.item) : [];
+  const sub = [l.left && l.left < l.due - tiny(l.currency) && '原本 ' + money(l.due, l.currency), repay && shortDay(repay.date) + ' ' + repay.method + (with_.length ? '，跟' + with_.join('、') + '一起給' : '')].filter(Boolean).join('，');
+  return line(l.from, sub, l.left ? money(l.left, l.currency) : h('span', { class: 'tag calm' }, '已結清'), repay && repay.date && l.from === me && h('button', { type: 'button', class: 'small', disabled: busy, onclick: () => send(() => call('webUndoRepayment', newId(), { ...repay, by: me })) }, '記錯了'));
 }
 
 // ----- 記好之後 -----
 function savedView() {
   const v = saved, s = v.sent, c = s.currency;
-  const others = !s.payer ? [] : s.share.filter(n => n !== s.payer);
-  const anyGiven = Object.keys(v.given).length > 0;
-  const due = () => v.each;
   const undo = () => send(async () => {
     await call('webUndoExpense', v.undo, s);
     forget(v.form.id);
@@ -369,35 +383,11 @@ function savedView() {
     spend.id = newId();
     view = 'spend';
   });
-  const person = n => {
-    const paid = v.given[n], left = due(n) - (paid ? paid.amount : 0);
-    const status = !paid ? '要給 ' + money(due(n), c) : left > tiny(c) ? '給了 ' + fmt(paid.amount, c) + '，還欠 ' + money(left, c) : left < -tiny(c) ? '給了 ' + money(paid.amount, c) + '，多給 ' + fmt(-left, c) : '給完了';
-    const line = h('div', { class: 'line' }, h('div', {}, h('b', {}, n), h('div', { class: 'muted' }, status)),
-      paid ? h('button', { type: 'button', class: 'small', disabled: busy, onclick: () => send(async () => {
-        await call('webUndoRepayment', paid.undo, paid);
-        delete v.given[n]; delete v.ids[n];
-      }) }, '記錯了') : v.open !== n && h('button', { type: 'button', class: 'small', disabled: busy, onclick: () => { v.open = n; v.draft = fmt(due(n), c); draw(true); } }, '給現金'));
-    if (v.open !== n || paid) return h('section', { class: 'row' }, line);
-    const input = h('input', { 'aria-label': n + '給了多少', class: 'text', inputmode: 'decimal', style: 'flex:1 1 0;min-width:0', value: v.draft });
-    input.addEventListener('input', () => { v.draft = input.value; });
-    return h('section', { class: 'row' }, line, h('div', { class: 'line' }, input, unit(c).trim(),
-      h('button', { type: 'button', class: 'small solid', disabled: busy, onclick: () => {
-        if (!num(v.draft)) { error = '請填給了多少。'; draw(true); return; }
-        send(async () => {
-          v.ids[n] = v.ids[n] || newId();
-          const give = { from: n, to: s.payer, amount: num(v.draft), currency: s.currency, method: PAYS[0], date: s.date, by: me };
-          const r = await call('webSaveRepayment', v.ids[n], give);
-          v.given[n] = { ...give, amount: r.amount, undo: newId() };
-          v.open = '';
-        });
-      } }, busy ? '儲存中' : '給了')));
-  };
   return [h('div', { class: 'done' }, h('h1', {}, '記好了'),
       h('p', {}, s.item + '，' + money(s.amount, c) + '，' + (!s.payer ? '各付各的' : s.payer + '先付')),
-      !anyGiven && h('button', { type: 'button', class: 'link', disabled: busy, onclick: undo }, '改這筆')),
-    h('main', {}, errorBox(), others.length > 0 && [
-      h('h2', {}, '當場給' + s.payer + '現金'),
-      others.map(person)]),
+      s.payer && h('p', {}, s.share.length + ' 個人分，每人 ' + money(v.each, c)),
+      h('button', { type: 'button', class: 'link', disabled: busy, onclick: undo }, '改這筆')),
+    h('main', {}, errorBox()),
     h('footer', {}, h('button', { type: 'button', class: 'half back', disabled: busy, onclick: () => openDebts() }, '看誰欠誰'),
       h('button', { type: 'button', class: 'go half', disabled: busy, onclick: () => go('spend') }, '再記一筆'))];
 }
@@ -413,9 +403,15 @@ function debtsView() {
   const rest = data.debts.filter(d => d.from !== me);
   const sum = { amounts: Object.fromEntries(data.currencies.map(x => [x.name, tome.reduce((n, d) => n + d.amounts[x.name], 0)])) };
   const [main, ...more] = data.currencies.map(x => x.name);
-  const pay = d => { repay = newRepay(d.from, d.to); go('repay'); };
+  const pay = d => { repay = newRepay(d.to); go('repay'); };
   const amount = (label, d) => h('div', {}, h('p', {}, label), h('p', { class: 'big' }, fmt(d.amounts[main], main), h('small', {}, unit(main))), more.map(c => h('p', { class: 'soft' }, c + '的話是 ' + money(d.amounts[c], c))));
-  const waiting = orders().filter(o => o.open), done = orders().filter(o => !o.open).reverse();
+  const waiting = orders().filter(o => o.open), done = (data.spends || orders()).filter(o => !o.open).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.row - a.row));
+  // 這一筆跟自己的關係：我還要給多少，或是還有幾個人沒給我
+  const state = o => {
+    const lines = owingOf(o), own = lines.filter(l => l.from === me), get = lines.filter(l => l.to === me && l.left);
+    if (own.some(l => l.left)) return h('span', { class: 'tag' }, '你要給 ' + money(own.reduce((t, l) => t + l.left, 0), o.currency));
+    return !own.length && !lines.some(l => l.to === me) ? null : get.length ? h('span', { class: 'tag' }, get.length + ' 個人沒結清') : h('span', { class: 'tag calm' }, '已結清');
+  };
   const pending = o => h('section', { class: 'box ask' }, h('div', { class: 'line' }, h('b', {}, o.item), h('b', {}, money(o.amount, o.currency))),
     h('div', { class: 'bar dark', 'aria-hidden': 'true' }, h('div', { style: 'width:' + Math.max(0, Math.min(100, 100 - o.left / o.amount * 100)) + '%' })),
     h('div', { class: 'tags' }, o.left > orderTiny(o) && h('span', { class: 'tag' }, '還差 ' + money(o.left, o.currency)), o.flag && h('span', { class: 'tag' }, '多出待認領')),
@@ -428,31 +424,46 @@ function debtsView() {
     h('main', {}, notice && h('p', { class: 'note' }, notice), errorBox(),
       rest.length > 0 && h('h2', {}, tome.length ? '還沒給' : '其他人'),
       rest.map(d => h('section', { class: 'row' }, h('div', { class: 'line' },
-        h('div', {}, h('b', {}, d.from + '要給' + (d.to === me ? '你' : d.to)), h('div', { class: 'muted' }, [main, ...more].map(c => money(d.amounts[c], c)).join('，或 '))),
-        h('button', { type: 'button', class: 'small', 'aria-label': d.from + '給' + d.to + '錢了', onclick: () => pay(d) }, '給錢了')))),
-      done.length > 0 && [h('h2', {}, '已分攤'), done.map(o => h('button', { type: 'button', class: 'row done-order', onclick: () => showOrder(o) }, h('b', {}, o.item), h('span', { class: 'muted' }, money(o.amount, o.currency))))]),
+        h('div', {}, h('b', {}, d.from + '要給' + (d.to === me ? '你' : d.to)), h('div', { class: 'muted' }, [main, ...more].map(c => money(d.amounts[c], c)).join('，或 ')))))),
+      done.length > 0 && [h('h2', {}, '消費'), done.map(o => h('button', { type: 'button', class: 'row done-order', onclick: () => showOrder(o) },
+        h('span', {}, h('b', {}, o.item), h('span', { class: 'muted' }, shortDay(o.date) + '，總共 ' + money(o.amount, o.currency))), state(o)))]),
     h('footer', {}, h('button', { type: 'button', class: 'go half', onclick: () => { notice = ''; go('spend'); } }, '記一筆消費'))];
 }
 
 // ----- 記一筆還錢 -----
 function repayView() {
-  const r = repay;
-  const due = owed(r.from, r.to, r.currency), total = h('div', { class: 'total', 'aria-live': 'polite' });
+  const r = repay, c = r.currency, lines = owing().filter(l => l.from === me && l.to === r.to && l.left);
+  const picked = r.picks.map(k => lines.find(l => lineKey(l) === k)).filter(Boolean);
+  const sum = cur => picked.reduce((t, l) => t + lineIn(l, l.left, cur), 0);
+  const due = owed(me, r.to, c), total = h('div', { class: 'total', 'aria-live': 'polite' }), short = {};
+  const pick = list => { r.picks = lines.filter(l => list.includes(lineKey(l))).map(lineKey); r.kept = null; };
+  const rows = lines.map(l => {
+    const key = lineKey(l), note = short[key] = h('span', { class: 'short' });
+    return h('button', { type: 'button', role: 'checkbox', class: 'pick', 'aria-checked': String(r.picks.includes(key)), onclick: () => {
+      pick(r.picks.includes(key) ? r.picks.filter(k => k !== key) : r.picks.concat(key));
+      const now = lines.filter(x => r.picks.includes(lineKey(x)));
+      r.amount = now.length ? fmt(now.reduce((t, x) => t + lineIn(x, x.left, c), 0), c) : '';
+      draw(true);
+    } }, h('span', { class: 'tick', 'aria-hidden': 'true' }), h('span', { class: 'what' }, h('b', {}, l.item), h('span', { class: 'muted' }, shortDay(l.date))),
+      h('span', { class: 'cost' }, h('b', {}, money(lineIn(l, l.left, c), c)), note));
+  });
   const refresh = () => {
-    const rest = due - num(r.amount), a = r.from, b = r.to;
-    total.replaceChildren(rest > tiny(r.currency) ? '記完，' + a + '還欠' + b : rest < -tiny(r.currency) ? '記完，變成' + b + '欠' + a : '記完，' + a + '和' + b,
-      h('b', {}, Math.abs(rest) <= tiny(r.currency) ? '互不相欠' : money(Math.abs(rest), r.currency)));
+    const n = num(r.amount), rest = due - n;
+    total.replaceChildren(rest > tiny(c) ? '記完，你還欠' + r.to : rest < -tiny(c) ? '記完，變成' + r.to + '欠你' : '記完，你和' + r.to,
+      h('b', {}, Math.abs(rest) <= tiny(c) ? '互不相欠' : money(Math.abs(rest), c)));
+    let left = n; // 照順序放進選的那幾筆，給得不夠的那一筆會寫還差多少
+    picked.forEach(l => { const need = lineIn(l, l.left, c), lack = need - Math.max(0, left); left -= need; short[lineKey(l)].textContent = n && lack > tiny(c) * 1.01 * picked.length ? '還差 ' + money(Math.min(lack, need), c) : ''; });
   };
-  const sum = amountBox(r, '給了多少錢', refresh, (n, c) => (due > tiny(r.currency) && Math.abs(due - n) <= tiny(r.currency) ? fmt(owed(r.from, r.to, c), c) : byRate(n, c, PAYS[0])));
+  const box = amountBox(r, '給了多少錢', refresh, (n, to) => fmt(picked.length && Math.abs(sum(c) - n) <= tiny(c) ? sum(to) : due > tiny(c) && Math.abs(due - n) <= tiny(c) ? owed(me, r.to, to) : num(byRate(n, to, PAYS[0])), to));
   const other = h('input', { class: 'text', 'aria-label': '用什麼方式給', maxlength: '20', placeholder: '寫下用什麼方式給', value: r.other });
   other.addEventListener('input', () => { r.other = other.value; });
-  const pick = (k, o) => v => { r.kept = null; if (v === r[o]) r[o] = r[k]; r[k] = v; };
+  const names = data.names.filter(n => n !== me);
   refresh();
-  return [h('header', {}, h('h1', {}, '記一筆還錢'), h('button', { type: 'button', class: 'link', disabled: busy, onclick: () => go('debts') }, '不記了')),
-    h('section', { class: 'card' }, sum, due > tiny(r.currency) && h('button', { type: 'button', class: 'outline', onclick: () => { r.amount = fmt(due, r.currency); draw(true); } }, '全部還清，' + money(due, r.currency))),
+  return [h('header', {}, h('h1', {}, '記一筆還錢'), h('div', { class: 'links' }, h('button', { type: 'button', class: 'link', disabled: busy, onclick: () => go('debts') }, '不記了'), meLink())),
+    h('section', { class: 'card' }, box, due > tiny(c) && h('button', { type: 'button', class: 'outline', onclick: () => { pick(lines.map(lineKey)); r.amount = fmt(due, c); draw(true); } }, '全部還清，' + money(due, c))),
     h('main', {}, errorBox(),
-      field('誰給的', chips(data.names, r.from, pick('from', 'to'), row(data.names), true)),
-      field('給了誰', chips(data.names, r.to, pick('to', 'from'), row(data.names), true)),
+      field('我給了誰', chips(names, r.to, v => { if (v !== r.to) { r.to = v; r.amount = ''; pick([]); } }, Math.min(4, Math.max(names.length, 2)), true)),
+      lines.length > 0 && field('結哪幾筆（選填）', h('div', { class: 'picks' }, rows)),
       field('怎麼給', chips(data.methods.concat(OTHER), r.method, v => { r.method = v; }, 3), r.method === OTHER && other),
       dateField(r)),
     h('footer', {}, total, h('button', { type: 'button', class: 'go', disabled: busy, onclick: saveRepay }, busy ? '儲存中' : '記下來'))];
@@ -462,23 +473,30 @@ function saveRepay() {
   error = !num(r.amount) ? '請先填金額。' : !method ? '請寫下用什麼方式給。' : !r.date ? '請選哪一天。' : '';
   if (error) { draw(true); return; }
   send(async () => {
-    const res = await call('webSaveRepayment', r.id, { from: r.from, to: r.to, amount: num(r.amount), currency: r.currency, method, date: r.date, by: me });
-    const b = r.to === me ? '你' : r.to;
-    notice = '記好了，' + r.from + '給了' + b + ' ' + money(res.amount, r.currency) + '。' +
-      ({ sent: '已經通知' + b + '。', none: b + '還沒有打開通知，請自己跟' + b + '說一聲。', failed: '通知沒有送出去，請自己跟' + b + '說一聲。' }[res.notice] || '');
+    const items = owing().filter(l => l.from === me && l.to === r.to && r.picks.includes(lineKey(l))).map(({ row, item, date }) => ({ row, item, date }));
+    const res = await call('webSaveRepayment', r.id, { from: me, to: r.to, amount: num(r.amount), currency: r.currency, method, date: r.date, by: me, items });
+    notice = '記好了，你給了' + r.to + ' ' + money(res.amount, r.currency) + (res.done && res.done.length ? '，結清' + res.done.join('、') : '') + '。' +
+      ({ sent: '已經通知' + r.to + '。', none: r.to + '還沒有打開通知，請自己跟' + r.to + '說一聲。', failed: '通知沒有送出去，請自己跟' + r.to + '說一聲。' }[res.notice] || '');
     view = 'debts';
   });
 }
 
 // ----- 開始 -----
-const VIEWS = () => ({ groups: groupsView, new: newView, join: joinView, connect: connectView, solo: soloView, quick: quickView, edit: editView, refund: refundView, wait: waitView, who: whoView, mine: mineView, spend: spendView, saved: savedView, order: orderView, debts: debtsView, repay: repayView }); // 有些畫面在 solo.js，用到時才找
+const VIEWS = () => ({ groups: groupsView, new: newView, join: joinView, connect: connectView, solo: soloView, quick: quickView, edit: editView, refund: refundView, day: dayView, stop: stopView, buy: buyView, buyer: buyerView, buyEdit: buyEditView, wait: waitView, who: whoView, mine: mineView, spend: spendView, saved: savedView, order: orderView, debts: debtsView, repay: repayView }); // 有些畫面在別的檔案，用到時才找
+const offlineBar = () => !navigator.onLine && h('p', { class: 'offline', role: 'status' }, data && trip ? '現在沒有網路，看到的是上次的資料。' : '現在沒有網路。');
+['online', 'offline'].forEach(name => addEventListener(name, () => { // 填到一半的時候不要動到輸入框
+  const bar = document.querySelector('.offline'), now = offlineBar();
+  if (bar) bar.remove();
+  if (now) document.getElementById('app').prepend(now);
+  if (name === 'online' && trip && !trip.solo && data) call('webLoad').then(() => { if (['debts', 'day'].includes(view)) draw(true); }).catch(() => {});
+}));
 function draw(stay) {
-  document.getElementById('app').replaceChildren(...VIEWS()[view]().flat(3).filter(Boolean));
+  document.getElementById('app').replaceChildren(...[offlineBar(), VIEWS()[view]()].flat(4).filter(Boolean));
   if (!stay) window.scrollTo(0, 0);
 }
 
 function waitView() {
-  return [h('header', {}, h('h1', {}, '旅行分帳')), h('main', {}, error ? errorBox() : h('p', { class: 'muted' }, '讀取中'),
+  return [h('header', {}, h('h1', {}, '旅遊錢錢助手')), h('main', {}, error ? errorBox() : h('p', { class: 'muted' }, '讀取中'),
     error && h('button', { type: 'button', class: 'small wide', onclick: () => openTrip(trip) }, '再試一次'), error && h('button', { type: 'button', class: 'link', onclick: () => solo('groups') }, '我的團'))];
 }
 function readTrip(query) { // 網址的 s 是哪一趟旅行，k 是通行碼，me 是第幾個人
@@ -487,9 +505,21 @@ function readTrip(query) { // 網址的 s 是哪一趟旅行，k 是通行碼，
   const old = trips().find(t => t.id === id) || {};
   return { id, key, me: old.me || '', title: old.title || '', slot: at.get('me') };
 }
+// 主畫面圖示的捷徑：打開那一團之後直接到那一頁
+let goTo = '';
+function shortcut() {
+  const to = goTo;
+  goTo = '';
+  if (!['quick', 'day', 'buy'].includes(to)) return false;
+  if (to === 'quick') quick = newRecord();
+  solo(to);
+  return true;
+}
 function enter() {
   const known = data.names[/^\d+$/.test(trip.slot || '') ? Number(trip.slot) : -1] || trip.me;
-  if (data.names.includes(known)) { choose(known); go(location.hash === '#debts' ? 'debts' : 'spend'); } else go('who');
+  if (!data.names.includes(known)) return go('who');
+  choose(known);
+  if (!shortcut()) go(location.hash === '#debts' ? 'debts' : 'spend');
 }
 // 不能取名叫 open，會蓋掉瀏覽器的 window.open，Google 的視窗就跳不出來
 async function openTrip(which) {
@@ -505,7 +535,7 @@ async function openTrip(which) {
     await call('webLoad');
     if (trip !== which) return;
     if (fresh || !data.names.includes(me)) enter();
-    else if (view === 'debts' || view === 'who') draw(true);
+    else if (['debts', 'who', 'day'].includes(view)) draw(true);
   } catch (e) {
     if (trip === which && (fresh || /網址/.test(e.message))) { error = e.message; view = 'wait'; draw(); }
   }
@@ -514,8 +544,10 @@ async function openTrip(which) {
   if (view === 'mine') draw(true);
 }
 function start() {
-  const back = backFromGoogle(), id = new URLSearchParams(location.search).get('s');
-  const at = !back && (trips().find(t => t.solo && t.id === id) || readTrip(location.search));
+  const back = backFromGoogle(), query = new URLSearchParams(location.search), id = query.get('s');
+  const last = query.get('go') && trips().find(t => t.solo || t.me); // 從主畫面打開，回到上次的那一團
+  if (last) goTo = query.get('go');
+  const at = !back && (last || trips().find(t => t.solo && t.id === id) || readTrip(location.search));
   records.forEach(r => { if (!r.trip && trips().length) r.trip = trips()[0].id; }); // 以前沒有分團的紀錄
   if (at) openTrip(at);
   else {

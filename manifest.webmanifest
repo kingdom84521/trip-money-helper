@@ -1,12 +1,67 @@
 {
-  "name": "旅行分帳",
-  "short_name": "旅行分帳",
+  "name": "旅遊錢錢助手",
+  "short_name": "錢錢助手",
+  "description": "旅行時記帳、分帳、代購和每天的預期花費",
   "lang": "zh-Hant",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#eef2f6",
   "theme_color": "#eef2f6",
+  "categories": [
+    "travel",
+    "finance"
+  ],
+  "id": "./",
+  "start_url": "./?go=last",
+  "scope": "./",
   "icons": [
-    { "src": "icons/192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icons/512.png", "sizes": "512x512", "type": "image/png" }
+    {
+      "src": "icons/192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "記一筆",
+      "url": "./?go=quick",
+      "icons": [
+        {
+          "src": "icons/192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "每天",
+      "url": "./?go=day",
+      "icons": [
+        {
+          "src": "icons/192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "代購",
+      "url": "./?go=buy",
+      "icons": [
+        {
+          "src": "icons/192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
   ]
 }

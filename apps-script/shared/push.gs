@@ -61,7 +61,7 @@ function notifyPayee_(x, by) {
     const debt = ledgerDebts_().find(d => d.from === x.from && d.to === x.to);
     return pushTo_(ledgerMembers_().indexOf(x.to),
       x.from + '給了你 ' + show(x.amount, currencies.find(c => c.name === x.currency)),
-      '用' + x.method + '給的。' + (debt ? '還要給你 ' + currencies.map(c => show(debt.amounts[c.name], c)).join('，或 ') + '。' : '現在沒有欠你錢了。')).status;
+      '用' + x.method + '給的' + (x.done && x.done.length ? '，結清' + x.done.join('、') : '') + '。' + (debt ? '還要給你 ' + currencies.map(c => show(debt.amounts[c.name], c)).join('，或 ') + '。' : '現在沒有欠你錢了。')).status;
   } catch (err) {
     console.error(err);
     return 'failed';

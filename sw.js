@@ -1,7 +1,7 @@
 // 在背景收通知；另外存一份畫面，網路不好時也打得開。
 // 同一個檔案會登記很多次：整個網站一次，每一趟旅行各一次（見 push.js）
 const PAGE = 'split-page';
-const FILES = ['./', 'style.css', 'app.js', 'google.js', 'solo.js', 'push.js', 'templates/new-trip.json', 'manifest.webmanifest', 'icons/192.png'];
+const FILES = ['./', 'style.css', 'app.js', 'google.js', 'solo.js', 'pace.js', 'day.js', 'buy.js', 'push.js', 'templates/new-trip.json', 'manifest.webmanifest', 'manifest-iphone.webmanifest', 'icons/192.png', 'icons/180.png'];
 
 self.addEventListener('install', e => {
   self.skipWaiting();
@@ -30,7 +30,7 @@ self.addEventListener('fetch', e => {
 });
 
 self.addEventListener('push', e => {
-  let message = { title: '旅行分帳', body: '有人記了一筆還錢。' };
+  let message = { title: '旅遊錢錢助手', body: '有人記了一筆還錢。' };
   try { message = e.data.json(); } catch (err) { /* 內容讀不到，就用上面那句 */ }
   e.waitUntil(self.registration.showNotification(message.title, { body: message.body, icon: 'icons/192.png' }));
 });

@@ -16,6 +16,7 @@ function fakeGoogle(bankRows) {
     constructor(sheet, r, c, h = 1, w = 1) { Object.assign(this, { sheet, r, c, h, w }); if (r < 1 || c < 1 || h < 1 || w < 1) throw new Error('範圍錯誤'); }
     getValues() { return Array.from({ length: this.h }, (_, i) => Array.from({ length: this.w }, (_, j) => (this.sheet.data[this.r - 1 + i] || [])[this.c - 1 + j] ?? '')); }
     getValue() { return this.getValues()[0][0]; }
+    getDisplayValues() { return this.getValues().map(r => r.map(String)); }
     setValues(v) { assert.equal(v.length, this.h); v.forEach((row, i) => { assert.equal(row.length, this.w); row.forEach((x, j) => this.put(i, j, store(x))); }); return this; }
     setValue(v) { return this.setValues([[v]]); }
     setFormula() { this.put(0, 0, 0.2); return this; }
@@ -57,7 +58,7 @@ function fakeGoogle(bankRows) {
     }
   };
   const context = vm.createContext(api);
-  vm.runInContext(['shared/website.gs', 'shared/push.gs', 'new-trip/ledger.gs'].map(read).join('\n') + '\n;this.X = { onEdit, bankRate_, NEED: [[BOOK.SETTING, Object.values(BOOK.LISTS)], [BOOK.EXPENSE, EXPENSE_HEADERS], [BOOK.PAID, PAID_HEADERS], [BOOK.REPAY, REPAY_HEADERS]] };', context);
+  vm.runInContext(['shared/website.gs', 'shared/push.gs', 'new-trip/ledger.gs'].map(read).join('\n') + '\n;this.X = { onEdit, bankRate_, NEED: [[BOOK.SETTING, Object.values(BOOK.LISTS)], [BOOK.EXPENSE, EXPENSE_HEADERS], [BOOK.PAID, PAID_HEADERS], [BOOK.REPAY, REPAY_HEADERS], [BOOK.PLAN, PLAN_HEADERS]] };', context);
   context.setUpWebsite();
   const key = books.props.website_key;
   let id = 0;
@@ -66,7 +67,8 @@ function fakeGoogle(bankRows) {
     books, book, context, post, key, sheet: n => book.getSheetByName(n),
     set(r, c, v) { const s = book.getSheetByName('分帳設定'), range = s.getRange(r, c), oldValue = range.getValue(); range.setValue(v); context.X.onEdit({ range, oldValue, value: v }); },
     spend: x => post('webSaveExpense', 'e' + ++id, { type: '餐飲', pay: '現金', date: '2027-02-21', currency: '日圓', item: '晚餐', ...x }),
-    give: x => post('webSaveRepayment', 'r' + ++id, { method: '現金', date: '2027-02-21', currency: '日圓', ...x })
+    give: x => post('webSaveRepayment', 'r' + ++id, { method: '現金', date: '2027-02-21', currency: '日圓', by: x.from, ...x }),
+    ungive: x => post('webUndoRepayment', 'v' + ++id, { by: x.from, ...x })
   };
 }
 const bank = [{ date: '2027-02-19', cash_sell: 0.2, spot_sell: 0.198 }];
@@ -76,11 +78,11 @@ const fakeMixed = () => { const g = fakeGoogle(bank), all = [...'甲乙丙丁戊
 const near = (a, b) => assert(Math.abs(a - b) < 0.01, a + ' 應該是 ' + b);
 const test = (name, work) => { work(); console.log('通過：' + name); };
 
-test('空白試算表會建好五個分頁，重複執行不會再建', () => {
+test('空白試算表會建好六個分頁，重複執行不會再建', () => {
   const g = fakeGoogle(bank);
-  assert.deepEqual(g.books.sheets.map(s => s.name), ['分帳設定', '分帳消費', '分帳付款', '分帳還錢', '分帳結果']);
+  assert.deepEqual(g.books.sheets.map(s => s.name), ['分帳設定', '分帳消費', '分帳付款', '分帳還錢', '分帳行程', '分帳結果']);
   g.context.setUpWebsite(); // 再執行一次不會重複建立，通行碼也不變
-  assert.equal(g.books.sheets.length, 5); assert.equal(g.books.props.website_key, g.key);
+  assert.equal(g.books.sheets.length, 6); assert.equal(g.books.props.website_key, g.key);
   const s = g.post('webLoad');
   assert.deepEqual([...s.names], ['小明', '小華']); assert.equal(s.currencies[0].name, '日圓'); assert.equal(s.rates['現金'], 0.2); assert.equal(s.rates['刷卡'], 0.198); assert(s.pushKey);
 });
@@ -107,8 +109,8 @@ test('八個人記帳、部分還錢、還清、取消', () => {
   assert.equal(r.notice, 'none'); near(r.state.debts.find(d => d.from === '乙').amounts['日圓'], 600);
   g.spend({ amount: 1000, currency: '台幣', pay: '刷卡', payer: '乙', share: ['乙', '丙'], item: '門票' });
   const owe = g.post('webLoad').debts.find(d => d.from === '丙');
-  r = g.give({ from: '丙', to: owe.to, amount: Math.round(owe.amounts['日圓']), method: '銀行轉帳', by: owe.to });
-  assert.equal(r.notice, 'self'); assert(!r.state.debts.some(d => d.from === '丙' && d.to === owe.to));
+  r = g.give({ from: '丙', to: owe.to, amount: Math.round(owe.amounts['日圓']), method: '銀行轉帳', by: '丙' });
+  assert.equal(r.notice, 'none'); assert(!r.state.debts.some(d => d.from === '丙' && d.to === owe.to));
   const before = JSON.stringify(g.post('webLoad').debts), x = { amount: 55.5, currency: '台幣', payer: '', share: ['甲', '丁'], item: '=1+1' };
   g.spend(x); assert.equal(JSON.stringify(g.post('webLoad').debts), before); // 當場結清不影響欠款
   assert.equal(g.sheet('分帳消費').data[3][1], '=1+1');
@@ -153,12 +155,12 @@ test('開放訂單：各自認領付款和多出，都好了才分攤', () => {
   assert.throws(() => go('webClaimPayment', ref, pay('丙', 1)), /付完/);
   assert.throws(() => go('webRemoveOrder', ref, '甲'), /別人認領/);
   r = go('webClaimExtra', ref, { name: '丁', ...jp(3000), more: true }); assert(r.state.orders[0].open);
-  r = go('webDropExtra', ref); assert(!r.state.orders[0].open);
+  assert.throws(() => go('webDropExtra', ref, '乙'), /只有甲/); r = go('webDropExtra', ref, '甲'); assert(!r.state.orders[0].open);
   // 甲付 20,000、乙付 10,000，丁分擔 8,400，其他人 5,400
   const net = (s, who) => s.debts.reduce((t, d) => t + (d.to === who ? 1 : d.from === who ? -1 : 0) * d.amounts['日圓'], 0);
   near(net(r.state, '甲'), 14600); near(net(r.state, '乙'), 4600); near(net(r.state, '丁'), -8400); near(net(r.state, '戊'), -5400);
   assert.throws(() => go('webClaimExtra', ref, { name: '丙', ...jp(1) }), /沒有人要多出/);
-  r = go('webUndoExtra', ref, '丁'); assert(r.state.orders[0].open); assert.equal(r.state.debts.length, 0); go('webDropExtra', ref);
+  r = go('webUndoExtra', ref, '丁'); assert(r.state.orders[0].open); assert.equal(r.state.debts.length, 0); go('webDropExtra', ref, '甲');
   o = g.post('webLoad').orders[0]; r = go('webUndoPayment', ref, o.payments.find(p => p.amount === 4000)); assert.equal(r.state.orders[0].left, 4000); assert.equal(r.state.debts.length, 0);
   const s = g.sheet('分帳消費'); s.getRange(ref.row, 2).setValue('旅館'); g.context.X.onEdit({ range: s.getRange(ref.row, 2), oldValue: '飯店', value: '旅館' });
   g.set(2, 1, '小甲'); o = g.post('webLoad').orders[0]; assert.equal(o.payments[0].name, '小甲'); assert.equal(o.left, 4000); assert.equal(o.item, '旅館');
@@ -183,6 +185,59 @@ test('每一筆消費都會回傳，還沒分攤的有標記', () => {
   const s = g.spend({ amount: 500, share: both, item: '車票', open: true, by: '小明', paid: jp(100) }).state.spends;
   assert.deepEqual([...s.map(o => o.item + o.open)], ['水false', '茶false', '車票true']); assert.equal(s[0].rate, 0.2); assert.equal(s[2].payments[0].amount, 100);
   g.sheet('分帳消費').getRange(5, 1, 1, 4).setValues([['2027/2/21', '沒填完', '餐飲', 500]]); assert.equal(g.post('webLoad').spends.length, 3);
+});
+
+test('先結特定幾筆：剛好結清、只給一部分、取消', () => {
+  const g = fakeGoogle(bank), all = [...'甲乙丙'];
+  all.forEach((n, i) => g.sheet('分帳設定').getRange(i + 2, 1).setValue(n));
+  g.spend({ amount: 3000, currency: '台幣', payer: '甲', share: all, item: '飯店', date: '2027-01-05' });
+  g.spend({ amount: 1000, payer: '甲', share: all, item: '拉麵、餃子' }); let s = g.spend({ amount: 600, payer: '甲', share: all, item: '計程車' }).state;
+  const left = (s, who) => Object.fromEntries(s.owing.filter(l => l.from === who).map(l => [l.item, Math.round(l.left * 100) / 100]));
+  const ref = n => s.owing.filter(l => l.from === '乙' && n.includes(l.item)).map(({ row, item, date }) => ({ row, item, date }));
+  assert.deepEqual(left(s, '乙'), { 飯店: 1000, '拉麵、餃子': 333.33, 計程車: 200 });
+  let r = g.give({ from: '乙', to: '甲', amount: 533, items: ref(['拉麵、餃子', '計程車']) });
+  assert.deepEqual([...r.done], ['拉麵、餃子', '計程車']); near(r.amount, 533.3333);
+  assert.deepEqual(left(r.state, '乙'), { 飯店: 1000, '拉麵、餃子': 0, 計程車: 0 }); assert.deepEqual(left(r.state, '丙'), left(s, '丙'));
+  near(r.state.debts.find(d => d.from === '乙').amounts['台幣'], 1000);
+  assert.throws(() => g.give({ from: '乙', to: '甲', amount: 1, items: ref(['計程車']) }), /已經結清/);
+  assert.throws(() => g.ungive({ ...r.state.repays[0], by: '甲' }), /只有給錢的人/);
+  assert.deepEqual(left(g.ungive(r.state.repays[0]).state, '乙'), left(s, '乙'));
+  // 用日圓給一部分：先結清計程車，飯店留著還差的
+  r = g.give({ from: '乙', to: '甲', amount: 2200, items: ref(['計程車']).concat(ref(['飯店'])) });
+  assert.deepEqual([...r.done], ['計程車']); assert.deepEqual(left(r.state, '乙'), { 飯店: 600, '拉麵、餃子': 333.33, 計程車: 0 });
+  // 沒有寫哪一筆，從最舊的開始扣
+  r = g.give({ from: '乙', to: '甲', amount: 500, currency: '台幣' }); assert.deepEqual(left(r.state, '乙'), { 飯店: 100, '拉麵、餃子': 333.33, 計程車: 0 });
+  // 給得比選的多，多的也從總欠款扣
+  r = g.give({ from: '乙', to: '甲', amount: 433, items: ref(['拉麵、餃子']) }); assert.deepEqual(left(r.state, '乙'), { 飯店: 80.07, '拉麵、餃子': 0, 計程車: 0 });
+  assert.throws(() => g.give({ from: '丙', to: '甲', amount: 5, by: '甲' }), /只能記自己/);
+  // 改項目名稱，結清的還是結清
+  const e = g.sheet('分帳消費'); e.getRange(4, 2).setValue('的士'); g.context.X.onEdit({ range: e.getRange(4, 2), oldValue: '計程車', value: '的士' });
+  assert.equal(left(g.post('webLoad'), '乙')['的士'], 0);
+});
+
+test('每一筆還沒結清的加起來，等於每個人的欠款', () => {
+  for (let k = 0; k < 30; k++) {
+    const g = fakeGoogle(bank), all = [...'甲乙丙丁戊'], pick = a => a[Math.floor(Math.random() * a.length)], some = () => all.filter(() => Math.random() < 0.7).concat(all[0]).filter((n, i, a) => a.indexOf(n) === i);
+    all.forEach((n, i) => g.sheet('分帳設定').getRange(i + 2, 1).setValue(n));
+    let s;
+    for (let i = 0; i < 6; i++) s = g.spend({ amount: 500 + Math.floor(Math.random() * 9999), currency: pick(['日圓', '台幣']), payer: pick(all), share: some(), item: '第' + i, date: '2027-02-2' + i }).state;
+    for (let i = 0; i < 8; i++) {
+      const l = pick(s.owing.filter(v => v.left)); if (!l) break;
+      const same = s.owing.filter(v => v.left && v.from === l.from && v.to === l.to), c = pick(['日圓', '台幣']);
+      s = g.give({ from: l.from, to: l.to, currency: c, amount: 1 + Math.floor(Math.random() * 2000), items: Math.random() < 0.7 ? same.slice(0, 2) : [] }).state;
+      s.owing.forEach(v => assert(v.left >= 0 && v.left <= v.due + 0.01));
+      all.forEach(n => {
+        const value = v => v.currency === '台幣' ? v.left : v.left * v.rate, sum = s.owing.filter(v => v.from === n).reduce((t, v) => t + value(v), 0), debt = s.debts.filter(d => d.from === n).reduce((t, d) => t + d.amounts['台幣'], 0);
+        assert(sum <= debt + 0.6, n + ' 的每一筆加起來 ' + sum + ' 比欠款 ' + debt + ' 多');
+      });
+    }
+  }
+});
+
+test('每天的行程', () => {
+  const g = fakeGoogle(bank), s = g.sheet('分帳行程');
+  s.getRange(2, 1, 3, 4).setValues([['2027/2/22', '10:30', '海遊館', 240], ['2027/2/21', '', '瀑布', ''], ['2027/2/22', '', '', 190]]);
+  assert.equal(JSON.stringify(g.post('webLoad').plan), JSON.stringify([{ date: '2027-02-21', steps: [{ time: '', name: '瀑布', kind: 'stop' }], fare: 0 }, { date: '2027-02-22', steps: [{ time: '10:30', name: '海遊館', kind: 'stop' }], fare: 430 }]));
 });
 
 test('同一筆送兩次只記一次', () => {

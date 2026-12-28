@@ -1,7 +1,22 @@
-// 手機通知：允許、關掉、檢查現在的狀態。收到通知時的動作在 sw.js
+// 安裝到主畫面，以及手機通知：允許、關掉、檢查現在的狀態。收到通知時的動作在 sw.js
 const isIPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const fromHome = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {}); // 讓網站在網路不好時也打得開
+
+// iPhone 主畫面上的網站跟 Safari 不共用資料，所以要用現在的網址打開，才知道是哪一團（那一份 manifest 沒有寫 start_url）。
+// 其他手機和電腦會共用資料，打開時直接到上次的那一團，長按圖示也有捷徑
+if (!isIPhone) document.querySelector('link[rel=manifest]').href = 'manifest.webmanifest';
+let installer = null; // 瀏覽器說可以安裝時才有
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; if (['groups', 'mine'].includes(view) && !busy) draw(true); });
+addEventListener('appinstalled', () => { installer = null; if (['groups', 'mine'].includes(view) && !busy) draw(true); });
+async function install() {
+  const asked = installer;
+  installer = null;
+  asked.prompt();
+  await asked.userChoice;
+  draw(true);
+}
+const installButton = () => installer && h('button', { type: 'button', class: 'small wide', onclick: install }, '安裝到主畫面');
 
 // 每一趟旅行用自己的金鑰送通知，一個登記只能配一把金鑰，所以每一趟各登記一次
 let workers = {};

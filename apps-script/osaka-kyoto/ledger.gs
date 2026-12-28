@@ -5,9 +5,12 @@
 
 const PAID = { SHEET: '付款紀錄', FIRST_ROW: 2, DATE: 1, ORDER: 2, NAME: 3, AMOUNT: 4, CURRENCY: 5, PAY: 6 };
 
+const PLAN = { SHEET: '行程', TIMES: '時刻表', YEAR: 2027 };
+
 const LEDGER = {
   FLAG: 26, // 消費紀錄的「有人要多出」
   METHOD: 12, // 還錢紀錄的「怎麼給」
+  ITEMS: 13, // 還錢紀錄的「結哪幾筆」
   NOBODY: '當場結清',
   TYPES: ['餐飲', '交通', '門票活動', '購物', '住宿', '機票', '其他'],
   METHODS: ['現金', '銀行轉帳', 'LINE Pay', '街口支付'],
@@ -165,8 +168,11 @@ function ledgerAddRepayment_(x) {
   const row = emptyRow_(sheet, REPAY.FIRST_ROW, [REPAY.DATE, REPAY.FROM, REPAY.TO, REPAY.AMOUNT]);
   sheet.getRange(row, REPAY.DATE, 1, 5).setValues([[x.date, x.from, x.to, x.amount, x.currency]]);
   sheet.getRange(row, LEDGER.METHOD).setValue("'" + x.method);
+  if (x.items && x.items.length) sheet.getRange(row, LEDGER.ITEMS).setValue("'" + itemsText_(x.items));
   if (x.settles && x.settles.amounts['日圓'] > 0) {
     sheet.getRange(row, REPAY.RATE).setValue(x.settles.amounts['台幣'] / x.settles.amounts['日圓']).setNote('結算用的匯率（每一筆消費匯率的平均）');
+  } else if (x.rate) {
+    sheet.getRange(row, REPAY.RATE).setValue(x.rate).setNote('結清的那幾筆消費的匯率');
   } else {
     completeRepayment_(SpreadsheetApp.getActive(), sheet, row, false);
   }
@@ -175,11 +181,61 @@ function ledgerAddRepayment_(x) {
 
 function ledgerRemoveRepayment_(x) {
   const sheet = settleSheet_();
-  const row = lastMatch_(sheet, REPAY.FIRST_ROW, REPAY.RATE, x.date, [
-    [REPAY.FROM, x.from], [REPAY.TO, x.to], [REPAY.AMOUNT, x.amount], [REPAY.CURRENCY, x.currency]]);
+  const row = lastMatch_(sheet, REPAY.FIRST_ROW, LEDGER.ITEMS, x.date, [
+    [REPAY.FROM, x.from], [REPAY.TO, x.to], [REPAY.AMOUNT, x.amount], [REPAY.CURRENCY, x.currency], [LEDGER.ITEMS, itemsText_(x.items)]]);
   sheet.getRange(row, REPAY.DATE, 1, REPAY.RATE).clearContent();
   sheet.getRange(row, REPAY.RATE).clearNote();
-  sheet.getRange(row, LEDGER.METHOD).clearContent();
+  sheet.getRange(row, LEDGER.METHOD, 1, 2).clearContent(); // 怎麼給和結哪幾筆
+}
+
+function ledgerRepayments_() {
+  const sheet = settleSheet_(), zone = SpreadsheetApp.getActive().getSpreadsheetTimeZone();
+  return sheet.getRange(REPAY.FIRST_ROW, 1, sheet.getMaxRows() - REPAY.FIRST_ROW + 1, LEDGER.ITEMS).getValues()
+    .filter(v => typeof v[REPAY.AMOUNT - 1] === 'number' && v[REPAY.AMOUNT - 1] > 0).map(v => ({
+      date: isDate_(v[REPAY.DATE - 1]) ? Utilities.formatDate(v[REPAY.DATE - 1], zone, 'yyyy-MM-dd') : '', from: String(v[REPAY.FROM - 1]), to: String(v[REPAY.TO - 1]),
+      amount: v[REPAY.AMOUNT - 1], currency: v[REPAY.CURRENCY - 1], method: String(v[LEDGER.METHOD - 1]), items: readItems_(v[LEDGER.ITEMS - 1]) }));
+}
+
+// ----- 每天的行程 -----
+
+// 讀「行程」分頁，一天一個區塊。飯店是 home，車站和停車場是 via（路過，不用打勾也不用填花費），其他是 stop。
+// 車票寫在搭車那一列的備註，例如「御堂筋線, 2號月台, 箕面萱野方面, OsakaMetro, 190円」
+function ledgerPlan_() {
+  const sheet = SpreadsheetApp.getActive().getSheetByName(PLAN.SHEET), days = [];
+  if (!sheet) return [];
+  const rows = sheet.getRange(1, 1, sheet.getLastRow(), 9).getDisplayValues().map(v => ({ time: v[0], name: v[1].trim(), stay: v[2], way: v[3], hours: v[4], minutes: v[5], note: v[8] }));
+  const bare = name => name.replace(/（[^（]*）$/, ''), hotels = rows.filter(r => r.stay === '逗留至該天結束').map(r => bare(r.name));
+  const place = /^(.+) \((?:[^)]*(?:站|場))\)$/;
+  rows.forEach((r, i) => {
+    const day = /^第\d+天 \((\d{2})\/(\d{2})/.exec(r.time);
+    if (day) return days.push({ date: PLAN.YEAR + '-' + day[1] + '-' + day[2], steps: [], fare: 0 });
+    if (!days.length || !r.name || r.name === '地點') return;
+    const now = days[days.length - 1], at = place.exec(r.name), next = place.exec((rows[i + 1] || {}).name || ''), taxi = at && r.way === '計程車';
+    const step = { time: clock_(r.time), name: taxi ? at[1] + '的計程車' : at ? at[1] : r.name, kind: hotels.includes(bare(r.name)) ? 'home' : at && !taxi ? 'via' : 'stop',
+      stay: parseFloat(r.stay) || 0, end: r.stay === '逗留至該天結束', way: r.way, min: r.hours || r.minutes ? (Number(r.hours) || 0) * 60 + (Number(r.minutes) || 0) : null };
+    if (/休息/.test(r.name)) step.rest = true; // 趕時間的時候可以縮短
+    if (/^(地鐵|電車|公車)/.test(r.way) && next) {
+      const fare = /([\d,]+)円/.exec(r.note);
+      if (fare) now.fare += Number(fare[1].replace(/,/g, ''));
+      Object.assign(step, { to: next[1], line: r.note.split(',').slice(0, 2).map(t => t.trim()).join(' ') });
+    }
+    now.steps.push(step);
+  });
+  return days;
+}
+
+// 讀看不到的「時刻表」分頁：那一天每一段車的所有班次。times 是「9:03 07 10|10:00 04」，過了半夜寫 24 點
+function ledgerRides_() {
+  const sheet = SpreadsheetApp.getActive().getSheetByName(PLAN.TIMES);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  return sheet.getRange(2, 1, sheet.getLastRow() - 1, 7).getDisplayValues().filter(v => v[0] && v[6])
+    .map(v => ({ date: v[0], from: v[1], to: v[2], line: v[3], type: v[4], min: Number(v[5]) || 0, times: v[6] }));
+}
+
+// 「下午 05:27」變成「17:27」
+function clock_(text) {
+  const m = /^(上午|下午) (\d{1,2}):(\d{2})$/.exec(text.trim());
+  return m ? String(Number(m[2]) % 12 + (m[1] === '下午' ? 12 : 0)).padStart(2, '0') + ':' + m[3] : '';
 }
 
 function settleSheet_() {

@@ -1,14 +1,15 @@
 // ===== 帳本：新的旅行 =====
 // 這個檔案決定帳怎麼存。分頁長什麼樣子（欄位、選單、預設內容）寫在 GitHub 的「templates/new-trip.json」，第一次設定時會照著建立。
-// 總共五個分頁，程式只讀寫這四個，試算表裡的其他分頁都不會碰：
+// 總共六個分頁，試算表裡的其他分頁都不會碰：
 //   分帳設定：有哪些人、消費類別、還錢方式、幣別、匯率來源（由人填）
 //   分帳消費、分帳還錢：一列一筆，網站寫進來，也可以自己填
 //   分帳付款：「誰先付」是「大家認領」的消費，每個人各付了多少
+//   分帳行程：每天要去哪裡，自己填，網站的「每天」會讀
 //   分帳結果：誰欠誰多少，由程式算好寫上去，不要自己改
 // 欄位是照第一列的名稱找的，所以可以換順序，也可以自己多加欄位，只是不能改名稱。
 
 const BOOK = {
-  SETTING: '分帳設定', EXPENSE: '分帳消費', PAID: '分帳付款', REPAY: '分帳還錢', RESULT: '分帳結果',
+  SETTING: '分帳設定', EXPENSE: '分帳消費', PAID: '分帳付款', REPAY: '分帳還錢', PLAN: '分帳行程', RESULT: '分帳結果',
   NOBODY: '當場結清',
   LISTS: { MEMBER: '成員', TYPE: '消費類別', METHOD: '還錢方式', NAME: '設定', VALUE: '內容', ABOUT: '說明' },
   ROWS: 1000,
@@ -17,7 +18,8 @@ const BOOK = {
 // 程式會用到的欄位
 const EXPENSE_HEADERS = ['日期', '項目', '類別', '金額', '幣別', '付款方式', '匯率', '匯率來源', '誰先付', '誰要一起分', '誰多出多少', '有人要多出'];
 const PAID_HEADERS = ['日期', '訂單', '誰付', '金額', '幣別', '付款方式'];
-const REPAY_HEADERS = ['日期', '誰給', '給誰', '金額', '幣別', '匯率', '匯率來源', '怎麼給'];
+const REPAY_HEADERS = ['日期', '誰給', '給誰', '金額', '幣別', '匯率', '匯率來源', '怎麼給', '結哪幾筆'];
+const PLAN_HEADERS = ['日期', '時間', '地點', '車票'];
 const NO_CENTS = ['JPY', 'KRW', 'VND', 'TWD'];
 
 // ----- 第一次設定 -----
@@ -39,10 +41,16 @@ function showSiteUrl() {
 
 function ledgerSetUp_() {
   const book = SpreadsheetApp.getActive();
-  if ([BOOK.SETTING, BOOK.EXPENSE, BOOK.PAID, BOOK.REPAY, BOOK.RESULT].some(n => !book.getSheetByName(n))) {
+  const all = [[BOOK.SETTING, Object.values(BOOK.LISTS)], [BOOK.EXPENSE, EXPENSE_HEADERS], [BOOK.PAID, PAID_HEADERS], [BOOK.REPAY, REPAY_HEADERS], [BOOK.PLAN, PLAN_HEADERS], [BOOK.RESULT, []]];
+  if (all.some(([n]) => !book.getSheetByName(n))) {
     const template = readTemplate_();
     template.sheets.filter(t => !book.getSheetByName(t.name)).forEach(t => makeSheet_(book, t, template)); // 已經有的分頁不會動
   }
+  // 程式更新後多出來的欄位，加在最右邊
+  all.forEach(([name, headers]) => {
+    const sheet = book.getSheetByName(name), now = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
+    headers.filter(h => !now.includes(h)).forEach(h => sheet.getRange(1, sheet.getLastColumn() + 1).setValue(h).setFontWeight('bold'));
+  });
   SpreadsheetApp.flush();
   writeResult_();
 }
@@ -420,10 +428,12 @@ function ledgerAddRepayment_(x) {
   let found = findRate_(s, x.date, '現金');
   if (x.settles && !s.single && x.settles.amounts[s.there.name] > 0) {
     found = { rate: x.settles.amounts[s.home.name] / x.settles.amounts[s.there.name], source: '還清時用欠款的平均匯率' };
+  } else if (x.rate) {
+    found = { rate: x.rate, source: '結清的那幾筆消費的匯率' };
   }
   addRow_(BOOK.REPAY, REPAY_HEADERS, {
     '日期': x.date, '誰給': x.from, '給誰': x.to, '金額': x.amount, '幣別': x.currency,
-    '匯率': found ? found.rate : '', '匯率來源': found ? found.source : '', '怎麼給': x.method
+    '匯率': found ? found.rate : '', '匯率來源': found ? found.source : '', '怎麼給': x.method, '結哪幾筆': itemsText_(x.items)
   });
   writeResult_();
 }
@@ -444,7 +454,36 @@ function ledgerRemoveExpense_(x) {
 }
 
 function ledgerRemoveRepayment_(x) {
-  removeRow_(BOOK.REPAY, REPAY_HEADERS, x.date, { '誰給': x.from, '給誰': x.to, '金額': x.amount, '幣別': x.currency });
+  removeRow_(BOOK.REPAY, REPAY_HEADERS, x.date, { '誰給': x.from, '給誰': x.to, '金額': x.amount, '幣別': x.currency, '結哪幾筆': itemsText_(x.items) });
+}
+
+function ledgerRepayments_() {
+  const zone = SpreadsheetApp.getActive().getSpreadsheetTimeZone(), text = v => String(v).trim();
+  return readRows_(BOOK.REPAY, REPAY_HEADERS).filter(r => typeof r['金額'] === 'number' && r['金額'] > 0).map(r => ({
+    date: isDate_(r['日期']) ? Utilities.formatDate(r['日期'], zone, 'yyyy-MM-dd') : '', from: text(r['誰給']), to: text(r['給誰']),
+    amount: r['金額'], currency: r['幣別'], method: text(r['怎麼給']), items: readItems_(r['結哪幾筆'])
+  }));
+}
+
+// ----- 每天的行程 -----
+
+function ledgerPlan_() {
+  const book = SpreadsheetApp.getActive(), sheet = book.getSheetByName(BOOK.PLAN), days = {};
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  const times = sheet.getRange(2, position_(sheet, '時間'), sheet.getLastRow() - 1, 1).getDisplayValues(); // 時間讀成畫面上的文字，才不會差幾分鐘
+  readRows_(BOOK.PLAN, PLAN_HEADERS).filter(r => isDate_(r['日期'])).forEach(r => {
+    const date = Utilities.formatDate(r['日期'], book.getSpreadsheetTimeZone(), 'yyyy-MM-dd'), name = String(r['地點']).trim();
+    const day = days[date] = days[date] || { date: date, steps: [], fare: 0 };
+    day.fare += Number(r['車票']) || 0;
+    const time = /^(\d{1,2}):(\d{2})/.exec(times[r.row - 2][0].trim());
+    if (name) day.steps.push({ time: time ? time[1].padStart(2, '0') + ':' + time[2] : '', name: name, kind: 'stop' });
+  });
+  return Object.keys(days).sort().map(d => days[d]);
+}
+
+// 班次很難自己填，所以新的旅行沒有時刻表。落後時，後面的行程會照原本的間隔往後移
+function ledgerRides_() {
+  return [];
 }
 
 // 網站每次讀取前先做：補匯率，並把結果更新成最新的
@@ -485,10 +524,17 @@ function renameMember_(e) {
   replace(BOOK.REPAY, '給誰');
 }
 
-// 在「分帳消費」改大家認領的項目名稱時，把付款的訂單名稱一起改掉
+// 在「分帳消費」改項目名稱時，把付款的訂單名稱和還錢的「結哪幾筆」一起改掉
 function renameOrder_(e) {
   const sheet = e.range.getSheet();
   if (!e.oldValue || !e.value || e.range.getColumn() !== position_(sheet, '項目')) return;
+  const settled = sheet_(BOOK.REPAY), items = position_(settled, '結哪幾筆'), day = sheet.getRange(e.range.getRow(), position_(sheet, '日期')).getValue();
+  readRows_(BOOK.REPAY, REPAY_HEADERS).filter(r => r['結哪幾筆'] !== '').forEach(r => {
+    const list = readItems_(r['結哪幾筆']), hit = list.filter(v => v.item === String(e.oldValue).trim() && sameDay_(day, v.date.split('-').map(Number).join('/')));
+    if (!hit.length) return;
+    hit.forEach(v => { v.item = String(e.value).trim(); });
+    settled.getRange(r.row, items).setValue("'" + itemsText_(list));
+  });
   if (sheet.getRange(e.range.getRow(), position_(sheet, '誰先付')).getValue() !== EVERYONE) return;
   const paid = sheet_(BOOK.PAID), at = position_(paid, '訂單');
   readRows_(BOOK.PAID, PAID_HEADERS).filter(r => String(r['訂單']).trim() === String(e.oldValue).trim())

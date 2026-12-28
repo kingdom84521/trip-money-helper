@@ -19,13 +19,20 @@
 //   ledgerAddPayment_(o, p)     記某個人幫這筆訂單付了多少
 //   ledgerRemovePayment_(o, p)  刪掉一筆付款
 //   ledgerSetExtra_(o, name, extra, flag)   改某個人多出多少（extra 是 null 就清掉），並改掉「有人要多出」。name 是空的就只改標記
-//   ledgerAddRepayment_(x)      寫一筆還錢。x.settles 有值，代表剛好把那筆欠款還清
+//   ledgerRepayments_()         每一筆還錢：[{ date, from, to, amount, currency, method, items }]。items 用 readItems_ 從存起來的文字讀回來
+//   ledgerAddRepayment_(x)      寫一筆還錢。x.settles 有值，代表剛好把那筆欠款還清。x.items 是結哪幾筆，用 itemsText_ 變成文字存起來。
+//                               x.rate 有值就用這個匯率
 //   ledgerRemoveRepayment_(x)   刪掉內容一樣的最後一筆還錢
+//   ledgerPlan_()               每天的行程：[{ date, steps, fare }]。fare 是這天每個人的車票，當地的錢，沒有就是 0。不提供行程就回傳 []
+//                               steps 是 [{ time: '09:03', name, kind }]，kind 是 stop（行程）、home（飯店）或 via（路過的車站）。
+//                               知道的話再加上 stay 待幾小時、end 待到最後、rest 可以縮短、way 怎麼去下一個、min 要幾分鐘、to 和 line 是搭車到哪一站和哪一條線
+//   ledgerRides_()              時刻表：[{ date, from, to, line, type, min, times }]，沒有就回傳 []
 // 改完程式要重新部署一個版本，網站才會用到新的程式。
 
 const SITE = 'https://kingdom84521.github.io/trip-split/';
 const SITE_KEY = 'website_key'; // 通行碼。沒有通行碼的人看不到也不能記
 const PAYS = ['現金', '刷卡'];
+const ASKED = 'asked_'; // 誰記了「有人要多出」的消費，只有他可以改成沒有人要多出
 const EVERYONE = '大家認領'; // 「誰先付」是這個的時候，付了多少由每個人自己認領
 
 // 第一次使用時執行：會要求授權、準備試算表，並產生通行碼
@@ -69,7 +76,7 @@ function doGet() {
 function webLoad(key) {
   checkKey_(key);
   withLock_(ledgerRefresh_);
-  return webState_();
+  return Object.assign(webState_(), { rides: ledgerRides_() }); // 時刻表不會變，只在讀取時送
 }
 
 function webSaveExpense(key, id, data) {
@@ -95,6 +102,7 @@ function webSaveExpense(key, id, data) {
     if (each < 0) throw new Error('多出的錢加起來超過總金額了。');
     if (data.open) openOrder_(x, data, names, money);
     const row = ledgerAddExpense_(x);
+    if (x.flag) PropertiesService.getScriptProperties().setProperty(askedKey_(x), cleanText_(data.by, 40));
     return { each: each, more: more, row: row, open: x.payer === EVERYONE || x.flag }; // each 是沒有多出的人要分擔多少，more 是多出的人再加多少
   });
 }
@@ -152,6 +160,7 @@ function webClaimExtra(key, id, ref, data) {
     const all = Object.values(Object.assign({}, o.extra, { [name]: e })).reduce((sum, v) => sum + inOrder_(o, v), 0);
     if (all > o.amount) throw new Error('多出的錢加起來超過總金額了。');
     ledgerSetExtra_(o, name, e, data.more === true);
+    if (data.more !== true) forgetAsked_(o);
     return {};
   });
 }
@@ -165,11 +174,28 @@ function webUndoExtra(key, id, ref, name) {
   });
 }
 
-function webDropExtra(key, id, ref) {
+function webDropExtra(key, id, ref, by) {
   return webWrite_(key, id, () => {
-    ledgerSetExtra_(findOrder_(ref), '', null, false);
+    const o = findOrder_(ref), asked = askedBy_(o);
+    if (asked && asked !== by) throw new Error('只有' + asked + '可以改，這筆是他記的。');
+    ledgerSetExtra_(o, '', null, false);
+    forgetAsked_(o);
     return {};
   });
+}
+
+function askedKey_(o) {
+  return ASKED + [cleanDay_(o.date), o.item, o.amount].join('|');
+}
+
+// 找不到是誰記的（例如自己在試算表填的），就看是誰付的。好幾個人付的就回傳空字串，誰都可以改
+function askedBy_(o) {
+  const names = ledgerMembers_(), by = PropertiesService.getScriptProperties().getProperty(askedKey_(o));
+  return names.includes(by) ? by : names.includes(o.payer) ? o.payer : '';
+}
+
+function forgetAsked_(o) {
+  PropertiesService.getScriptProperties().deleteProperty(askedKey_(o));
 }
 
 // 拿回來改：別人已經認領過就不能刪
@@ -178,6 +204,7 @@ function webRemoveOrder(key, id, ref, by) {
     const o = findOrder_(ref);
     if (o.payments.map(p => p.name).concat(Object.keys(o.extra)).some(n => n !== by)) throw new Error('已經有別人認領了，不能刪掉。');
     ledgerRemoveOrder_(o);
+    forgetAsked_(o);
     return {};
   });
 }
@@ -190,6 +217,7 @@ function webSaveRepayment(key, id, data) {
     pick_(x.from, names);
     pick_(x.to, names);
     if (x.from === x.to) throw new Error('給錢和收錢的人不能是同一個人。');
+    if (data.by !== x.from) throw new Error('只能記自己給的錢。');
     if (!x.method) throw new Error('請填怎麼給的。');
     const currency = currencies[currencies.findIndex(c => c.name === pick_(x.currency, currencies.map(c => c.name)))];
     // 剛好還清時，用欠款原本的數字，才不會剩下零頭
@@ -198,8 +226,10 @@ function webSaveRepayment(key, id, data) {
       x.amount = debt.amounts[x.currency];
       x.settles = debt;
     }
+    const done = settleItems_(x, data.items || []);
     ledgerAddRepayment_(x);
-    return { amount: x.amount, notice: notifyPayee_(x, data.by) };
+    x.done = done;
+    return { amount: x.amount, done: done, notice: notifyPayee_(x, data.by) };
   });
 }
 
@@ -212,9 +242,98 @@ function webUndoExpense(key, id, data) {
 
 function webUndoRepayment(key, id, data) {
   return webWrite_(key, id, () => {
-    ledgerRemoveRepayment_(cleanRepayment_(data));
+    const x = cleanRepayment_(data);
+    if (data.by !== x.from) throw new Error('只有給錢的人可以取消。');
+    x.items = (data.items || []).map(v => ({ date: cleanDay_(v.date), item: cleanText_(v.item, 40), amount: Number(v.amount), currency: cleanText_(v.currency, 20) }));
+    ledgerRemoveRepayment_(x);
     return {};
   });
+}
+
+// ----- 每一筆消費還欠多少 -----
+
+// 一筆消費裡誰要給誰多少，用那筆消費的幣別。好幾個人先付的，照每個人多付的比例給
+function owes_(o, names) {
+  if (!(o.rate > 0) || !o.share.length || (o.payer !== EVERYONE && !names.includes(o.payer))) return [];
+  const net = {}, add = (n, v) => { net[n] = (net[n] || 0) + v; };
+  const more = Object.entries(o.extra).map(([n, e]) => [n, inOrder_(o, e)]);
+  const each = (o.amount - more.reduce((sum, [, v]) => sum + v, 0)) / o.share.length;
+  o.share.forEach(n => add(n, -each));
+  more.forEach(([n, v]) => add(n, -v));
+  if (o.payer === EVERYONE) o.payments.forEach(p => add(p.name, inOrder_(o, p))); else add(o.payer, o.amount);
+  const small = tiny_(o), take = Object.keys(net).filter(n => net[n] > small), all = take.reduce((sum, n) => sum + net[n], 0);
+  return Object.keys(net).filter(n => net[n] < -small).flatMap(n => take.map(t => ({ from: n, to: t, amount: -net[n] * net[t] / all })));
+}
+
+// 每一筆消費還有誰沒結清。有寫「結哪幾筆」的還錢先扣那幾筆；
+// 剩下的（沒有寫哪一筆的還錢、互相抵掉的）從最舊的開始扣，所以加起來不會超過他真正欠的錢
+function owing_(all, isOpen) {
+  const names = ledgerMembers_().filter(Boolean), currencies = ledgerOptions_().currencies, home = currencies[currencies.length - 1];
+  const lines = all.filter(o => o.date && !isOpen(o)).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.row - b.row)
+    .flatMap(o => owes_(o, names).map(x => ({ row: o.row, item: o.item, date: o.date, currency: o.currency, rate: o.rate, from: x.from, to: x.to, due: x.amount, left: x.amount, small: tiny_(o) })));
+  ledgerRepayments_().forEach(r => r.items.forEach(v => {
+    let money = v.amount;
+    lines.filter(l => l.from === r.from && l.to === r.to && l.item === v.item && l.date === v.date).forEach(l => {
+      const n = Math.min(money, l.left);
+      l.left -= n;
+      money -= n;
+    });
+  }));
+  const debts = ledgerDebts_(), value = l => l.currency === home.name ? l.left : l.left * l.rate;
+  names.forEach(n => {
+    const mine = lines.filter(l => l.from === n);
+    let over = mine.reduce((sum, l) => sum + value(l), 0) - debts.filter(d => d.from === n).reduce((sum, d) => sum + d.amounts[home.name], 0);
+    mine.filter(l => l.left > 0).forEach(l => {
+      const v = value(l), part = Math.min(over, v);
+      if (part <= 0) return;
+      l.left *= 1 - part / v;
+      over -= part;
+    });
+  });
+  return lines.map(({ small, ...l }) => Object.assign(l, { left: l.left > small ? l.left : 0 }));
+}
+
+// 把這次給的錢照順序放進選的那幾筆，回傳剛好結清的項目名稱。給得不夠時，最後一筆會留著還差的錢；給得比較多，多的從總欠款扣
+function settleItems_(x, refs) {
+  x.items = [];
+  if (!refs.length) return [];
+  const currencies = ledgerOptions_().currencies, home = currencies[currencies.length - 1];
+  const lines = owingNow_().filter(l => l.from === x.from && l.to === x.to && l.left > 0);
+  const picked = refs.map(ref => {
+    const same = l => l.item === ref.item && l.date === ref.date, l = lines.find(v => v.row === ref.row && same(v)) || lines.find(same);
+    if (!l) throw new Error('「' + ref.item + '」已經結清或改過了，請重新整理。');
+    return l;
+  });
+  const there = l => l.currency === home.name ? l.left / l.rate : l.left, here = l => l.currency === home.name ? l.left : l.left * l.rate;
+  const need = l => x.currency === home.name ? here(l) : there(l);
+  const total = picked.reduce((sum, l) => sum + need(l), 0), small = 0.5 / 10 ** currencies.find(c => c.name === x.currency).digits;
+  if (!x.settles && Math.abs(total - x.amount) <= small * 1.01) x.amount = total; // 畫面上的數字是四捨五入的
+  let rest = x.amount, value = 0;
+  const done = [];
+  picked.forEach(l => {
+    const n = need(l), part = rest >= n - small ? 1 : Math.max(0, rest) / n;
+    if (part <= 0) return;
+    rest = Math.max(0, rest - n * part);
+    value += (x.currency === home.name ? there(l) : here(l)) * part;
+    x.items.push({ date: l.date, item: l.item, amount: Math.round(l.left * part * 100) / 100, currency: l.currency });
+    if (part === 1) done.push(l.item);
+  });
+  if (currencies.length > 1 && !x.settles) { // 每一筆用自己那天的匯率，合起來的匯率寫在這筆還錢上
+    const now = rest > small ? ledgerRate_({ date: x.date, currency: currencies[0].name, pay: PAYS[0] }) : 0;
+    if (rest <= small) x.rate = x.currency === home.name ? x.amount / value : value / x.amount;
+    else if (now) x.rate = x.currency === home.name ? x.amount / (value + rest / now) : (value + rest * now) / x.amount;
+  }
+  return done;
+}
+
+// 結哪幾筆存成文字，一行一筆：「2027/2/21 拉麵晚餐 1,200 日圓」
+function itemsText_(items) {
+  return (items || []).map(v => v.date.split('-').map(Number).join('/') + ' ' + v.item + ' ' + Number(v.amount).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ' + v.currency).join('\n');
+}
+
+function readItems_(text) {
+  return String(text).split('\n').map(line => /^(\d{4})\/(\d{1,2})\/(\d{1,2}) (.+) ([\d,]+(?:\.\d+)?) (\S+)$/.exec(line.trim())).filter(Boolean)
+    .map(m => ({ date: m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0'), item: m[4], amount: Number(m[5].replace(/,/g, '')), currency: m[6] }));
 }
 
 // ----- 共用 -----
@@ -282,17 +401,34 @@ function isOpen_(o) {
   return o.flag || left_(o) > tiny_(o);
 }
 
+// 每一列消費是不是還沒分攤。只有這裡面有的才是開放訂單
+function openRows_(all) {
+  return Object.fromEntries(ledgerOrders_(all).map(o => [o.row, isOpen_(o)]));
+}
+
+function owingNow_() {
+  const all = ledgerExpenses_(), open = openRows_(all);
+  return owing_(all, o => isWaiting_(o, open));
+}
+
+function isWaiting_(o, open) {
+  return o.row in open ? open[o.row] : !o.payer || o.payer === EVERYONE || o.flag;
+}
+
 function webState_() {
-  const all = ledgerExpenses_();
-  const orders = ledgerOrders_(all).map(o => Object.assign({ left: Math.max(0, left_(o)), open: isOpen_(o) }, o));
-  const open = Object.fromEntries(orders.map(o => [o.row, o.open]));
+  const all = ledgerExpenses_(), open = openRows_(all);
+  const orders = ledgerOrders_(all).map(o => Object.assign({ left: Math.max(0, left_(o)), open: open[o.row], by: o.flag ? askedBy_(o) : '' }, o));
+  const waiting = o => isWaiting_(o, open);
   return Object.assign({
     title: SpreadsheetApp.getActive().getName(),
     names: ledgerMembers_().filter(Boolean),
     debts: ledgerDebts_(),
     orders: orders,
     // 「我的花費」用這個知道自己付了多少、分擔多少。open 是 true 代表還沒分攤
-    spends: all.filter(o => o.date && o.share.length).map(o => Object.assign({}, o, { open: o.row in open ? open[o.row] : !o.payer || o.payer === EVERYONE || o.flag })),
+    spends: all.filter(o => o.date && o.share.length).map(o => Object.assign({}, o, { open: waiting(o) })),
+    owing: owing_(all, waiting),
+    repays: ledgerRepayments_(),
+    plan: ledgerPlan_(),
     pushKey: PropertiesService.getScriptProperties().getProperty(PUSH.PUBLIC) || ''
   }, ledgerOptions_(), ledgerRates_());
 }
@@ -337,6 +473,11 @@ function cleanDate_(value) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value));
   if (!m) throw new Error('請選哪一天。');
   return m[1] + '/' + Number(m[2]) + '/' + Number(m[3]);
+}
+
+// 同一天的兩種寫法（2027-02-21、2027/2/21）都變成 2027-02-21
+function cleanDay_(value) {
+  return String(value).split(/[-/]/).map(n => n.padStart(2, '0')).join('-');
 }
 
 function isDate_(value) {
