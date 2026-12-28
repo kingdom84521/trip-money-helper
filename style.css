@@ -155,3 +155,9 @@ a.small{display:flex;align-items:center;justify-content:center;text-decoration:n
 .past .about{color:#46556e}
 .errand{padding:10px 12px;border-radius:10px;background:#eef3fa;display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left}
 .back-link{flex:none;white-space:nowrap}
+.thumb{flex:none;width:52px;height:52px;border-radius:10px;object-fit:cover;background:#dfe8f3}
+.thumb+span{flex:1;min-width:0}
+.line>button+div{flex:1}
+.photos{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.shot{display:block;width:96px;height:96px;border-radius:12px;object-fit:cover;background:#dfe8f3}
+.whole{width:100%;border-radius:14px;background:#dfe8f3}

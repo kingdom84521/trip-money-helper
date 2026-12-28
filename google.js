@@ -82,6 +82,7 @@ async function api(url, method, body) {
 // 檔案上有看不見的標記（appProperties）：trip 是哪一團，公開的後面多一個 OPEN；was 是變成一起的團之前的代號。
 const OPEN = ':open';
 let file = '', listed = false, settled = {}; // 正在同步的那一份；這次打開網頁有沒有找過檔案；每一團上次同步時的內容
+let seen = {}; // 每一份試算表有哪些分頁。記著就不用每次都先問一次
 const props = (trip, was) => ({ tripSplit: 'solo', trip, ...(was && { was }) });
 const newFile = (name, appProperties) => api(DRIVE + 'files?fields=id', 'POST', { name, mimeType: 'application/vnd.google-apps.spreadsheet', appProperties }).then(f => f.id);
 const setFile = (id, body) => api(DRIVE + 'files/' + id + '?fields=id', 'PATCH', body);
@@ -163,6 +164,7 @@ async function movePlan(t, book) {
 async function takeTurn(id, tabs) {
   const was = Object.keys(link.turned || {}).find(k => link.turned[k] === id);
   if (!was) return;
+  delete seen[file];
   const own = tabs.filter(t => t.about && String(t.about.id).split(':')[0] === was), work = [];
   own.forEach(t => {
     const part = String(t.about.id).split(':')[1], about = { id: id + (part ? ':' + part : '') };
@@ -173,6 +175,7 @@ async function takeTurn(id, tabs) {
   if (work.length) await change(work);
   await setFile(file, { appProperties: props(id, was) });
   if (link.files[was + OPEN]) await setFile(link.files[was + OPEN], { appProperties: props(id + ':group') });
+  if ((link.folders || {})[was]) { await setFile(link.folders[was], { appProperties: { photos: id } }); link.folders[id] = link.folders[was]; delete link.folders[was]; }
   delete link.files[was + OPEN];
   delete link.turned[was]; saveLink();
 }
@@ -186,6 +189,26 @@ async function readTabs() {
     return { sheet: s.properties.sheetId, title: s.properties.title, height: s.properties.gridProperties.rowCount, about, mark: about && mark.metadataId };
   });
 }
+// 一次讀完一份試算表裡所有網站的分頁，內容放在每一頁的 rows。
+// 所有使用者共用同一個讀取次數的上限，所以平常每一份只讀一次。分頁多了、少了，才重新問有哪些分頁
+async function readFile() {
+  for (const fresh of seen[file] ? [false, true] : [true]) {
+    const tabs = fresh ? await readTabs() : seen[file], ours = tabs.filter(t => t.about);
+    if (fresh && !ours.length) return tabs;
+    const find = more => ({ developerMetadataLookup: more });
+    const { valueRanges = [] } = await api(SHEETS + file + '/values:batchGetByDataFilter', 'POST', {
+      valueRenderOption: 'UNFORMATTED_VALUE', dataFilters: [find({ metadataKey: GOOGLE.MARK })].concat(ours.map(t => find({ metadataId: t.mark }))) });
+    const got = valueRanges.map(({ valueRange, dataFilters = [] }) => {
+      const at = /^(.*)!A1:[A-Z]+(\d+)$/.exec(valueRange.range), marks = dataFilters.map(f => (f.developerMetadataLookup || {}).metadataId);
+      return { tab: ours.find(t => marks.includes(t.mark)), at, rows: valueRange.values || [] };
+    });
+    if (got.length !== ours.length || got.some(g => !g.tab || !g.at) || new Set(got.map(g => g.tab)).size !== ours.length) continue;
+    got.forEach(g => Object.assign(g.tab, { title: g.at[1].replace(/^'(.*)'$/, '$1').replace(/''/g, "'"), height: Number(g.at[2]), rows: g.rows }));
+    return (seen[file] = tabs);
+  }
+  delete seen[file];
+  throw Object.assign(new Error('Google 試算表暫時沒有回應，等一下會再試。'), { again: true });
+}
 const rangeOf = tab => "'" + tab.title.replace(/'/g, "''") + "'!";
 const readRows = async tab => (await api(SHEETS + file + '/values/' + encodeURIComponent(rangeOf(tab) + 'A1:AZ') + '?valueRenderOption=UNFORMATTED_VALUE')).values || [];
 const markTab = (sheetId, about) => ({ createDeveloperMetadata: { developerMetadata: { metadataKey: GOOGLE.MARK, metadataValue: JSON.stringify(about), location: { sheetId }, visibility: 'DOCUMENT' } } });
@@ -193,7 +216,8 @@ const headCell = t => ({ userEnteredValue: { stringValue: t }, userEnteredFormat
 // 找這一團的分頁，沒有就建一個。回傳 { tab, rows, old }
 async function prepareTab(tabs, title, about, headers, main) {
   const found = tabs.find(t => t.about && t.about.id === about.id);
-  if (found) return { tab: found, rows: await readRows(found) };
+  if (found) return { tab: found, rows: found.rows || await readRows(found) };
+  delete seen[file]; // 要多一個分頁，下次重新問
   let name = title, n = 1;
   while (tabs.some(t => t.title === name)) name = title + ' ' + ++n;
   const first = tabs.find(t => t.sheet === 0 && !t.about), rows = first ? await readRows(first) : [];
@@ -227,9 +251,11 @@ async function syncSheet(book) {
   if (syncing || !link.token || tokenLeft() < 10000) return false;
   syncing = true;
   try {
+    try { await book.before(); } catch (e) { if (e.status === 401) throw e; } // 圖片存不上去，不影響其他的紀錄
     // 剛建立的試算表，Google 有時候要過幾秒才準備好，所以先自己再試幾次。每次都從頭讀，不會重複寫
     for (let wait = 1000; ; wait *= 2) {
       try { return await syncOnce(book); } catch (e) {
+        seen = {}; // 可能寫到一半
         if (!e.again || wait > 8000 || !navigator.onLine) throw e;
         await new Promise(ok => setTimeout(ok, wait));
       }
@@ -251,6 +277,7 @@ async function syncOnce(book) {
   for (const id of (link.gone || []).flatMap(x => [x, x + OPEN])) { // 刪掉的團，把它的試算表丟到垃圾桶，30 天內還救得回來
     if (link.files[id]) await setFile(link.files[id], { trashed: true });
     delete link.files[id];
+    if ((link.folders || {})[id]) { await setFile(link.folders[id], { trashed: true }); delete link.folders[id]; }
   }
   link.gone = [];
   for (const t of book.trips()) {
@@ -270,7 +297,7 @@ async function syncOnce(book) {
         }
       }
       file = link.files[key];
-      const tabs = await readTabs();
+      const tabs = await readFile();
       if (!open) await takeTurn(id, tabs);
       for (const page of pagesIn(t, open)) await syncTab(page, book.loaded(t), tabs, removed);
       if (!open) await addOverview(t, book, tabs);
@@ -286,6 +313,7 @@ async function syncOnce(book) {
 async function addOverview(t, book, tabs) {
   const key = t.id + ':overview', id = book.idOf(t) + ':overview', there = tabs.find(x => x.about && x.about.id === id);
   if (there || link.tabs[key]) { if (there) link.tabs[key] = { sheet: there.sheet }; return; }
+  delete seen[file];
   const heads = {}, of = part => tabs.find(x => x.about && x.about.id === book.idOf(t) + part);
   for (const part of ['', ':buy']) heads[part] = ((await readRows(of(part)))[0] || []).map(String);
   let title = '總覽', n = 1;

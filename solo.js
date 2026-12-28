@@ -127,6 +127,7 @@ function newer(list, found, t) {
 const SPEND_PAGE = { key: '', title: '', headers: () => [...new Set(COLUMNS())], lines: sheetLines, bring: (found, t) => { records = newer(records, found.filter(r => r.date), t); saveRecords(); } };
 // google.js 用這些知道有哪些團、每一團要寫什麼。每一團有三頁：我的花費、行程、代購，各是一個分頁
 const BOOK = {
+  before: () => syncPhotos(), // 先存圖片，試算表才有圖片的網址
   trips: () => myTrips().filter(t => !t.local), // local 是選了只存在手機的，或是還沒選的
   pages: t => [SPEND_PAGE, t.solo ? SHEET_PLAN_PAGE : PLAN_PAGE, BUY_PAGE].map(p => ({
     always: t.solo || p.key !== 'plan', open: Boolean(p.open), read: p.read && ((...args) => p.read(t, ...args)), // 「只有我」的團，開團時就把分頁都建好
@@ -167,7 +168,7 @@ setInterval(() => {
   if (document.hidden || !connected()) return;
   const text = JSON.stringify([records, plans, buys, link.removed, link.gone, myTrips().map(t => [t.title, stateOf(t).spends])]);
   // 只有自己的團，行程可能在試算表改過，所以每次都讀
-  if (text === synced && !(trip && trip.solo)) { if (view === 'solo') draw(true); return; }
+  if (text === synced && !(trip && trip.solo) && !waitingPhotos().length) { if (view === 'solo') draw(true); return; }
   syncNow().then(ok => { if (ok) synced = text; });
 }, 60000);
 // 連接，並且把現在這一團存到自己的試算表。then 是連好之後要去的地方
