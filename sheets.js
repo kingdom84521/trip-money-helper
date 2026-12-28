@@ -42,7 +42,7 @@ const GOT_PAGE = {
   key: 'got', title: '代購收款', headers: () => ['日期', '誰', '金額', '幣別'],
   lines: () => ofKind('got').map(b => ({ id: b.id, cells: { 日期: b.date, 誰: b.who, 金額: num(b.amount), 幣別: b.currency, ...backup(b) } })), bring: bringBuys
 };
-const PAGES = t => [SPEND_PAGE, t.solo ? SHEET_PLAN_PAGE : PLAN_PAGE, WISH_PAGE, OWE_PAGE, TAX_PAGE, FEE_PAGE, GOT_PAGE];
+const PAGES = t => [SPEND_PAGE, WISH_PAGE, OWE_PAGE, TAX_PAGE, FEE_PAGE, GOT_PAGE].concat(t.solo ? SHEET_PLAN_PAGE : []);
 const ALWAYS = ['', 'buy', 'owe']; // 開檔案時就建好，其他的有資料才建
 
 // 總覽的公式。col 找欄位在哪一欄，from 是分頁的名稱，沒有那一頁就是空的
@@ -69,6 +69,5 @@ function overviewFormulas(t, col, from) {
 function bringOld(found) {
   const t = {}, of = test => found.filter(x => x && x.trip && test(x));
   records = newer(records, of(x => x.date && !x.kind && 'item' in x), t); saveRecords();
-  plans = newer(plans, of(x => !x.kind && 'name' in x && !('item' in x) && x.own !== false), t); savePlans();
   bringBuys(of(x => x.kind), t);
 }

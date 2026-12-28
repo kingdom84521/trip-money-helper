@@ -1,12 +1,7 @@
 // 行程：每天經過的每一個點，包含車站，照順序一個一個列出來。
-// 行程是大家共用的，由那趟旅行的試算表提供（data.plan）。自己加的行程只有自己看得到，存在這支手機並同步到自己的試算表。
+// 行程是大家共用的，由那趟旅行的試算表提供（data.plan），只有自己的團就是自己的試算表。這裡只負責看和打勾，要改行程就改試算表。
 // 這裡不用填金額：每一筆消費會記是在哪一站花的（stop），那一站就會出現花了多少。還沒花的只有代購有，是代購的預期小計。
-// 自己加的一個行程是 { id, trip, date, time, name, at }
-let plans = parsed('split_plans', []).filter(p => p.own !== false), dayAt = '', stopAt = null;
-const plansHere = () => plans.filter(p => p.trip === trip.id);
-const savePlans = () => store.set('split_plans', JSON.stringify(plans));
-function putPlan(p) { p.at = Date.now(); plans = plans.filter(x => x.id !== p.id).concat(p); savePlans(); }
-function dropPlan(id) { plans = plans.filter(x => x.id !== id); savePlans(); link.removed = (link.removed || []).concat(id); saveLink(); if (data.plan && trip.solo) keepPlan(trip, data.plan.map(d => ({ ...d, steps: d.steps.filter(s => s.id !== id) })).filter(d => d.steps.length)); }
+let dayAt = '', stopAt = null;
 
 // 換成當地的錢。沒有匯率就回傳 0
 const local = (n, currency, rate) => (currency === foreign() ? n : (rate || data.rates['現金']) ? n / (rate || data.rates['現金']) : 0);
@@ -15,24 +10,14 @@ const costOf = e => { const m = both(e.share === null ? e.paid : e.share, e.curr
 const costOn = date => entries().filter(e => e.date === date).reduce((t, e) => t + costOf(e), 0);
 
 function allDays() {
-  const list = (data.plan || []).map(d => d.date).concat(plansHere().map(p => p.date), itemsHere().map(b => b.date).filter(Boolean));
+  const list = (data.plan || []).map(d => d.date).concat(itemsHere().map(b => b.date).filter(Boolean));
   if (!list.length || trip.solo) list.push(...entries().map(e => e.date), today());
   return [...new Set(list)].sort();
 }
-// 大家的行程。同一天經過兩次的地方，key 後面加（第 2 次），記消費時才分得出來
-function stepsOf(date) {
+// 這天的每一個點。同一天經過兩次的地方，key 後面加（第 2 次），記消費時才分得出來
+function pointsOf(date) {
   const seen = {}, shared = (data.plan || []).find(d => d.date === date) || {};
   return (shared.steps || []).map((s, i, all) => { const label = s.label || s.name, n = seen[label] = (seen[label] || 0) + 1; return { ...s, label, next: (all[i + 1] || {}).name, key: label + (n > 1 ? '（第 ' + n + ' 次）' : '') }; });
-}
-// 這天的每一個點：大家的，加上自己加的，照時間排
-function pointsOf(date) {
-  const list = stepsOf(date);
-  const there = (data.plan || []).flatMap(d => d.steps.map(s => s.id)); // 已經寫進試算表的，以試算表為準
-  plansHere().filter(p => p.date === date && !there.includes(p.id) && !list.some(s => s.key === p.name)).forEach(p => {
-    const at = p.time ? list.findIndex(s => s.time > p.time) : -1;
-    list.splice(at < 0 ? list.length : at, 0, { time: p.time || '', label: p.name, key: p.name, name: p.name, kind: 'stop', own: true, id: p.id });
-  });
-  return list;
 }
 const usedAt = (date, key) => entries().filter(e => e.date === date && e.stop === key);
 const buysAt = (date, key) => itemsHere().filter(b => b.date === date && b.stop === key);
@@ -65,8 +50,8 @@ function pointLines(p, t) {
 function dayView() {
   const days = allDays();
   if (!days.includes(dayAt)) dayAt = days.includes(today()) ? today() : days[0];
-  const points = pointsOf(dayAt), steps = points.filter(p => !p.own), marks = marksOf(dayAt), live = dayAt === today(), times = pace(dayAt, steps, marks, live && following === dayAt ? nowMin() : null);
-  const buys = itemsHere().filter(b => b.date === dayAt), loose = buys.filter(b => !points.some(p => p.key === b.stop)), wait = buys.filter(toBuy), at = dayAt;
+  const steps = pointsOf(dayAt), marks = marksOf(dayAt), live = dayAt === today(), times = pace(dayAt, steps, marks, live && following === dayAt ? nowMin() : null);
+  const buys = itemsHere().filter(b => b.date === dayAt), loose = buys.filter(b => !steps.some(p => p.key === b.stop)), wait = buys.filter(toBuy), at = dayAt;
   const strip = h('div', { class: 'days' }, days.map(d => { const [y, m, n] = d.split('-').map(Number);
     return h('button', { type: 'button', 'aria-pressed': String(d === dayAt), 'aria-label': m + '月' + n + '日', onclick: () => { dayAt = d; draw(); } }, h('b', {}, days.length > 1 && days.some(x => x.slice(0, 7) !== d.slice(0, 7)) ? m + '/' + n : n), h('span', {}, '日一二三四五六'[new Date(y, m - 1, n).getDay()])); }));
   const buy = b => h('button', { type: 'button', class: 'errand', ...pressBuy(b) }, thumb(b), h('span', {}, '幫' + b.who + '買' + b.name + howMany(b) + (wishText(b) ? '，' + wishText(b) : '')),
@@ -88,9 +73,8 @@ function dayView() {
   return [tripHead('day'), strip,
     h('div', { class: 'sums' }, h('button', { type: 'button', class: 'small', onclick: () => openCosts(at) }, '這天花了 ' + localMoney(costOn(dayAt))),
       buys.length > 0 && h('button', { type: 'button', class: 'small', onclick: () => solo('buy') }, wait.length ? '代購預期 ' + localMoney(wait.reduce((n, b) => n + itemCost(b), 0)) : '代購都買了')),
-    h('main', { class: 'tight' }, errorBox(), !points.length && h('p', { class: 'note' }, '這天還沒有行程。'), planLink(), lateBox(steps, marks, times, live), points.map(point),
-      loose.length > 0 && [h('h2', {}, '還沒決定在哪裡買'), loose.map(buy)],
-      h('button', { type: 'button', class: 'link', onclick: () => openStop(null) }, '加一個行程')),
+    h('main', { class: 'tight' }, errorBox(), !steps.length && h('p', { class: 'note' }, '這天還沒有行程。'), planLink(), lateBox(steps, marks, times, live), steps.map(point),
+      loose.length > 0 && [h('h2', {}, '還沒決定在哪裡買'), loose.map(buy)]),
     h('footer', {}, h('button', { type: 'button', class: 'go half', disabled: busy, onclick: () => spendAt(live ? stopNow() : '') }, '記一筆'))];
 }
 // 只有自己的團，行程寫在自己的試算表裡，可以直接打開來填
@@ -116,65 +100,39 @@ function openDay(date) { dayAt = date; toTab('day'); }
 
 // ----- 這一站：怎麼走、在這裡花的、要幫別人買的 -----
 function openStop(p) {
-  stopAt = p ? { date: dayAt, key: p.key } : { fresh: true, id: newId(), date: dayAt, time: '', name: '' };
+  stopAt = { date: dayAt, key: p.key };
   solo('stop');
 }
 function stopView() {
   const f = stopAt;
-  if (f.fresh) return newStopView(f);
   const p = pointsOf(f.date).find(x => x.key === f.key);
   if (!p) return [h('header', {}, h('h1', { class: 'title' }, f.key), backLink()), h('main', {}, h('p', { class: 'note' }, '行程已經改過，找不到這一站了。'))];
-  const steps = stepsOf(f.date), t = p.own ? null : pace(f.date, steps, marksOf(f.date), f.date === today() && following === f.date ? nowMin() : null)[steps.findIndex(s => s.key === p.key)];
+  const steps = pointsOf(f.date), t = pace(f.date, steps, marksOf(f.date), f.date === today() && following === f.date ? nowMin() : null)[steps.findIndex(s => s.key === p.key)];
   const used = usedAt(f.date, p.key), buys = buysAt(f.date, p.key), lines = pointLines(p, t);
   const row = (name, sub, right, press, shot) => h('button', { type: 'button', class: 'row done-order', ...(typeof press === 'function' ? { onclick: press } : press) }, shot, h('span', {}, h('b', {}, name), h('span', { class: 'muted' }, sub)), h('b', { class: 'amount' }, right));
-  const map = p.map || (p.own ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(p.label) : '');
   const out = (text, href) => href && h('a', { class: 'small', href, target: '_blank', rel: 'noopener' }, text);
   return [h('header', {}, h('h1', { class: 'title' }, p.label), backLink()),
     h('main', {}, errorBox(), h('section', { class: 'box' }, h('b', {}, day(f.date) + ' ' + (p.time || '時間還沒決定')), lines.map(x => h('p', {}, x)),
-      (map || p.info) && h('div', { class: 'pair' }, out('地圖', map), out('查班次', p.info))),
+      (p.map || p.info) && h('div', { class: 'pair' }, out('地圖', p.map), out('查班次', p.info))),
       used.length > 0 && field('在這裡花的', used.map(e => row(e.item || '還沒填名稱', e.split ? '總共 ' + money(e.amount, e.currency) : e.pay, localMoney(costOf(e)), () => openEntry(e)))),
-      buys.length > 0 && field('要幫別人買的' + holdHint(buys), buys.map(b => [row(b.name + howMany(b), [b.who, wishText(b)].filter(Boolean).join('，'), b.none ? '都沒有賣' : (num(b.real) ? '花了 ' : '預期 ') + localMoney(itemCost(b)), pressBuy(b), thumb(b)), ...otherWishes(b)])),
-      (p.own || p.id) && h('button', { type: 'button', class: 'link danger', onclick: () => { if (!sure) { sure = true; draw(true); return; } dropPlan(p.id); leave(); } }, sure ? '確定刪掉' : '刪掉這個行程')),
+      buys.length > 0 && field('要幫別人買的' + holdHint(buys), buys.map(b => [row(b.name + howMany(b), [b.who, wishText(b)].filter(Boolean).join('，'), b.none ? '都沒有賣' : (num(b.real) ? '花了 ' : '預期 ') + localMoney(itemCost(b)), pressBuy(b), thumb(b)), ...otherWishes(b)]))),
     h('footer', {}, h('button', { type: 'button', class: 'half back', onclick: () => openBuy(null, p.key) }, '加一樣代購'), h('button', { type: 'button', class: 'go half', disabled: busy, onclick: () => spendAt(p.key) }, '記一筆'))];
 }
-function newStopView(f) {
-  return [h('header', {}, h('h1', {}, '加一個行程'), backLink()),
-    h('main', {}, errorBox(), plain('where', '去哪裡', f.name, v => { f.name = v; }),
-      h('div', { class: 'grid', style: 'grid-template-columns:repeat(2,minmax(0,1fr))' }, dateField(f), plain('time', '幾點（選填）', f.time, v => { f.time = v; }, { type: 'time' }))),
-    h('footer', {}, h('button', { type: 'button', class: 'go half', onclick: () => {
-      const name = f.name.replace(/\s+/g, ' ').trim();
-      error = !name ? '請填去哪裡。' : !f.date ? '請選哪一天。' : pointsOf(f.date).some(s => s.key === name) ? '這天已經有「' + name + '」了。' : '';
-      if (error) { draw(true); return; }
-      putPlan({ id: f.id, trip: trip.id, date: f.date, time: f.time, name });
-      dayAt = f.date;
-      renew(); leave();
-    } }, '記下來'))];
-}
-
-const PLAN_PAGE = {
-  key: 'plan', title: '自己加的行程', headers: () => ['日期', '時間', '去哪裡'],
-  lines: () => plansHere().map(p => ({ id: p.id, cells: { 日期: p.date, 時間: p.time || '', 去哪裡: p.name, [GOOGLE.BACKUP]: JSON.stringify(p) } })),
-  bring: (found, t) => { plans = newer(plans, found.filter(p => p.own !== false), t); savePlans(); }
-};
-
 // 「只有我」的團：行程就寫在自己的試算表，欄位跟一起的團的「分帳行程」一樣。在試算表填的、改的、刪的，每次同步都會讀回來
 const SHEET_PLAN_PAGE = {
-  ...PLAN_PAGE, title: '行程', open: true, headers: () => ['日期', '時間', '地點', '待幾小時', '怎麼去下一站', '要幾分鐘', '備註', '雨天備案', '地圖', '查班次'],
-  lines: () => plansHere().map(p => ({ id: p.id, cells: { 日期: p.date, 時間: p.time || '', 地點: p.name, [GOOGLE.BACKUP]: JSON.stringify(p) } })),
-  read: (t, names, rows, before) => {
-    const days = {}, ids = [];
+  key: 'plan', title: '行程', open: true, headers: () => ['日期', '時間', '地點', '待幾小時', '怎麼去下一站', '要幾分鐘', '備註', '雨天備案', '地圖', '查班次'],
+  lines: () => [], // 只讀不寫
+  read: (t, names, rows) => {
+    const days = {};
     rows.forEach(r => {
       const at = n => { const v = r[names.indexOf(n)]; return v === undefined || v === null ? '' : v; }, text = n => String(at(n)).trim();
-      const id = text(GOOGLE.ID), date = sheetDate(at('日期')), label = text('地點');
-      if (id) ids.push(id);
-      if (!date || !label || (link.removed || []).includes(id)) return;
-      const list = days[date] = days[date] || [], time = sheetTime(at('時間'));
+      const date = sheetDate(at('日期')), label = text('地點');
+      if (!date || !label) return;
+      const time = sheetTime(at('時間'));
       const station = /^(.+) \([^)]*[站場]\)$/.exec(label), step = { time, label, name: station ? station[1] : label, kind: station ? 'via' : 'stop', ...(/休息/.test(label) && { rest: true }), stay: Number(at('待幾小時')) || 0, way: text('怎麼去下一站'), min: at('要幾分鐘') === '' ? null : Number(at('要幾分鐘')) || 0,
-        note: text('備註'), rain: text('雨天備案'), map: text('地圖'), info: text('查班次'), ...(id && { id }) };
-      const later = id && time ? list.findIndex(s => s.time > time) : -1; // 用手機加的會寫在最下面，照時間插進去
-      list.splice(later < 0 ? list.length : later, 0, step);
+        note: text('備註'), rain: text('雨天備案'), map: text('地圖'), info: text('查班次') };
+      (days[date] = days[date] || []).push(step);
     });
-    plans = plans.filter(p => p.trip !== t.id || ids.includes(p.id) || !before.includes(p.id)); savePlans(); // 在試算表刪掉的
     keepPlan(t, Object.keys(days).sort().map(date => ({ date, steps: days[date] })));
   }
 };

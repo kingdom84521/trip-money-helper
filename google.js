@@ -301,7 +301,7 @@ async function syncTab(page, loaded, tabs, removed) {
   const rowOf = {};
   rows.forEach((r, i) => { if (i && r[idAt]) rowOf[r[idAt]] = i + 1; });
   const before = (link.tabs[page.key] || {}).sent || {};
-  if (page.read) page.read(names, rows.slice(1), Object.keys(before));
+  if (page.read) page.read(names, rows.slice(1)); // 只讀不寫，下面就沒有事要做
   const lines = page.lines(), writes = [], sent = {};
   // 要緊接在某一列下面的，先插入空白的一列
   const gaps = [];
@@ -327,7 +327,7 @@ async function syncTab(page, loaded, tabs, removed) {
   if (next > tab.height) await change([{ appendDimension: { sheetId, dimension: 'ROWS', length: next - tab.height + 200 } }]);
   if (writes.length) await api(SHEETS + file + '/values:batchUpdate', 'POST', { valueInputOption: 'USER_ENTERED', data: writes });
   // 刪掉的、換到別團的、團裡已經沒有的
-  const extra = removed.concat(Object.keys(before).filter(id => !(id in sent) && (loaded || !id.startsWith('g:'))));
+  const extra = page.read ? [] : removed.concat(Object.keys(before).filter(id => !(id in sent) && (loaded || !id.startsWith('g:'))));
   const drop = [...new Set(extra)].map(id => rowOf[id]).filter(Boolean).sort((a, b) => b - a);
   if (drop.length) await change(drop.map(r => ({ deleteDimension: { range: { sheetId, dimension: 'ROWS', startIndex: r - 1, endIndex: r } } })));
   link.tabs[page.key] = { sheet: sheetId, sent, headers: page.headers };
