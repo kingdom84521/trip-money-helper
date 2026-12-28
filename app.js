@@ -176,6 +176,15 @@ function shares(o) {
 const orders = () => data.orders || [];
 const sameOrder = (a, b) => a.item === b.item && a.date === b.date && a.amount === b.amount;
 const findOrder = ref => [orders(), data.spends || []].flatMap(list => [list.find(o => o.row === ref.row && sameOrder(o, ref)), list.find(o => sameOrder(o, ref))]).find(Boolean);
+// 只有圖示的按鈕，name 給看不到畫面的人聽
+const ICONS = { share: 'M12 15V4M8 7.5 12 3.5l4 4M7 11H5.5v9.5h13V11H17' };
+function iconButton(icon, name, onclick) {
+  const space = 'http://www.w3.org/2000/svg', svg = document.createElementNS(space, 'svg'), path = document.createElementNS(space, 'path');
+  Object.entries({ viewBox: '0 0 24 24', width: 24, height: 24, fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }).forEach(([k, v]) => svg.setAttribute(k, v));
+  path.setAttribute('d', ICONS[icon]);
+  svg.append(path);
+  return h('button', { type: 'button', class: 'icon', 'aria-label': name, title: name, disabled: busy, onclick }, svg);
+}
 // ----- 每一筆消費還欠多少，由試算表那邊算好（見 README 的 owing） -----
 const owing = () => data.owing || [];
 const owingOf = o => owing().filter(l => l.row === o.row && l.item === o.item && l.date === o.date);
@@ -470,10 +479,9 @@ function debtsView() {
     if (own.some(l => l.left)) return h('span', { class: 'tag' }, '你要給 ' + money(own.reduce((t, l) => t + l.left, 0), o.currency));
     return !own.length && !lines.some(l => l.to === me) ? null : get.length ? h('span', { class: 'tag' }, get.length + ' 個人沒結清') : h('span', { class: 'tag calm' }, '已結清');
   };
-  const pending = o => h('section', { class: 'box ask' }, h('div', { class: 'line' }, h('b', {}, o.item), h('b', {}, money(o.amount, o.currency))),
+  const pending = o => h('button', { type: 'button', class: 'box ask', onclick: () => showOrder(o) }, h('span', { class: 'line' }, h('b', {}, o.item), h('b', {}, money(o.amount, o.currency))),
     h('div', { class: 'bar dark', 'aria-hidden': 'true' }, h('div', { style: 'width:' + Math.max(0, Math.min(100, 100 - o.left / o.amount * 100)) + '%' })),
-    h('div', { class: 'tags' }, o.left > orderTiny(o) && h('span', { class: 'tag' }, '還差 ' + money(o.left, o.currency)), o.flag && h('span', { class: 'tag' }, '多出待認領')),
-    h('button', { type: 'button', class: 'small solid-go', 'aria-label': '認領' + o.item, onclick: () => showOrder(o) }, '認領'));
+    h('div', { class: 'tags' }, o.left > orderTiny(o) && h('span', { class: 'tag' }, '還差 ' + money(o.left, o.currency)), o.flag && h('span', { class: 'tag' }, '多出待認領')));
   return [tripHead('debts'),
     waiting.length > 0 && h('div', { class: 'waiting' }, h('h2', {}, '待認領'), waiting.map(pending), h('h2', {}, '欠款')),
     mine.map(d => h('section', { class: 'card', style: 'margin-bottom:12px;gap:12px' }, amount('你還要給' + d.to, d),

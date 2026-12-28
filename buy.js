@@ -72,7 +72,7 @@ function buyView() {
 function buyerView() {
   const p = buyers().find(x => x.who === buyerAt);
   if (!p) return [h('header', {}, h('h1', {}, buyerAt), backLink()), h('main', {}, h('p', { class: 'note' }, '已經沒有要跟' + buyerAt + '收的錢了。'))];
-  const line = (name, sub, right, shot) => h('div', { class: 'line' }, shot, h('div', {}, h('b', {}, name), sub && h('div', { class: 'muted' }, sub)), h('b', { class: 'amount' }, right));
+  const line = (name, sub, right, onclick, shot) => h(onclick ? 'button' : 'div', { class: 'line', ...(onclick && { type: 'button', onclick }) }, shot, h('span', {}, h('b', {}, name), sub && h('span', { class: 'muted' }, sub)), h('b', { class: 'amount' }, right));
   const done = settledUp(p);
   return [h('header', {}, h('h1', {}, p.who), backLink()),
     h('section', { class: 'card' }, h('p', {}, done ? '已經跟' + p.who + '收了' : '要跟' + p.who + '收'), h('p', { class: 'big' }, fmt(done ? p.total : p.left, foreign()), h('small', {}, unit(foreign()))),
@@ -80,8 +80,8 @@ function buyerView() {
       done ? h('button', { type: 'button', class: 'outline', onclick: () => { p.got.forEach(b => dropBuy(b.id)); draw(true); } }, '還沒收到')
         : p.left > tiny(foreign()) && h('button', { type: 'button', class: 'white', onclick: () => { putBuy({ id: newId(), trip: trip.id, kind: 'got', who: p.who, amount: String(Math.round(p.left * 100) / 100), currency: foreign(), date: today(), rate: data.rates['現金'] || 0 }); renew(); draw(true); } }, '收到錢了')),
     h('main', {}, notice && h('p', { class: 'note' }, notice),
-      p.own.length > 0 && h('section', { class: 'box' }, h('h2', {}, '東西'), p.own.map(b => line(b.name + howMany(b), [b.none ? '都沒有賣' : toBuy(b) && '還沒買', wishText(b)].filter(Boolean).join('，'), localMoney(itemCost(b)), (b.photos || []).length > 0 && h('button', { type: 'button', 'aria-label': '看' + b.name + '的圖片', onclick: () => openPhoto(b.photos[0]) }, thumb(b))))),
-      p.fees.length > 0 && h('section', { class: 'box' }, h('h2', {}, '運費'), p.fees.map(x => line(x.f.name, x.part === 1 ? '' : money(num(x.f.amount), x.f.currency) + '的 ' + Math.round(x.part * 100) + '%', localMoney(x.cost)))),
+      p.own.length > 0 && h('section', { class: 'box' }, h('h2', {}, '東西'), p.own.map(b => line(b.name + howMany(b), [b.none ? '都沒有賣' : toBuy(b) && '還沒買', wishText(b)].filter(Boolean).join('，'), localMoney(itemCost(b)), () => openItem(b), thumb(b)))),
+      p.fees.length > 0 && h('section', { class: 'box' }, h('h2', {}, '運費'), p.fees.map(x => line(x.f.name, x.part === 1 ? '' : money(num(x.f.amount), x.f.currency) + '的 ' + Math.round(x.part * 100) + '%', localMoney(x.cost), () => openBuy(x.f)))),
       !done && p.got.length > 0 && h('section', { class: 'box' }, line('已經收到', '', localMoney(p.total - p.left))),
       h('button', { type: 'button', class: 'small wide', onclick: () => tell(p) }, '傳明細給' + p.who))];
 }

@@ -165,3 +165,12 @@ a.small{display:flex;align-items:center;justify-content:center;text-decoration:n
 .count{display:flex;gap:8px}
 .count .text{flex:1 1 0;min-width:0;text-align:center;font-weight:700}
 .count .small{width:56px;height:48px;font-size:20px}
+.trip{background:#fff;border:1px solid #cfd8e3;border-radius:14px;display:flex;align-items:stretch}
+.trip .open{flex:1;min-width:0;padding:16px 0 16px 16px;display:flex;flex-direction:column;gap:6px;text-align:left}
+.icon{flex:none;width:56px;min-height:48px;display:flex;align-items:center;justify-content:center;color:#1d3f72}
+button.box{width:100%;text-align:left}
+button.line{width:100%;min-height:52px;text-align:left}
+.box .line>span:not(.tag){min-width:0;flex:1}
+.box .line>span>b,.box .line>span>.muted{display:block}
+.point{cursor:pointer}
+.trip .line{min-height:0}

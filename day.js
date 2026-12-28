@@ -73,7 +73,7 @@ function dayView() {
     h('b', { class: 'amount' }, b.none ? '都沒有賣' : num(b.real) ? '花了 ' + localMoney(itemCost(b)) : num(b.amount) ? '預期 ' + localMoney(itemCost(b)) : '還沒填金額'));
   const point = p => {
     const t = times[steps.indexOf(p)], late = t && t.at !== null && t.plan !== null && t.at > t.plan && !marks[p.key], used = usedAt(dayAt, p.key);
-    return h('section', { class: 'box point' + (marks[p.key] ? ' past' : '') },
+    return h('section', { class: 'box point' + (marks[p.key] ? ' past' : ''), onclick: e => { if (!e.target.closest('button')) openStop(p); } }, // 點空白的地方也打得開
       h('button', { type: 'button', role: 'checkbox', class: 'tick', 'aria-label': p.key + '完成了', 'aria-checked': String(Boolean(marks[p.key])), onclick: () => {
         mark(dayAt, p.key, marks[p.key] ? '' : live ? toClock(nowMin()) : t && t.leave !== null ? toClock(t.leave) : p.time || '00:00');
         draw(true);

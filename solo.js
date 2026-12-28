@@ -200,12 +200,11 @@ function tripHead(on) {
 // ----- 我的團 -----
 function groupsView() {
   const waiting = s => (s.orders || []).filter(o => o.open).length;
-  const button = (text, onclick) => h('button', { type: 'button', class: 'small', disabled: busy, onclick }, text);
   const card = at => {
     const s = stateOf(at), sum = s && (at.solo || at.me) && within(at, () => money(spent().sum, foreign()));
-    return h('section', { class: 'box' }, h('div', { class: 'line' }, h('b', {}, at.title || '還沒讀到名稱的旅行'), s && waiting(s) > 0 && h('span', { class: 'tag' }, waiting(s) + ' 筆待認領')),
-      s && h('span', { class: 'muted' }, (at.solo ? '只有我' : s.names.length + ' 個人') + (sum ? '，我花了 ' + sum : '')),
-      h('div', { class: 'pair' }, button('打開', () => openTrip(at)), button('分享這團', () => { if (at.solo) { sharing = at; into('share'); } else share(at); })));
+    return h('div', { class: 'trip' }, h('button', { type: 'button', class: 'open', disabled: busy, onclick: () => openTrip(at) }, h('span', { class: 'line' }, h('b', {}, at.title || '還沒讀到名稱的旅行'), s && waiting(s) > 0 && h('span', { class: 'tag' }, waiting(s) + ' 筆待認領')),
+      s && h('span', { class: 'muted' }, (at.solo ? '只有我' : s.names.length + ' 個人') + (sum ? '，我花了 ' + sum : ''))),
+      iconButton('share', '分享' + at.title, () => { if (at.solo) { sharing = at; into('share'); } else share(at); }));
   };
   return [h('header', {}, h('h1', {}, '我的團')),
     h('main', {}, errorBox(), notice && h('p', { class: 'note' }, notice),
