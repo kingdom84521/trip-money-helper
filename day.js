@@ -157,7 +157,7 @@ const PLAN_PAGE = {
 
 // 「只有我」的團：行程就寫在自己的試算表，欄位跟一起的團的「分帳行程」一樣。在試算表填的、改的、刪的，每次同步都會讀回來
 const SHEET_PLAN_PAGE = {
-  ...PLAN_PAGE, title: '行程', headers: () => ['日期', '時間', '地點', '待幾小時', '怎麼去下一站', '要幾分鐘', '備註', '雨天備案', '地圖', '查班次'],
+  ...PLAN_PAGE, title: '行程', open: true, headers: () => ['日期', '時間', '地點', '待幾小時', '怎麼去下一站', '要幾分鐘', '備註', '雨天備案', '地圖', '查班次'],
   lines: () => plansHere().map(p => ({ id: p.id, cells: { 日期: p.date, 時間: p.time || '', 地點: p.name, [GOOGLE.BACKUP]: JSON.stringify(p) } })),
   read: (t, names, rows, before) => {
     const days = {}, ids = [];

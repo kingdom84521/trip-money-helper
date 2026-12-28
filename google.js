@@ -1,6 +1,6 @@
 // 連接使用者自己的 Google 試算表。只要求 drive.file 這個權限，所以只碰得到這個網站自己建立的檔案。
 // 同步的規則：
-//   一團一份試算表，裡面有三個分頁（我的花費、行程、代購）。檔案和分頁上都有看不見的標記，所以可以改名字、換順序。
+//   每一團分成私人和公開兩份試算表。檔案和分頁上都有看不見的標記，所以可以改名字、換順序。
 //   一列是一筆消費，用「網站代號」認出是哪一筆，所以可以排序、換欄位順序、自己加欄位。
 //   只改內容有變的那幾列，自己在試算表改的格子不會每次都被蓋掉。
 //   只有「只有我」的團的行程是在試算表填的，每次同步都會讀回來（page.read）。
@@ -76,8 +76,11 @@ async function api(url, method, body) {
   throw Object.assign(new Error(res.status === 401 ? '要重新連接。' : 'Google 試算表暫時沒有回應，等一下會再試。'), { status: res.status, again: res.status !== 401 });
 }
 
-// ----- 一團一份試算表 -----
-// 檔案上有看不見的標記（appProperties）：trip 是哪一團，was 是變成一起的團之前的代號。
+// ----- 每一團的試算表 -----
+// 私人的一份放我的花費和代購，只有自己看得到。「只有我」的團另外有公開的一份，只放行程，可以分享給別人。
+// 一起的團，公開的是大家共用的那一份（由它自己的 Apps Script 讀寫），這裡只管私人的。
+// 檔案上有看不見的標記（appProperties）：trip 是哪一團，公開的後面多一個 OPEN；was 是變成一起的團之前的代號。
+const OPEN = ':open';
 let file = '', listed = false, settled = {}; // 正在同步的那一份；這次打開網頁有沒有找過檔案；每一團上次同步時的內容
 const props = (trip, was) => ({ tripSplit: 'solo', trip, ...(was && { was }) });
 const newFile = (name, appProperties) => api(DRIVE + 'files?fields=id', 'POST', { name, mimeType: 'application/vnd.google-apps.spreadsheet', appProperties }).then(f => f.id);
@@ -93,7 +96,7 @@ async function listFiles(book) {
   link.files = found; saveLink();
   for (const f of all.filter(x => !(x.appProperties || {}).trip)) await splitOld(f.id, book);
   // 「只有我」的團在別支手機開的，也帶過來
-  for (const id of Object.keys(link.files).filter(x => x.startsWith('solo-') && !(link.gone || []).includes(x) && !book.trips().some(t => t.id === x))) {
+  for (const id of Object.keys(link.files).filter(x => x.startsWith('solo-') && !x.endsWith(OPEN) && !(link.gone || []).includes(x) && !book.trips().some(t => t.id === x))) {
     file = link.files[id];
     const main = (await readTabs()).find(t => t.about && t.about.solo);
     if (main) book.addSolo(main.about);
@@ -116,7 +119,7 @@ async function splitOld(old, book) {
   if (!stay) return;
   const first = ids.length ? stay : book.idOf(book.trips().find(t => t.id === stay));
   for (const id of free.slice(1)) {
-    const mine = tabs.filter(t => owner(t) === id), made = await newFile(book.fileName(about(id)), { tripSplit: 'making' }), work = [];
+    const mine = tabs.filter(t => owner(t) === id), made = await newFile(book.fileName(about(id), false), { tripSplit: 'making' }), work = [];
     for (const tab of mine) {
       const copy = await api(SHEETS + old + '/sheets/' + tab.sheet + ':copyTo', 'POST', { destinationSpreadsheetId: made });
       work.push({ tab, sheetId: copy.sheetId });
@@ -132,10 +135,31 @@ async function splitOld(old, book) {
   }
   const names = tabs.filter(t => owner(t) === first).flatMap(t => rename(t, t.sheet, first));
   if (names.length) await change(names);
-  await setFile(old, { name: book.fileName(about(first)), appProperties: props(first) });
+  await setFile(old, { name: book.fileName(about(first), false), appProperties: props(first) });
   link.files[first] = old; saveLink();
 }
-// 「只有我」的團變成一起的團：同一份試算表，把分頁的標記換成新的。行程交給一起的團讀，就不再標記
+// 以前行程跟花費放在同一份：把行程搬到公開的那一份。沒有東西要搬就回傳 false
+async function movePlan(t, book) {
+  const id = book.idOf(t), old = link.files[id];
+  if (!old) return false;
+  file = old;
+  const plan = (await readTabs()).find(x => x.about && x.about.id === id + ':plan');
+  if (!plan) return false;
+  const made = await newFile(book.fileName(t, true), { tripSplit: 'making' });
+  const copy = await api(SHEETS + old + '/sheets/' + plan.sheet + ':copyTo', 'POST', { destinationSpreadsheetId: made });
+  file = made;
+  const now = await readTabs();
+  await change([{ updateSheetProperties: { properties: { sheetId: copy.sheetId, title: plan.title }, fields: 'title' } }]
+    .concat((now.find(x => x.sheet === copy.sheetId) || {}).about ? [] : markTab(copy.sheetId, plan.about))
+    .concat(now.filter(x => x.sheet !== copy.sheetId).map(x => ({ deleteSheet: { sheetId: x.sheet } }))));
+  await setFile(made, { appProperties: props(id + OPEN) }); // 都複製好了才算數
+  link.files[id + OPEN] = made; saveLink();
+  file = old;
+  await change([{ deleteSheet: { sheetId: plan.sheet } }]);
+  await setFile(old, { name: book.fileName(t, false) });
+  return true;
+}
+// 「只有我」的團變成一起的團：私人的那一份繼續用，把分頁的標記換成新的。公開的那一份就是大家共用的，之後由它的 Apps Script 讀寫
 async function takeTurn(id, tabs) {
   const was = Object.keys(link.turned || {}).find(k => link.turned[k] === id);
   if (!was) return;
@@ -148,6 +172,8 @@ async function takeTurn(id, tabs) {
   });
   if (work.length) await change(work);
   await setFile(file, { appProperties: props(id, was) });
+  if (link.files[was + OPEN]) await setFile(link.files[was + OPEN], { appProperties: props(id + ':group') });
+  delete link.files[was + OPEN];
   delete link.turned[was]; saveLink();
 }
 const change = requests => api(SHEETS + file + ':batchUpdate', 'POST', { requests });
@@ -219,9 +245,10 @@ async function fileGone(id) {
 }
 async function syncOnce(book) {
   link.tabs = link.tabs || {}; link.removed = link.removed || []; delete link.sent;
-  const removed = link.removed.slice(), needs = t => t.solo || book.pages(t).some(p => p.lines().length);
-  if (!listed || book.trips().some(t => needs(t) && !link.files[book.idOf(t)] && !link.was.includes(t.id))) await listFiles(book);
-  for (const id of link.gone || []) { // 刪掉的團，把它的試算表丟到垃圾桶，30 天內還救得回來
+  const removed = link.removed.slice(), pagesIn = (t, open) => book.pages(t).filter(p => Boolean(p.open) === open);
+  const needs = (t, open) => pagesIn(t, open).some(p => p.always || p.lines().length), keyOfFile = (t, open) => book.idOf(t) + (open ? OPEN : '');
+  if (!listed || book.trips().some(t => [false, true].some(open => needs(t, open) && !link.files[keyOfFile(t, open)]) && !link.was.includes(t.id))) await listFiles(book);
+  for (const id of (link.gone || []).flatMap(x => [x, x + OPEN])) { // 刪掉的團，把它的試算表丟到垃圾桶，30 天內還救得回來
     if (link.files[id]) await setFile(link.files[id], { trashed: true });
     delete link.files[id];
   }
@@ -229,17 +256,23 @@ async function syncOnce(book) {
   for (const t of book.trips()) {
     const id = book.idOf(t), content = () => JSON.stringify(book.pages(t).map(p => p.lines()));
     if (link.was.includes(t.id)) continue; // 在別支手機變成一起的團了
-    if (!link.files[id]) {
-      if (!needs(t)) continue;
-      link.files[id] = await newFile(book.fileName(t), props(id));
-      book.pages(t).forEach(p => { delete link.tabs[p.key]; }); // 新的一份是空的，全部重新寫
-      saveLink();
+    const made = [false, true].every(open => !needs(t, open) || link.files[keyOfFile(t, open)]);
+    if (made && !book.isOpen(t) && !removed.length && settled[id] === content()) continue; // 沒有打開、內容也沒變的團，不用一直讀
+    for (const open of [false, true]) {
+      const key = keyOfFile(t, open);
+      if (!link.files[key]) {
+        if (!needs(t, open)) continue;
+        if (!open || !await movePlan(t, book)) {
+          link.files[key] = await newFile(book.fileName(t, open), props(key));
+          pagesIn(t, open).forEach(p => { delete link.tabs[p.key]; }); // 新的一份是空的，全部重新寫
+          saveLink();
+        }
+      }
+      file = link.files[key];
+      const tabs = await readTabs();
+      if (!open) await takeTurn(id, tabs);
+      for (const page of pagesIn(t, open)) await syncTab(page, book.loaded(t), tabs, removed);
     }
-    if (!book.isOpen(t) && !removed.length && settled[id] === content()) continue; // 沒有打開、內容也沒變的團，不用一直讀
-    file = link.files[id];
-    const tabs = await readTabs();
-    await takeTurn(id, tabs);
-    for (const page of book.pages(t)) await syncTab(page, book.loaded(t), tabs, removed);
     settled[id] = content();
   }
   link.removed = link.removed.filter(id => !removed.includes(id));
