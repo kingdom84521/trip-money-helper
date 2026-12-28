@@ -9,7 +9,7 @@
 // 欄位是照第一列的名稱找的，所以可以換順序，也可以自己多加欄位，只是不能改名稱。
 
 const BOOK = {
-  SETTING: '分帳設定', EXPENSE: '分帳消費', PAID: '分帳付款', REPAY: '分帳還錢', PLAN: '分帳行程', RESULT: '分帳結果',
+  SETTING: '分帳設定', EXPENSE: '分帳消費', PAID: '分帳付款', REPAY: '分帳還錢', PLAN: '分帳行程', OWN_PLAN: '行程', RESULT: '分帳結果',
   NOBODY: '當場結清',
   LISTS: { MEMBER: '成員', TYPE: '消費類別', METHOD: '還錢方式', NAME: '設定', VALUE: '內容', ABOUT: '說明' },
   ROWS: 1000,
@@ -41,10 +41,10 @@ function showSiteUrl() {
 
 function ledgerSetUp_() {
   const book = SpreadsheetApp.getActive();
-  const all = [[BOOK.SETTING, Object.values(BOOK.LISTS)], [BOOK.EXPENSE, EXPENSE_HEADERS], [BOOK.PAID, PAID_HEADERS], [BOOK.REPAY, REPAY_HEADERS], [BOOK.PLAN, PLAN_HEADERS], [BOOK.RESULT, []]];
+  const all = [[BOOK.SETTING, Object.values(BOOK.LISTS)], [BOOK.EXPENSE, EXPENSE_HEADERS], [BOOK.PAID, PAID_HEADERS], [BOOK.REPAY, REPAY_HEADERS], [planName_(), PLAN_HEADERS], [BOOK.RESULT, []]];
   if (all.some(([n]) => !book.getSheetByName(n))) {
     const template = readTemplate_();
-    template.sheets.filter(t => !book.getSheetByName(t.name)).forEach(t => makeSheet_(book, t, template)); // 已經有的分頁不會動
+    template.sheets.filter(t => !book.getSheetByName(t.name === BOOK.PLAN ? planName_() : t.name)).forEach(t => makeSheet_(book, t, template)); // 已經有的分頁不會動
   }
   // 程式更新後多出來的欄位，加在最右邊
   all.forEach(([name, headers]) => {
@@ -53,6 +53,14 @@ function ledgerSetUp_() {
   });
   SpreadsheetApp.flush();
   writeResult_();
+}
+
+// 行程的分頁。原本是「只有我」的團，就沿用裡面的「行程」分頁，欄位是一樣的
+function planName_() {
+  const book = SpreadsheetApp.getActive(), own = book.getSheetByName(BOOK.OWN_PLAN);
+  if (book.getSheetByName(BOOK.PLAN) || !own || !own.getLastRow()) return BOOK.PLAN;
+  const now = own.getRange(1, 1, 1, own.getLastColumn()).getValues()[0].map(String);
+  return PLAN_HEADERS.every(h => now.includes(h)) ? BOOK.OWN_PLAN : BOOK.PLAN;
 }
 
 function readTemplate_() {
@@ -473,11 +481,11 @@ function ledgerRepayments_() {
 // ----- 每天的行程 -----
 
 function ledgerPlan_() {
-  const book = SpreadsheetApp.getActive(), sheet = book.getSheetByName(BOOK.PLAN), days = {};
+  const book = SpreadsheetApp.getActive(), sheet = book.getSheetByName(planName_()), days = {};
   if (!sheet || sheet.getLastRow() < 2) return [];
   const times = sheet.getRange(2, position_(sheet, '時間'), sheet.getLastRow() - 1, 1).getDisplayValues(); // 時間讀成畫面上的文字，才不會差幾分鐘
   const text = v => String(v).trim();
-  readRows_(BOOK.PLAN, PLAN_HEADERS).filter(r => isDate_(r['日期']) && text(r['地點'])).forEach(r => {
+  readRows_(planName_(), PLAN_HEADERS).filter(r => isDate_(r['日期']) && text(r['地點'])).forEach(r => {
     const date = Utilities.formatDate(r['日期'], book.getSpreadsheetTimeZone(), 'yyyy-MM-dd'), label = text(r['地點']);
     const day = days[date] = days[date] || { date: date, steps: [] }, time = /^(\d{1,2}):(\d{2})/.exec(times[r.row - 2][0].trim());
     day.steps.push({ time: time ? time[1].padStart(2, '0') + ':' + time[2] : '', label: label, name: label, kind: /\([^)]*[站場]\)$/.test(label) ? 'via' : 'stop',

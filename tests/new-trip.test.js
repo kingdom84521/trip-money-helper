@@ -244,6 +244,16 @@ test('每天的行程，包含車站', () => {
     { time: '10:28', label: '海遊館', name: '海遊館', kind: 'stop', stay: 2, way: '', min: null, note: '要先買票', map: 'https://a.example', info: '' }]));
 });
 
+test('原本是只有我的團，沿用裡面的行程分頁', () => {
+  const g = fakeGoogle(bank), own = g.book.insertSheet('行程');
+  g.books.sheets.splice(g.books.sheets.findIndex(s => s.name === '分帳行程'), 1);
+  own.getRange(1, 1, 1, 11).setValues([['日期', '時間', '地點', '待幾小時', '怎麼去下一站', '要幾分鐘', '備註', '地圖', '查班次', '網站代號', '網站備份']]);
+  own.getRange(2, 1, 1, 3).setValues([['2027/2/22', '10:28', '海遊館']]);
+  g.context.setUpWebsite();
+  assert.equal(g.sheet('分帳行程'), null);
+  assert.equal(g.post('webLoad').plan[0].steps[0].label, '海遊館');
+});
+
 test('消費記在哪一站花的，只有付錢的人可以改', () => {
   const g = fakeGoogle(bank), at = { item: '晚餐', date: '2027-02-21', amount: 1000 }, stop = () => g.post('webLoad').spends[0].stop;
   g.spend({ amount: 1000, payer: '小明', share: ['小明', '小華'], stop: '瀑布' });

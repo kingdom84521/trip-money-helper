@@ -93,8 +93,8 @@ function dayView() {
 }
 // 只有自己的團，行程寫在自己的試算表裡，可以直接打開來填
 function planLink() {
-  const tab = trip.solo && connected() && (link.tabs || {})[trip.id + ':plan'];
-  return tab && h('a', { class: 'small', href: 'https://docs.google.com/spreadsheets/d/' + link.file + '/edit#gid=' + tab.sheet, target: '_blank', rel: 'noopener' }, '在試算表填行程');
+  const url = trip.solo && sheetUrl(trip, ':plan');
+  return url && h('a', { class: 'small', href: url, target: '_blank', rel: 'noopener' }, '在試算表填行程');
 }
 // 過了該離開的時間還沒打勾，就問要不要重新排。車站不問，坐車的時候不用一直打勾
 function lateBox(steps, marks, times, live) {
