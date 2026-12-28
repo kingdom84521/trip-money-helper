@@ -264,7 +264,7 @@ test('隨機記帳：照結果還完，兩種幣別都歸零', () => {
     const g = fakeGoogle(bank), all = [...'甲乙丙丁戊己庚'].slice(0, 2 + k % 6), pick = a => a[Math.floor(Math.random() * a.length)];
     all.forEach((n, i) => g.sheet('分帳設定').getRange(i + 2, 1).setValue(n));
     for (let i = 0; i < 6; i++) g.spend({ amount: 1 + Math.floor(Math.random() * 9999), currency: pick(['日圓', '台幣']), pay: pick(['現金', '刷卡']), payer: pick(all), share: all.filter(() => Math.random() < 0.6).concat(all[0]).filter((n, i, a) => a.indexOf(n) === i) });
-    for (let i = 0; i < 20; i++) { const d = g.post('webLoad').debts[0]; if (!d) break; const c = pick(['日圓', '台幣']); g.give({ from: d.from, to: d.to, currency: c, amount: d.amounts[c] }); }
+    for (let i = 0; i < 20; i++) { const d = g.post('webLoad').debts[0]; if (!d) break; const c = pick(['日圓', '台幣'].filter(n => d.amounts[n] > 0)); g.give({ from: d.from, to: d.to, currency: c, amount: d.amounts[c] }); }
     assert.equal(g.post('webLoad').debts.length, 0);
   }
 });
