@@ -69,7 +69,7 @@ function dayView() {
   const buys = itemsHere().filter(b => b.date === dayAt), loose = buys.filter(b => !points.some(p => p.key === b.stop)), wait = buys.filter(toBuy), at = dayAt;
   const strip = h('div', { class: 'days' }, days.map(d => { const [y, m, n] = d.split('-').map(Number);
     return h('button', { type: 'button', 'aria-pressed': String(d === dayAt), 'aria-label': m + '月' + n + '日', onclick: () => { dayAt = d; draw(); } }, h('b', {}, days.length > 1 && days.some(x => x.slice(0, 7) !== d.slice(0, 7)) ? m + '/' + n : n), h('span', {}, '日一二三四五六'[new Date(y, m - 1, n).getDay()])); }));
-  const buy = b => h('button', { type: 'button', class: 'errand', onclick: () => openBuy(b) }, thumb(b), h('span', {}, '幫' + b.who + '買' + b.name + (b.qty ? ' ' + b.qty : '') + (wishText(b) ? '（' + wishText(b) + '）' : '')),
+  const buy = b => h('button', { type: 'button', class: 'errand', onclick: () => openBuy(b) }, thumb(b), h('span', {}, '幫' + b.who + '買' + b.name + (b.qty ? ' ' + b.qty : '') + (wishText(b) ? '，' + wishText(b) : '')),
     h('b', { class: 'amount' }, b.none ? '都沒有賣' : num(b.real) ? '花了 ' + localMoney(itemCost(b)) : num(b.amount) ? '預期 ' + localMoney(itemCost(b)) : '還沒填金額'));
   const point = p => {
     const t = times[steps.indexOf(p)], late = t && t.at !== null && t.plan !== null && t.at > t.plan && !marks[p.key], used = usedAt(dayAt, p.key);

@@ -20,13 +20,9 @@ function settleWish(b) {
   return b;
 }
 const toBuy = b => !num(b.real) && !b.none;
-// 現在輪到第幾志願，以及買不到的話換什麼
-function wishText(b) {
-  const at = nowWish(b);
-  if (!b.wishes || at < 0) return '';
-  const next = b.wishes.slice(at + 1).find(w => !w.out);
-  return WISH(at) + (next && toBuy(b) ? '，沒有就買' + next.name : '');
-}
+// 清單上只寫第幾志願，其他的點進去看
+const wishText = b => (b.wishes && !b.none ? WISH(nowWish(b)) : '');
+const nextWish = b => (b.wishes || []).slice(nowWish(b) + 1).find(w => !w.out);
 function putBuy(b) { settleWish(b); b.at = Date.now(); buys = buys.filter(x => x.id !== b.id).concat(b); saveBuys(); }
 function dropBuy(id) { dropPhotos(photosOf(buys.find(x => x.id === id) || {})); buys = buys.filter(x => x.id !== id); saveBuys(); link.removed = (link.removed || []).concat(id); saveLink(); }
 
@@ -58,7 +54,7 @@ function buyView() {
     h('section', { class: 'card' }, h('p', {}, '要跟大家收'), h('p', { class: 'big' }, fmt(left, foreign()), h('small', {}, unit(foreign()))), h('p', { class: 'soft' }, '商品 ' + localMoney(goods) + '，運費 ' + localMoney(cost))),
     h('main', {}, errorBox(), notice && h('p', { class: 'note' }, notice),
       people.length > 0 && field('要收錢的人', people.map(p => row(p.who, about(p), settledUp(p) ? h('span', { class: 'tag calm' }, '收到了') : h('b', { class: 'amount' }, localMoney(p.left)), () => { buyerAt = p.who; solo('buyer'); }))),
-      items.length > 0 && field('要買的東西', items.map(b => row(b.name + (b.qty ? '，' + b.qty : ''), [b.who, b.date && shortDay(b.date), b.stop, wishText(b)].filter(Boolean).join('，'), state(b), () => openBuy(b), thumb(b)))),
+      items.length > 0 && field('要買的東西', items.map(b => row(b.name + (b.qty ? '，' + b.qty : ''), [b.who, b.date && shortDay(b.date), wishText(b)].filter(Boolean).join('，'), state(b), () => openBuy(b), thumb(b)))),
       fees.length > 0 && field('運費', fees.map(b => row(b.name, b.who ? '算在' + b.who + '身上' : '所有代購的人一起分', h('b', { class: 'amount' }, money(num(b.amount), b.currency)), () => openBuy(b))))),
     h('footer', {}, h('button', { type: 'button', class: 'half back', onclick: () => openFee() }, '加運費'), h('button', { type: 'button', class: 'go half', onclick: () => openBuy(null) }, '加一樣代購'))];
 }
@@ -75,13 +71,13 @@ function buyerView() {
       done ? h('button', { type: 'button', class: 'outline', onclick: () => { p.got.forEach(b => dropBuy(b.id)); draw(true); } }, '還沒收到')
         : p.left > tiny(foreign()) && h('button', { type: 'button', class: 'white', onclick: () => { putBuy({ id: newId(), trip: trip.id, kind: 'got', who: p.who, amount: String(Math.round(p.left * 100) / 100), currency: foreign(), date: today(), rate: data.rates['現金'] || 0 }); renew(); draw(true); } }, '收到錢了')),
     h('main', {}, notice && h('p', { class: 'note' }, notice),
-      p.own.length > 0 && h('section', { class: 'box' }, h('h2', {}, '東西'), p.own.map(b => line(b.name, [b.qty, b.none ? '都沒有賣' : toBuy(b) && '還沒買，用預期小計', wishText(b)].filter(Boolean).join('，'), localMoney(itemCost(b)), (b.photos || []).length > 0 && h('button', { type: 'button', 'aria-label': '看' + b.name + '的圖片', onclick: () => openPhoto(b.photos[0]) }, thumb(b))))),
+      p.own.length > 0 && h('section', { class: 'box' }, h('h2', {}, '東西'), p.own.map(b => line(b.name, [b.qty, b.none ? '都沒有賣' : toBuy(b) && '還沒買', wishText(b)].filter(Boolean).join('，'), localMoney(itemCost(b)), (b.photos || []).length > 0 && h('button', { type: 'button', 'aria-label': '看' + b.name + '的圖片', onclick: () => openPhoto(b.photos[0]) }, thumb(b))))),
       p.fees.length > 0 && h('section', { class: 'box' }, h('h2', {}, '運費'), p.fees.map(x => line(x.f.name, x.part === 1 ? '' : money(num(x.f.amount), x.f.currency) + '的 ' + Math.round(x.part * 100) + '%', localMoney(x.cost)))),
       !done && p.got.length > 0 && h('section', { class: 'box' }, line('已經收到', '', localMoney(p.total - p.left))),
       h('button', { type: 'button', class: 'small wide', onclick: () => tell(p) }, '傳明細給' + p.who))];
 }
 async function tell(p) {
-  const text = ['幫你買的東西：'].concat(p.own.map(b => b.name + (b.qty ? ' ' + b.qty : '') + '：' + (b.none ? '都沒有賣，沒有買' : localMoney(itemCost(b)) + (toBuy(b) ? '（還沒買，先用預期的金額' + (wishText(b).includes('就買') ? '，' + wishText(b).split('，')[1] : '') + '）' : ''))),
+  const text = ['幫你買的東西：'].concat(p.own.map(b => b.name + (b.qty ? ' ' + b.qty : '') + '：' + (b.none ? '都沒有賣，沒有買' : localMoney(itemCost(b)) + (toBuy(b) ? '（還沒買，先用預期的金額' + (nextWish(b) ? '，沒有就買' + nextWish(b).name : '') + '）' : ''))),
     p.fees.map(x => x.f.name + '：' + localMoney(x.cost)), '總共 ' + localMoney(p.total) + (homeToo(p.total) ? '，大約 ' + homeToo(p.total) : '') + '。').join('\n');
   try {
     if (navigator.share) return await navigator.share({ text });
