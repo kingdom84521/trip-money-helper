@@ -162,3 +162,6 @@ a.small{display:flex;align-items:center;justify-content:center;text-decoration:n
 .shot{display:block;width:96px;height:96px;border-radius:12px;object-fit:cover;background:#dfe8f3}
 .whole{width:100%;border-radius:14px;background:#dfe8f3}
 .chosen{border:2px solid #1d3f72;padding:13px 15px}
+.count{display:flex;gap:8px}
+.count .text{flex:1 1 0;min-width:0;text-align:center;font-weight:700}
+.count .small{width:56px;height:48px;font-size:20px}
