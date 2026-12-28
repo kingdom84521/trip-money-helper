@@ -204,7 +204,7 @@ function groupsView() {
     const s = stateOf(at), sum = s && (at.solo || at.me) && within(at, () => money(spent().sum, foreign()));
     return h('div', { class: 'trip' }, h('button', { type: 'button', class: 'open', disabled: busy, onclick: () => openTrip(at) }, h('span', { class: 'line' }, h('b', {}, at.title || '還沒讀到名稱的旅行'), s && waiting(s) > 0 && h('span', { class: 'tag' }, waiting(s) + ' 筆待認領')),
       s && h('span', { class: 'muted' }, (at.solo ? '只有我' : s.names.length + ' 個人') + (sum ? '，我花了 ' + sum : ''))),
-      iconButton('share', '分享' + at.title, () => { if (at.solo) { sharing = at; into('share'); } else share(at); }));
+      iconButton('share', '分享' + at.title, () => { sharing = at; notice = ''; into('share'); }));
   };
   return [h('header', {}, h('h1', {}, '我的團')),
     h('main', {}, errorBox(), notice && h('p', { class: 'note' }, notice),
@@ -309,7 +309,7 @@ function shareSoloView() {
   const url = sheetUrl(sharing, ':plan');
   return [h('header', {}, h('h1', { class: 'title' }, '分享' + sharing.title), backLink()),
     h('main', {}, errorBox(),
-      h('section', { class: 'box' }, h('h2', {}, '給別人看'), h('p', {}, '打開公開的試算表，按右上角的「共用」。裡面只有行程，別人看不到我的花費和代購。'),
+      h('section', { class: 'box' }, h('h2', {}, '給別人看'), url && qrCode(url), url && copyLink(url), notice && h('p', { class: 'note' }, notice), h('p', {}, '打開公開的試算表，按右上角的「共用」。裡面只有行程，別人看不到我的花費和代購。'),
         url ? h('a', { class: 'small', href: url, target: '_blank', rel: 'noopener' }, '打開公開的試算表') : h('button', { type: 'button', class: 'small', disabled: busy, onclick: () => send(async () => { await allowed(); await still(); if (!await syncNow()) throw new Error(syncError); }) }, busy ? '連接中' : '先連接 Google 試算表')),
       h('section', { class: 'box' }, h('h2', {}, '一起分帳'), h('p', {}, '在公開的試算表照說明設定，再把它給你的網址貼在這裡。我的花費和代購還是只有自己看得到。'),
         h('button', { type: 'button', class: 'small', onclick: () => window.open(GUIDE, '_blank', 'noopener') }, '看怎麼設定試算表'),
@@ -335,21 +335,28 @@ function turnShared(from, found, state) {
   store.set('split_trips', JSON.stringify(trips().filter(t => t.id !== from.id)));
   try { localStorage.removeItem('split_state_' + from.id); } catch (e) { /* 刪不掉也不影響 */ }
 }
-async function share(at) {
-  const url = location.origin + location.pathname + '?s=' + at.id + '&k=' + encodeURIComponent(at.key);
-  try {
-    if (navigator.share) return await navigator.share({ title: at.title, url });
-    await navigator.clipboard.writeText(url);
-    notice = '已經複製網址。';
-  } catch (e) { if (e.name === 'AbortError') return; notice = url; }
-  draw(true);
+// QR code 直接在手機上產生（vendor/qrcode.js），網址裡有通行碼，不會傳到別的地方
+function qrCode(url) {
+  const code = qrcode(0, 'M');
+  code.addData(url);
+  code.make();
+  const n = code.getModuleCount(), dots = [];
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (code.isDark(y, x)) dots.push('M' + (x + 4) + ' ' + (y + 4) + 'h1v1h-1z');
+  const space = 'http://www.w3.org/2000/svg', svg = document.createElementNS(space, 'svg'), path = document.createElementNS(space, 'path');
+  Object.entries({ viewBox: '0 0 ' + (n + 8) + ' ' + (n + 8), role: 'img', 'aria-label': '分享的 QR code', 'shape-rendering': 'crispEdges' }).forEach(([k, v]) => svg.setAttribute(k, v));
+  path.setAttribute('d', dots.join(''));
+  svg.append(path);
+  return h('div', { class: 'qr' }, svg);
 }
-function joinView() {
-  const input = h('input', { id: 'url', class: 'text', autocomplete: 'off', placeholder: 'https://', value: joining });
-  input.addEventListener('input', () => { joining = input.value; });
-  return [h('header', {}, h('h1', {}, '加入別人的團'), backLink()),
-    h('main', {}, h('div', { class: 'field' }, h('label', { for: 'url' }, '網址'), input), errorBox()),
-    h('footer', {}, h('button', { type: 'button', class: 'go half', disabled: busy, onclick: () => linkShared(false) }, busy ? '連接中' : '加入'))];
+const copyLink = url => h('button', { type: 'button', class: 'small wide', onclick: async () => {
+  try { await navigator.clipboard.writeText(url); notice = '已經複製了。'; } catch (e) { notice = url; }
+  draw(true);
+} }, '複製分享連結');
+function shareView() {
+  if (sharing.solo) return shareSoloView();
+  const url = location.origin + location.pathname + '?s=' + sharing.id + '&k=' + encodeURIComponent(sharing.key);
+  return [h('header', {}, h('h1', { class: 'title' }, '分享' + sharing.title), backLink()),
+    h('main', {}, qrCode(url), h('p', { class: 'note' }, '掃了就能加入，只給同團的人。'), copyLink(url), notice && h('p', { class: 'note' }, notice))];
 }
 
 // ----- 連接試算表 -----

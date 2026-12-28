@@ -69,7 +69,7 @@ function dayView() {
   const buys = itemsHere().filter(b => b.date === dayAt), loose = buys.filter(b => !points.some(p => p.key === b.stop)), wait = buys.filter(toBuy), at = dayAt;
   const strip = h('div', { class: 'days' }, days.map(d => { const [y, m, n] = d.split('-').map(Number);
     return h('button', { type: 'button', 'aria-pressed': String(d === dayAt), 'aria-label': m + '月' + n + '日', onclick: () => { dayAt = d; draw(); } }, h('b', {}, days.length > 1 && days.some(x => x.slice(0, 7) !== d.slice(0, 7)) ? m + '/' + n : n), h('span', {}, '日一二三四五六'[new Date(y, m - 1, n).getDay()])); }));
-  const buy = b => h('button', { type: 'button', class: 'errand', onclick: () => openItem(b) }, thumb(b), h('span', {}, '幫' + b.who + '買' + b.name + howMany(b) + (wishText(b) ? '，' + wishText(b) : '')),
+  const buy = b => h('button', { type: 'button', class: 'errand', ...pressBuy(b) }, thumb(b), h('span', {}, '幫' + b.who + '買' + b.name + howMany(b) + (wishText(b) ? '，' + wishText(b) : '')),
     h('b', { class: 'amount' }, b.none ? '都沒有賣' : num(b.real) ? '花了 ' + localMoney(itemCost(b)) : num(b.amount) ? '預期 ' + localMoney(itemCost(b)) : '還沒填金額'));
   const point = p => {
     const t = times[steps.indexOf(p)], late = t && t.at !== null && t.plan !== null && t.at > t.plan && !marks[p.key], used = usedAt(dayAt, p.key);
@@ -77,13 +77,13 @@ function dayView() {
       mark(dayAt, p.key, marks[p.key] ? '' : live ? toClock(nowMin()) : t && t.leave !== null ? toClock(t.leave) : p.time || '00:00');
       draw(true);
     };
-    return h('section', { class: 'box point' + (marks[p.key] ? ' past' : ''), onclick: e => { if (!e.target.closest('button')) check(); } }, // 點整張卡片就打勾
-      h('button', { type: 'button', role: 'checkbox', class: 'tick', 'aria-label': p.key + '完成了', 'aria-checked': String(Boolean(marks[p.key])), onclick: check }),
-      h('div', { class: 'body' }, h('div', { class: 'about' },
+    // 打勾是左邊自己的一塊，右邊的卡片整張點了都是打開那一站
+    return h('div', { class: 'step' },
+      h('button', { type: 'button', role: 'checkbox', class: 'tick-box', 'aria-label': p.key + '完成了', 'aria-checked': String(Boolean(marks[p.key])), onclick: check }, h('span', { class: 'tick', 'aria-hidden': 'true' })),
+      h('section', { class: 'box point' + (marks[p.key] ? ' past' : ''), onclick: e => { if (!e.target.closest('button')) openStop(p); } }, h('button', { type: 'button', class: 'about', onclick: () => openStop(p) },
         h('b', {}, late ? [h('s', {}, p.time), ' ', h('span', { class: 'late' }, toClock(t.at))] : p.time || '時間還沒決定'), h('b', {}, p.label),
         pointLines(p, t).map(x => h('span', {}, x)), used.length > 0 && h('span', { class: 'tag calm' }, '花了 ' + localMoney(used.reduce((n, e) => n + costOf(e), 0)))),
-        buysAt(dayAt, p.key).map(buy)),
-      iconButton('go', '看' + p.label, () => openStop(p)));
+        buysAt(dayAt, p.key).map(buy)));
   };
   return [tripHead('day'), strip,
     h('div', { class: 'sums' }, h('button', { type: 'button', class: 'small', onclick: () => openCosts(at) }, '這天花了 ' + localMoney(costOn(dayAt))),
@@ -126,14 +126,14 @@ function stopView() {
   if (!p) return [h('header', {}, h('h1', { class: 'title' }, f.key), backLink()), h('main', {}, h('p', { class: 'note' }, '行程已經改過，找不到這一站了。'))];
   const steps = stepsOf(f.date), t = p.own ? null : pace(f.date, steps, marksOf(f.date), f.date === today() && following === f.date ? nowMin() : null)[steps.findIndex(s => s.key === p.key)];
   const used = usedAt(f.date, p.key), buys = buysAt(f.date, p.key), lines = pointLines(p, t);
-  const row = (name, sub, right, onclick, shot) => h('button', { type: 'button', class: 'row done-order', onclick }, shot, h('span', {}, h('b', {}, name), h('span', { class: 'muted' }, sub)), h('b', { class: 'amount' }, right));
+  const row = (name, sub, right, press, shot) => h('button', { type: 'button', class: 'row done-order', ...(typeof press === 'function' ? { onclick: press } : press) }, shot, h('span', {}, h('b', {}, name), h('span', { class: 'muted' }, sub)), h('b', { class: 'amount' }, right));
   const map = p.map || (p.own ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(p.label) : '');
   const out = (text, href) => href && h('a', { class: 'small', href, target: '_blank', rel: 'noopener' }, text);
   return [h('header', {}, h('h1', { class: 'title' }, p.label), backLink()),
     h('main', {}, errorBox(), h('section', { class: 'box' }, h('b', {}, day(f.date) + ' ' + (p.time || '時間還沒決定')), lines.map(x => h('p', {}, x)),
       (map || p.info) && h('div', { class: 'pair' }, out('地圖', map), out('查班次', p.info))),
       used.length > 0 && field('在這裡花的', used.map(e => row(e.item || '還沒填名稱', e.split ? '總共 ' + money(e.amount, e.currency) : e.pay, localMoney(costOf(e)), () => openEntry(e)))),
-      buys.length > 0 && field('要幫別人買的', buys.map(b => row(b.name + howMany(b), [b.who, wishText(b)].filter(Boolean).join('，'), b.none ? '都沒有賣' : (num(b.real) ? '花了 ' : '預期 ') + localMoney(itemCost(b)), () => openItem(b), thumb(b)))),
+      buys.length > 0 && field('要幫別人買的' + holdHint(buys), buys.map(b => [row(b.name + howMany(b), [b.who, wishText(b)].filter(Boolean).join('，'), b.none ? '都沒有賣' : (num(b.real) ? '花了 ' : '預期 ') + localMoney(itemCost(b)), pressBuy(b), thumb(b)), ...otherWishes(b)])),
       (p.own || p.id) && h('button', { type: 'button', class: 'link danger', onclick: () => { if (!sure) { sure = true; draw(true); return; } dropPlan(p.id); leave(); } }, sure ? '確定刪掉' : '刪掉這個行程')),
     h('footer', {}, h('button', { type: 'button', class: 'half back', onclick: () => openBuy(null, p.key) }, '加一樣代購'), h('button', { type: 'button', class: 'go half', disabled: busy, onclick: () => spendAt(p.key) }, '記一筆'))];
 }

@@ -176,8 +176,39 @@ function shares(o) {
 const orders = () => data.orders || [];
 const sameOrder = (a, b) => a.item === b.item && a.date === b.date && a.amount === b.amount;
 const findOrder = ref => [orders(), data.spends || []].flatMap(list => [list.find(o => o.row === ref.row && sameOrder(o, ref)), list.find(o => sameOrder(o, ref))]).find(Boolean);
+// 按一下打開，長按做另一件事。放開時多出來的那一下不算
+let held = false;
+document.addEventListener('pointerdown', () => { held = false; }, true);
+document.addEventListener('click', e => { if (held) { held = false; e.stopPropagation(); e.preventDefault(); } }, true);
+function pressable(open, hold) {
+  let timer = 0, x = 0, y = 0, on = null;
+  const stop = () => { clearTimeout(timer); if (on) on.classList.remove('pressing'); };
+  return { onclick: open, onpointerup: stop, onpointercancel: stop, onpointerleave: stop, oncontextmenu: e => e.preventDefault(),
+    onpointermove: e => { if (Math.hypot(e.clientX - x, e.clientY - y) > 10) stop(); },
+    onpointerdown: e => { if (e.button) return; [x, y] = [e.clientX, e.clientY]; stop(); on = e.currentTarget; on.classList.add('pressing'); timer = setTimeout(() => { held = true; stop(); if (navigator.vibrate) navigator.vibrate(30); hold(); }, 500); } };
+}
+// 重畫之後，標了 data-move 的東西從原本的位置和大小移到新的位置
+function moving(work) {
+  const all = () => [...document.querySelectorAll('[data-move]')], before = Object.fromEntries(all().map(el => [el.dataset.move, el.getBoundingClientRect()]));
+  work();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  all().forEach(el => {
+    const a = before[el.dataset.move], b = el.getBoundingClientRect();
+    if (!a || (Math.abs(a.top - b.top) < 1 && Math.abs(a.width - b.width) < 1)) return;
+    el.style.transformOrigin = '0 0';
+    el.animate([{ transform: 'translate(' + (a.left - b.left) + 'px,' + (a.top - b.top) + 'px) scale(' + a.width / b.width + ',' + a.height / b.height + ')' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  });
+}
+// 剛做完的事可以馬上復原，留在畫面下面幾秒
+let undoTimer = 0;
+function hideUndo() { clearTimeout(undoTimer); document.querySelectorAll('.undo').forEach(el => el.remove()); }
+function offerUndo(text, undo) {
+  hideUndo();
+  document.body.append(h('div', { class: 'undo', role: 'status' }, h('span', {}, text), h('button', { type: 'button', onclick: () => { hideUndo(); undo(); } }, '復原')));
+  undoTimer = setTimeout(hideUndo, 6000);
+}
 // 只有圖示的按鈕，name 給看不到畫面的人聽
-const ICONS = { go: 'M9 5l7 7-7 7', share: 'M12 15V4M8 7.5 12 3.5l4 4M7 11H5.5v9.5h13V11H17' };
+const ICONS = { share: 'M12 15V4M8 7.5 12 3.5l4 4M7 11H5.5v9.5h13V11H17' };
 function iconButton(icon, name, onclick) {
   const space = 'http://www.w3.org/2000/svg', svg = document.createElementNS(space, 'svg'), path = document.createElementNS(space, 'path');
   Object.entries({ viewBox: '0 0 24 24', width: 24, height: 24, fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }).forEach(([k, v]) => svg.setAttribute(k, v));
@@ -548,7 +579,7 @@ function saveRepay() {
 }
 
 // ----- 開始 -----
-const VIEWS = () => ({ groups: groupsView, new: newView, join: joinView, connect: connectView, solo: soloView, quick: quickView, edit: editView, refund: refundView, day: dayView, stop: stopView, buy: buyView, buyer: buyerView, item: itemView, buyEdit: buyEditView, photo: photoView, keep: keepView, share: shareSoloView, wait: waitView, who: whoView, mine: mineView, spend: spendView, saved: savedView, order: orderView, debts: debtsView, repay: repayView }); // 有些畫面在別的檔案，用到時才找
+const VIEWS = () => ({ hello: helloView, groups: groupsView, new: newView, join: joinView, connect: connectView, solo: soloView, quick: quickView, edit: editView, refund: refundView, day: dayView, stop: stopView, buy: buyView, buyer: buyerView, item: itemView, buyEdit: buyEditView, photo: photoView, keep: keepView, share: shareView, wait: waitView, who: whoView, mine: mineView, spend: spendView, saved: savedView, order: orderView, debts: debtsView, repay: repayView }); // 有些畫面在別的檔案，用到時才找
 const offlineBar = () => !navigator.onLine && h('p', { class: 'offline', role: 'status' }, data && trip ? '現在沒有網路，看到的是上次的資料。' : '現在沒有網路。');
 ['online', 'offline'].forEach(name => addEventListener(name, () => { // 填到一半的時候不要動到輸入框
   const bar = document.querySelector('.offline'), now = offlineBar();
@@ -557,8 +588,9 @@ const offlineBar = () => !navigator.onLine && h('p', { class: 'offline', role: '
   if (name === 'online' && trip && !trip.solo && data) call('webLoad').then(() => { if (['debts', 'day'].includes(view)) draw(true); }).catch(() => {});
 }));
 function draw(stay) {
+  if (view !== 'join') closeCamera();
   document.getElementById('app').replaceChildren(...[offlineBar(), VIEWS()[view]()].flat(4).filter(Boolean));
-  if (!stay) window.scrollTo(0, 0);
+  if (!stay) { hideUndo(); window.scrollTo(0, 0); }
 }
 
 function waitView() {
@@ -629,6 +661,7 @@ function start() {
     returning = null;
     showGroups();
     if (p && !back) { returning = p; putBack(); }
+    if (!trips().length && !introduced() && !back && view === 'groups') go('hello'); // 第一次打開，先說明會問哪些權限
     if (failed) { error = failed; draw(); }
     if (back && !failed) syncNow();
   }
