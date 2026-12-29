@@ -2,7 +2,7 @@
 // 資料存在這支手機，每分鐘同步到自己的 Google 試算表，一團一個分頁（見 google.js）。
 // 一起的團裡跟自己有關的消費，會從那一團的資料自動帶過來，不用記兩次。
 // 「只有我」的團（solo: true）沒有 Apps Script，設定和匯率都由這裡處理，存成跟一起的團一樣的格式。
-const GUIDE = 'https://github.com/kingdom84521/trip-split#開始一趟新的旅行';
+const GUIDE = 'https://github.com/kingdom84521/trip-money-helper#開始一趟新的旅行';
 const TWD = { name: '台幣', unit: '元', digits: 0, code: 'TWD' };
 // 一起的團只給幣別的名稱，沒有給代碼。名稱跟 templates/new-trip.json 的一樣
 const CODES = { 日圓: 'JPY', 韓元: 'KRW', 美金: 'USD', 歐元: 'EUR', 英鎊: 'GBP', 泰銖: 'THB', 馬來幣: 'MYR', 新加坡幣: 'SGD', 越南盾: 'VND', 港幣: 'HKD', 人民幣: 'CNY', 澳幣: 'AUD', 台幣: 'TWD' };

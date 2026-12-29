@@ -1,5 +1,5 @@
 // ===== 分帳網站 =====
-// 網站（https://github.com/kingdom84521/trip-split）把消費和還錢送到這裡，由這裡檢查內容、呼叫「帳本」寫進試算表。
+// 網站（https://github.com/kingdom84521/trip-money-helper）把消費和還錢送到這裡，由這裡檢查內容、呼叫「帳本」寫進試算表。
 // 這個檔案不知道帳怎麼存。怎麼存由「ledger.gs」決定，它要提供這些函式：
 //   ledgerSetUp_()              第一次設定
 //   ledgerRefresh_()            網站讀取之前先做的事，例如補上缺的匯率
@@ -32,7 +32,7 @@
 //   ledgerRides_()              時刻表：[{ date, from, to, line, type, min, times }]，沒有就回傳 []
 // 改完程式要重新部署一個版本，網站才會用到新的程式。
 
-const SITE = 'https://kingdom84521.github.io/trip-split/';
+const SITE = 'https://kingdom84521.github.io/trip-money-helper/';
 const SITE_KEY = 'website_key'; // 通行碼。沒有通行碼的人看不到也不能記
 const PAYS = ['現金', '刷卡'];
 const ASKED = 'asked_'; // 誰記了「有人要多出」的消費，只有他可以改成沒有人要多出

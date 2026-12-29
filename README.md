@@ -20,7 +20,7 @@
 網址長這樣：
 
 ```
-https://kingdom84521.github.io/trip-split/?s=部署作業ID&k=通行碼
+https://kingdom84521.github.io/trip-money-helper/?s=部署作業ID&k=通行碼
 ```
 
 `s` 決定是哪一趟旅行，`k` 是那趟旅行的通行碼。直接打開沒有參數的網址，會打開「我的團」，列出這支手機上所有的團。
