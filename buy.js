@@ -85,7 +85,7 @@ function buyView() {
   const state = b => (num(b.real) ? h('span', { class: 'tag calm' }, '花了 ' + money(num(b.real), b.realCurrency || b.currency)) : h('span', { class: 'tag' + (b.none ? ' calm' : '') }, b.none ? '都沒有賣' : '還沒買'));
   const about = p => { const wait = p.own.filter(toBuy).length; return !p.own.length ? '只有運費' : p.own.length + ' 樣，' + (wait ? (wait === p.own.length ? '還沒買' : wait + ' 樣還沒買') : p.own.every(b => b.none) ? '都沒有賣' : '都買了'); };
   return [tripHead('buy'),
-    h('section', { class: 'card' }, h('p', {}, '要跟大家收'), h('p', { class: 'big' }, fmt(left, foreign()), h('small', {}, unit(foreign()))), h('p', { class: 'soft' }, '商品 ' + localMoney(goods) + '，運費 ' + localMoney(cost))),
+    h('section', { class: 'card keep' }, h('p', {}, '要跟大家收'), h('p', { class: 'big' }, fmt(left, foreign()), h('small', {}, unit(foreign()))), h('p', { class: 'soft' }, '商品 ' + localMoney(goods) + '，運費 ' + localMoney(cost))),
     h('main', {}, errorBox(), notice && h('p', { class: 'note' }, notice),
       people.length > 0 && field('要收錢的人', people.map(p => row(p.who, about(p), settledUp(p) ? h('span', { class: 'tag calm' }, '收到了') : h('b', { class: 'amount' }, localMoney(p.left)), () => { buyerAt = p.who; solo('buyer'); }))),
       items.length > 0 && field('要買的東西' + holdHint(items), items.map(b => [row(b.name + howMany(b), [b.who, b.date && shortDay(b.date), wishText(b)].filter(Boolean).join('，'), state(b), pressBuy(b), thumb(b)), ...otherWishes(b)])),
@@ -100,7 +100,7 @@ function buyerView() {
   const line = (name, sub, right, onclick, shot) => h(onclick ? 'button' : 'div', { class: 'line', ...(onclick && { type: 'button', onclick }) }, shot, h('span', {}, h('b', {}, name), sub && h('span', { class: 'muted' }, sub)), h('b', { class: 'amount' }, right));
   const done = settledUp(p);
   return [h('header', {}, h('h1', {}, p.who), backLink()),
-    h('section', { class: 'card' }, h('p', {}, done ? '已經跟' + p.who + '收了' : '要跟' + p.who + '收'), h('p', { class: 'big' }, fmt(done ? p.total : p.left, foreign()), h('small', {}, unit(foreign()))),
+    h('section', { class: 'card keep' }, h('p', {}, done ? '已經跟' + p.who + '收了' : '要跟' + p.who + '收'), h('p', { class: 'big' }, fmt(done ? p.total : p.left, foreign()), h('small', {}, unit(foreign()))),
       homeToo(p.left) && !done && h('p', { class: 'soft' }, home() + '的話是 ' + homeToo(p.left)),
       done ? h('button', { type: 'button', class: 'outline', onclick: () => { p.got.forEach(b => dropBuy(b.id)); draw(true); } }, '還沒收到')
         : p.left > tiny(foreign()) && h('button', { type: 'button', class: 'white', onclick: () => { putBuy({ id: newId(), trip: trip.id, kind: 'got', who: p.who, amount: String(Math.round(p.left * 100) / 100), currency: foreign(), date: today(), rate: data.rates['現金'] || 0 }); renew(); draw(true); } }, '收到錢了')),

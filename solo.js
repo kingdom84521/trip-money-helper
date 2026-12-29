@@ -393,7 +393,7 @@ function soloView() {
   const done = all.filter(e => !todo.includes(e.r)), days = [...new Set(done.map(e => e.date))];
   const planned = (data.plan || []).map(p => p.date);
   return [tripHead('solo'),
-    h('section', { class: 'card' }, h('div', { class: 'line' }, h('span', { class: 'soft' }, '我花了'), press ? h('button', { type: 'button', class: 'soft under', disabled: busy, onclick: () => press() }, status) : h('span', { class: 'soft' }, status)),
+    h('section', { class: 'card keep' }, h('div', { class: 'line' }, h('span', { class: 'soft' }, '我花了'), press ? h('button', { type: 'button', class: 'soft under', disabled: busy, onclick: () => press() }, status) : h('span', { class: 'soft' }, status)),
       h('p', { class: 'big' }, fmt(t.sum, foreign()), h('small', {}, unit(foreign()))),
       t.missing > 0 && h('p', { class: 'soft' }, '有 ' + t.missing + ' 筆沒有匯率，還沒算進去'),
       mineHere().some(r => r.refund) && h('button', { type: 'button', class: 'white between', onclick: () => solo('refund') }, h('span', {}, '預計退稅'), h('span', {}, back.toLocaleString('en-US') + ' ' + YEN))),
@@ -567,7 +567,7 @@ function refundView() {
       : h('div', { class: 'pair' }, h('button', { type: 'button', class: 'small', onclick: () => { got = { key: s.key, amount: s.back.toLocaleString('en-US') }; draw(true); } }, '收到退稅'), h('button', { type: 'button', class: 'link', onclick: () => change(s, r => { r.customs = false; }) }, '還沒確認'))),
     s.state === '已收到' && h('button', { type: 'button', class: 'link', disabled: busy, onclick: () => send(async () => { s.list.forEach(r => { delete r.got; put(r); }); await regroup(s.list); }) }, '還沒收到'));
   return [h('header', {}, h('h1', {}, '退稅'), backLink()),
-    h('section', { class: 'card' }, h('p', { class: 'soft' }, '預計退稅'), h('p', { class: 'big' }, open.reduce((t, s) => t + s.back, 0).toLocaleString('en-US'), h('small', {}, ' ' + YEN)),
+    h('section', { class: 'card keep' }, h('p', { class: 'soft' }, '預計退稅'), h('p', { class: 'big' }, open.reduce((t, s) => t + s.back, 0).toLocaleString('en-US'), h('small', {}, ' ' + YEN)),
       waiting.length > 0 && h('button', { type: 'button', class: 'white', onclick: () => { waiting.forEach(s => s.list.forEach(r => { r.customs = true; put(r); })); draw(true); } }, '海關確認了')),
     h('main', {}, errorBox(), list.map(card))];
 }

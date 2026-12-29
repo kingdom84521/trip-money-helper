@@ -134,9 +134,11 @@ header .links{flex:none}
 .days button{height:52px;border:1px solid #b4c0cf;border-radius:12px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.25}
 .days span{font-size:13px}
 .days button[aria-pressed=true]{background:#1d3f72;border-color:#1d3f72;color:#fff}
-/* 每一頁上面的標題、分頁和日期留在原位，只有中間會捲。手機橫放時太矮就不留 */
+/* 每一頁上面的標題、分頁、日期和總共多少錢留在原位，只有中間會捲。手機橫放時太矮就不留 */
 html{scroll-padding:calc(var(--top,140px) + 8px) 0 100px}
 .stuck{position:sticky;top:0;z-index:1;background:#eef2f6}
+.stuck:has(>.keep){padding-bottom:8px}
+.stuck:has(>.keep)+main{padding-top:8px}
 @media (max-height:500px){html{scroll-padding:0}.stuck,.step .tick-box{position:static}}
 .tight{gap:8px}
 select.text{background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%2346556e' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M2.5 4.5L6 8l3.5-3.5'/%3E%3C/svg%3E") right 12px center/12px no-repeat;padding-right:32px}
