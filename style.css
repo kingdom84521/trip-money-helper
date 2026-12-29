@@ -170,6 +170,8 @@ a.small{display:flex;align-items:center;justify-content:center;text-decoration:n
 .shot{display:block;width:96px;height:96px;border-radius:12px;object-fit:cover;background:#dfe8f3}
 .whole{width:100%;border-radius:14px;background:#dfe8f3}
 .chosen{border:2px solid #1d3f72;padding:13px 15px}
+.each{display:flex;flex-wrap:wrap;gap:0 20px}
+.each .big{font-size:28px}
 .percent{display:flex;gap:8px}
 .percent .text{flex:1 1 0;min-width:0;height:auto}
 .percent .grid{flex:none;width:200px}
