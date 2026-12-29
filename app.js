@@ -579,7 +579,7 @@ function saveRepay() {
     const items = owing().filter(l => l.from === me && l.to === r.to && r.picks.includes(lineKey(l))).map(({ row, item, date }) => ({ row, item, date }));
     const res = await call('webSaveRepayment', r.id, { from: me, to: r.to, amount: num(r.amount), currency: r.currency, method, date: r.date, by: me, items });
     notice = '記好了，你給了' + r.to + ' ' + money(res.amount, r.currency) + (res.done && res.done.length ? '，結清' + res.done.join('、') : '') + '。' +
-      ({ sent: '已經通知' + r.to + '。', none: r.to + '還沒有打開通知，請自己跟' + r.to + '說一聲。', failed: '通知沒有送出去，請自己跟' + r.to + '說一聲。' }[res.notice] || '');
+      ({ sent: '已經通知' + r.to + '。', none: '請自己跟' + r.to + '說一聲。', failed: '請自己跟' + r.to + '說一聲。' }[res.notice] || ''); // 不說原因：別人有沒有開通知是他自己的事
     leave('repay');
   });
 }
