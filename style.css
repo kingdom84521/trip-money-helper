@@ -3,6 +3,9 @@ html{-webkit-text-size-adjust:100%}
 body{margin:0;background:#eef2f6;color:#16233a;font-family:-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;font-size:16px;line-height:1.5}
 button,input{font-family:inherit;font-size:16px;color:inherit}
 button{cursor:pointer;border:0;background:none;padding:0;touch-action:manipulation}
+/* 會按、會長按的地方不能選到文字。店名、備註、錯誤訊息這些可能要複製的還是可以選 */
+button,a,label,footer,.stuck,h2,.tag,.field>span,.qr,.undo{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+input,.stuck:not(:has(.tabs)) h1.title{-webkit-user-select:text;user-select:text}
 button:focus-visible,input:focus-visible{outline:3px solid #e0662f;outline-offset:2px}
 h1,h2,p{margin:0}
 #app{max-width:480px;min-height:100vh;min-height:100dvh;margin:0 auto;display:flex;flex-direction:column}
@@ -195,7 +198,6 @@ button.line{width:100%;min-height:52px;text-align:left}
 .wish .thumb{width:40px;height:40px;border-radius:8px}
 .box.wish{padding:10px 14px;gap:6px}
 .gone b{color:#5b6b84;text-decoration:line-through}
-.done-order,.errand{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .done-order img,.errand img{pointer-events:none}
 .done-order,.errand{background-image:linear-gradient(#fbe3dc,#fbe3dc);background-repeat:no-repeat;background-size:0 100%;overflow:hidden}
 .pressing{background-size:100% 100%;transition:background-size .4s linear .1s}
