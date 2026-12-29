@@ -120,7 +120,7 @@ const BOOK = {
   before: () => syncPhotos(), // 先存圖片，試算表才有圖片的網址
   trips: () => myTrips().filter(t => !t.local), // local 是選了只存在手機的，或是還沒選的
   pages: t => PAGES(t).map(p => ({
-    always: ALWAYS.includes(p.key) || (t.solo && p.key === 'plan'), open: Boolean(p.open), read: p.read && ((...args) => p.read(t, ...args)),
+    always: ALWAYS.includes(p.key) || (t.solo && p.key === 'plan'), open: Boolean(p.open), check: p.check, read: p.read && ((...args) => p.read(t, ...args)),
     key: t.id + (p.key && ':' + p.key), title: p.title, unit: p.key === 'owe' && within(t, () => decimals(foreign()) + '" ' + foreign() + '"'),
     about: p.key ? { id: BOOK.idOf(t) + ':' + p.key } : t.solo ? { id: t.id, title: t.title, solo: true, currencies: stateOf(t).currencies } : { id: BOOK.idOf(t) },
     headers: within(t, p.headers), lines: () => within(t, p.lines), bring: p.bring && (found => p.bring(found, t))

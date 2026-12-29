@@ -196,6 +196,11 @@ async function prepareTab(tabs, title, about, headers) {
 }
 const letter = n => (n > 25 ? String.fromCharCode(64 + Math.floor(n / 26)) : '') + String.fromCharCode(65 + n % 26);
 const cell = v => (v && v.url ? '=HYPERLINK("' + v.url + '","' + v.text + '")' : typeof v === 'string' && v && !/^\d{4}-\d{2}-\d{2}$/.test(v) ? "'" + v : v); // 前面加單引號，試算表才不會把文字當成公式
+// 試算表讀回來的內容和要寫的是不是一樣。日期讀回來是從 1899-12-30 算起的天數
+const same = (was, v) => {
+  const want = v && v.url ? v.text : typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? Date.parse(v) / 864e5 + 25569 : v;
+  return String(was === undefined || was === null ? '' : was) === String(want === undefined || want === null ? '' : want) || was === v;
+};
 
 // book 告訴這裡有哪些團、每一團要寫什麼（見 solo.js 的 BOOK）
 async function syncSheet(book) {
@@ -283,7 +288,7 @@ async function addOverview(t, book, tabs) {
   tabs.push({ sheet: sheetId, title, about });
   link.tabs[key] = { sheet: sheetId }; saveLink();
 }
-// lines 是 [{ id, cells: { 欄位名稱: 內容 }, after }]，after 是新的一列要插在哪一列下面
+// lines 是 [{ id, cells: { 欄位名稱: 內容 }, after }]，after 是新的一列要插在哪一列下面。page.check 是整頁都從別的紀錄算出來，每次都要跟試算表對
 async function syncTab(page, loaded, tabs, removed) {
   const about = page.about;
   if (!tabs.some(x => x.about && x.about.id === about.id) && !page.always && !page.lines().length) return; // 還沒有東西就先不建分頁
@@ -318,7 +323,8 @@ async function syncTab(page, loaded, tabs, removed) {
   lines.forEach(l => {
     const text = JSON.stringify(l.cells);
     sent[l.id] = text;
-    if (before[l.id] === text) return; // 沒有變。自己在試算表刪掉的那一列也不會再寫回去
+    // 沒有變。自己在試算表刪掉的那一列也不會再寫回去。算出來的內容要再對一次，因為別支手機可能寫過，之後又換回來
+    if (before[l.id] === text && !(page.check && !l.cells[GOOGLE.BACKUP] && rowOf[l.id] && names.some((n, i) => n in l.cells && n !== '匯率' && n !== GOOGLE.BACKUP && !same(rows[rowOf[l.id] - 1][i], l.cells[n])))) return;
     if (before[l.id] === undefined && rowOf[l.id] && l.cells[GOOGLE.BACKUP] && rows[rowOf[l.id] - 1][backupAt] === l.cells[GOOGLE.BACKUP]) return; // 剛從試算表帶回來的
     const row = rowOf[l.id] || ++next;
     const all = { ...l.cells, [GOOGLE.ID]: l.id };

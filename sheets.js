@@ -17,11 +17,11 @@ const SPEND_PAGE = {
   bring: (found, t) => { records = newer(records, found.filter(r => r.date), t); saveRecords(); }
 };
 const TAX_PAGE = {
-  key: 'tax', title: '退稅', headers: () => ['日期', '店名', '買了什麼', '稅率', '預計退稅', '進度', '收到的退稅'],
+  key: 'tax', title: '退稅', check: true, headers: () => ['日期', '店名', '買了什麼', '稅率', '預計退稅', '進度', '收到的退稅'],
   lines: () => mineHere().filter(r => r.refund).map(r => ({ id: r.id, cells: { 日期: r.date, 店名: r.store || '還沒填', 買了什麼: r.item || '還沒填名稱', 稅率: r.tax, 預計退稅: refundOf(r), 進度: shopState(r), 收到的退稅: r.got !== undefined ? r.got : '還沒收到' } }))
 };
 const WISH_PAGE = {
-  key: 'buy', title: '代購清單', headers: () => ['誰要的', '志願序', '買什麼', '單價', '數量', '小計', '幣別', '狀態', '實際花費', '哪一天買', '在哪裡買', '圖片'],
+  key: 'buy', title: '代購清單', check: true, headers: () => ['誰要的', '志願序', '買什麼', '單價', '數量', '小計', '幣別', '狀態', '實際花費', '哪一天買', '在哪裡買', '圖片'],
   lines: () => ofKind('item').flatMap(b => (b.wishes || [b]).map((w, i, list) => {
     const turn = b.wishes ? i === nowWish(b) : !b.none, real = turn && num(b.real), shots = (w.photos || []).filter(p => p.file);
     return { id: i ? b.id + ':' + (i + 1) : b.id, after: i === 1 ? b.id : i && b.id + ':' + i, cells: { 誰要的: b.who, 志願序: list.length > 1 ? WISH(i) : '只要這個', 買什麼: w.name, 單價: num(w.price) || (num(w.amount) ? r2(num(w.amount) / countOf(w)) : '還沒填'), 數量: countOf(w),
@@ -31,7 +31,7 @@ const WISH_PAGE = {
   bring: bringBuys
 };
 const OWE_PAGE = {
-  key: 'owe', title: '代購對帳', headers: () => ['誰', '商品', '運費', '要收多少', '收到多少', '還差多少', '匯率'],
+  key: 'owe', title: '代購對帳', check: true, headers: () => ['誰', '商品', '運費', '要收多少', '收到多少', '還差多少', '匯率'],
   lines: () => buyers().map(p => ({ id: 'owe:' + p.who, cells: { 誰: p.who, 商品: r2(p.goods), 運費: r2(p.total - p.goods), 要收多少: r2(p.total), 收到多少: r2(p.total - p.left), 還差多少: r2(p.left), 匯率: data.rates['現金'] || '沒有匯率' } }))
 };
 const FEE_PAGE = {
