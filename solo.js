@@ -4,6 +4,8 @@
 // 「只有我」的團（solo: true）沒有 Apps Script，設定和匯率都由這裡處理，存成跟一起的團一樣的格式。
 const GUIDE = 'https://github.com/kingdom84521/trip-split#開始一趟新的旅行';
 const TWD = { name: '台幣', unit: '元', digits: 0, code: 'TWD' };
+// 一起的團只給幣別的名稱，沒有給代碼。名稱跟 templates/new-trip.json 的一樣
+const CODES = { 日圓: 'JPY', 韓元: 'KRW', 美金: 'USD', 歐元: 'EUR', 英鎊: 'GBP', 泰銖: 'THB', 馬來幣: 'MYR', 新加坡幣: 'SGD', 越南盾: 'VND', 港幣: 'HKD', 人民幣: 'CNY', 澳幣: 'AUD', 台幣: 'TWD' };
 const NO_CENTS = ['JPY', 'KRW', 'VND', 'TWD'];
 const START = { names: [], types: ['餐飲', '交通', '門票活動', '購物', '住宿', '機票', '其他'], methods: [], currencies: [{ name: '日圓', unit: '日圓', digits: 0, code: 'JPY' }, TWD], rates: {}, rateNames: {}, debts: [], orders: [], spends: [] };
 const YEN = '日圓', LIMIT = 5000; // 同一家店同一天，未稅滿 5,000 日圓才能退稅
@@ -398,7 +400,7 @@ function soloView() {
   const planned = (data.plan || []).map(p => p.date);
   return [tripHead('solo'),
     h('section', { class: 'card keep' }, h('div', { class: 'line' }, h('span', { class: 'soft' }, '我花了'), press ? h('button', { type: 'button', class: 'soft under', disabled: busy, onclick: () => press() }, status) : h('span', { class: 'soft' }, status)),
-      h('div', { class: 'each' }, data.currencies.map(x => h('p', { class: 'big' }, fmt(t[x.name], x.name), h('small', {}, unit(x.name))))),
+      h('div', { class: 'each' }, data.currencies.map(x => h('p', { class: 'big' }, fmt(t[x.name], x.name), h('small', {}, ' ' + (x.code || CODES[x.name] || x.name))))),
       mineHere().some(r => r.refund) && h('button', { type: 'button', class: 'white between', onclick: () => solo('refund') }, h('span', {}, '預計退稅'), h('span', {}, back.toLocaleString('en-US') + ' ' + YEN))),
     h('main', {}, errorBox(), notice && h('p', { class: 'note' }, notice), syncError && connected() && h('p', { class: 'error' }, syncError),
       todo.length > 0 && [h('h2', {}, '待整理'), todo.map(r => row({ ...all.find(e => e.id === r.id), share: null }, 'ask', missingOf(r).filter(x => x !== '名稱待填')))],
