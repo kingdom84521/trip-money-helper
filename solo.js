@@ -95,14 +95,17 @@ function entries() {
 }
 const partOf = r => { const c = r.mineCurrency || r.currency; if (c === r.currency) return num(r.mine); const m = both(num(r.mine), c, r.rate || data.rates[ratePay(r)] || 0, r.out || foreign()); return (r.currency === (r.out || foreign()) ? m.out : m.home) || 0; };
 // 我花了多少：還沒開放分攤的，先算自己付的
+// sum 是用現在選的幣別看的總額；own 是照付錢的幣別分開加，不換算
 function spent() {
-  const now = data.rates['現金'] || 0;
+  const now = data.rates['現金'] || 0, homeView = seeIn() !== foreign();
   return entries().reduce((t, e) => {
-    const m = both(e.share === null ? e.paid : e.share, e.currency, e.rate, e.out);
-    const n = e.out === foreign() ? m.out : m.home !== null && now ? m.home / now : null;
-    if (n === null) t.missing++; else t.sum += n - (e.out === foreign() ? e.back : 0);
+    const n = e.share === null ? e.paid : e.share, m = both(n, e.currency, e.rate, e.out), same = e.out === foreign(), back = same ? e.back : 0;
+    const v = homeView ? (m.home === null ? null : m.home - back * (e.rate || now)) : same ? m.out - back : m.home !== null && now ? m.home / now : null;
+    if (v === null || !Number.isFinite(v)) t.missing++; else t.sum += v;
+    t.own[e.currency] = (t.own[e.currency] || 0) + n;
+    if (back) t.own[foreign()] = (t.own[foreign()] || 0) - back;
     return t;
-  }, { sum: 0, missing: 0 });
+  }, { sum: 0, missing: 0, own: {} });
 }
 const missingOf = r => [!r.item.trim() && '名稱待填', r.split && !r.opened && '還沒開放分攤', r.refund && !r.store.trim() && '退稅待填'].filter(Boolean);
 
@@ -201,7 +204,7 @@ function tripHead(on) {
 function groupsView() {
   const waiting = s => (s.orders || []).filter(o => o.open).length;
   const card = at => {
-    const s = stateOf(at), sum = s && (at.solo || at.me) && within(at, () => money(spent().sum, foreign()));
+    const s = stateOf(at), sum = s && (at.solo || at.me) && within(at, () => money(spent().sum, seeIn()));
     return h('div', { class: 'trip' }, h('button', { type: 'button', class: 'open', disabled: busy, onclick: () => openTrip(at) }, h('span', { class: 'line' }, h('b', {}, at.title || '還沒讀到名稱的旅行'), s && waiting(s) > 0 && h('span', { class: 'tag' }, waiting(s) + ' 筆待認領')),
       s && h('span', { class: 'muted' }, (at.solo ? '只有我' : s.names.length + ' 個人') + (sum ? '，我花了 ' + sum : ''))),
       iconButton('share', '分享' + at.title, () => { sharing = at; notice = ''; into('share'); }));
@@ -394,12 +397,13 @@ function soloView() {
   const planned = (data.plan || []).map(p => p.date);
   return [tripHead('solo'),
     h('section', { class: 'card keep' }, h('div', { class: 'line' }, h('span', { class: 'soft' }, '我花了'), press ? h('button', { type: 'button', class: 'soft under', disabled: busy, onclick: () => press() }, status) : h('span', { class: 'soft' }, status)),
-      h('p', { class: 'big' }, fmt(t.sum, foreign()), h('small', {}, unit(foreign()))),
+      h('div', { class: 'sum' }, h('p', { class: 'big' }, fmt(t.sum, seeIn()), h('small', {}, unit(seeIn()))), seeCoin()),
+      data.currencies.length > 1 && h('p', { class: 'soft' }, data.currencies.map(x => x.name + '消費 ' + money(t.own[x.name] || 0, x.name)).join('，')),
       t.missing > 0 && h('p', { class: 'soft' }, '有 ' + t.missing + ' 筆沒有匯率，還沒算進去'),
       mineHere().some(r => r.refund) && h('button', { type: 'button', class: 'white between', onclick: () => solo('refund') }, h('span', {}, '預計退稅'), h('span', {}, back.toLocaleString('en-US') + ' ' + YEN))),
     h('main', {}, errorBox(), notice && h('p', { class: 'note' }, notice), syncError && connected() && h('p', { class: 'error' }, syncError),
       todo.length > 0 && [h('h2', {}, '待整理'), todo.map(r => row({ ...all.find(e => e.id === r.id), share: null }, 'ask', missingOf(r).filter(x => x !== '名稱待填')))],
-      days.map(d => [h('div', { class: 'line', id: 'on-' + d }, h('h2', {}, day(d) + '花了 ' + localMoney(costOn(d))), planned.includes(d) && h('button', { type: 'button', class: 'link', onclick: () => openDay(d) }, '行程')), done.filter(e => e.date === d).map(e => row(e, ''))]),
+      days.map(d => [h('div', { class: 'line', id: 'on-' + d }, h('h2', {}, day(d) + '花了 ' + money(costOn(d), seeIn())), planned.includes(d) && h('button', { type: 'button', class: 'link', onclick: () => openDay(d) }, '行程')), done.filter(e => e.date === d).map(e => row(e, ''))]),
       sheetUrl(trip) && h('a', { class: 'link center', href: sheetUrl(trip), target: '_blank', rel: 'noopener' }, '打開私人的試算表'),
       trip.solo && !mineHere().length && !buysHere().length && !(data.plan || []).length && h('button', { type: 'button', class: 'link danger', onclick: dropSolo }, sure ? '確定刪掉' : '刪掉這團')),
     h('footer', {}, h('button', { type: 'button', class: 'go half', disabled: busy, onclick: () => { quick = newRecord(); solo('quick'); } }, '記一筆'))];

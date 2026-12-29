@@ -6,7 +6,8 @@ let dayAt = '', stopAt = null;
 // 換成當地的錢。沒有匯率就回傳 0
 const local = (n, currency, rate) => (currency === foreign() ? n : (rate || data.rates['現金']) ? n / (rate || data.rates['現金']) : 0);
 const localMoney = n => money(n, foreign());
-const costOf = e => { const m = both(e.share === null ? e.paid : e.share, e.currency, e.rate, e.out); return (e.out === foreign() ? m.out : m.home === null ? 0 : local(m.home, home())) || 0; };
+// 自己花的錢，用現在選的幣別看（見 app.js 的 seeIn）
+const costOf = e => { const m = both(e.share === null ? e.paid : e.share, e.currency, e.rate, e.out); return (seeIn() !== foreign() ? m.home : e.out === foreign() ? m.out : m.home === null ? 0 : local(m.home, home())) || 0; };
 const costOn = date => entries().filter(e => e.date === date).reduce((t, e) => t + costOf(e), 0);
 
 function allDays() {
@@ -69,11 +70,11 @@ function dayView() {
       h('button', { type: 'button', role: 'checkbox', class: 'tick-box', 'aria-label': p.key + '完成了', 'aria-checked': String(Boolean(marks[p.key])), onclick: check }, h('span', { class: 'tick', 'aria-hidden': 'true' })),
       h('section', { class: 'box point' + (marks[p.key] ? ' past' : ''), onclick: e => { if (!e.target.closest('button')) openStop(p); } }, h('button', { type: 'button', class: 'about', onclick: () => openStop(p) },
         h('b', {}, late ? [h('s', {}, p.time), ' ', h('span', { class: 'late' }, toClock(t.at))] : p.time || '時間還沒決定'), h('b', {}, p.label),
-        pointLines(p, t).map(x => h('span', {}, x)), used.length > 0 && h('span', { class: 'tag calm' }, '花了 ' + localMoney(used.reduce((n, e) => n + costOf(e), 0)))),
+        pointLines(p, t).map(x => h('span', {}, x)), used.length > 0 && h('span', { class: 'tag calm' }, '花了 ' + money(used.reduce((n, e) => n + costOf(e), 0), seeIn()))),
         buysAt(dayAt, p.key).map(buy)));
   };
   return [tripHead('day'), strip,
-    h('div', { class: 'sums' }, h('button', { type: 'button', class: 'small', onclick: () => openCosts(at) }, '這天花了 ' + localMoney(costOn(dayAt))),
+    h('div', { class: 'sums' }, h('button', { type: 'button', class: 'small', onclick: () => openCosts(at) }, '這天花了 ' + money(costOn(dayAt), seeIn())),
       buys.length > 0 && h('button', { type: 'button', class: 'small', onclick: () => solo('buy') }, wait.length ? '代購預期 ' + localMoney(wait.reduce((n, b) => n + itemCost(b), 0)) : '代購都買了')),
     h('main', { class: 'tight' }, errorBox(), !steps.length && h('p', { class: 'note' }, '這天還沒有行程。'), planLink(), lateBox(steps, marks, times, live), steps.map(point),
       loose.length > 0 && [h('h2', {}, '還沒決定在哪裡買'), loose.map(buy)]),
@@ -116,7 +117,7 @@ function stopView() {
   return [h('header', {}, h('h1', { class: 'title' }, p.label), backLink()),
     h('main', {}, errorBox(), h('section', { class: 'box' }, h('b', {}, day(f.date) + ' ' + (p.time || '時間還沒決定')), lines.map(x => h('p', {}, x)),
       (p.map || p.info) && h('div', { class: 'pair' }, out('地圖', p.map), out('查班次', p.info))),
-      used.length > 0 && field('在這裡花的', used.map(e => row(e.item || '還沒填名稱', e.split ? '總共 ' + money(e.amount, e.currency) : e.pay, localMoney(costOf(e)), () => openEntry(e)))),
+      used.length > 0 && field('在這裡花的', used.map(e => row(e.item || '還沒填名稱', e.split ? '總共 ' + money(e.amount, e.currency) : e.pay, money(costOf(e), seeIn()), () => openEntry(e)))),
       buys.length > 0 && field('要幫別人買的' + holdHint(buys), buys.map(b => [row(b.name + howMany(b), [b.who, wishText(b)].filter(Boolean).join('，'), b.none ? '都沒有賣' : (num(b.real) ? '花了 ' : '預期 ') + localMoney(itemCost(b)), pressBuy(b), thumb(b)), ...otherWishes(b)]))),
     h('footer', {}, h('button', { type: 'button', class: 'half back', onclick: () => openBuy(null, p.key) }, '加一樣代購'), h('button', { type: 'button', class: 'go half', disabled: busy, onclick: () => spendAt(p.key) }, '記一筆'))];
 }
