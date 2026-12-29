@@ -226,17 +226,15 @@ async function openNew() {
   if (moneys.length) return;
   try { moneys = (await (await fetch('templates/new-trip.json')).json()).lists['幣別']; if (view === 'new') draw(true); } catch (e) { /* 讀不到就只有日圓可以選 */ }
 }
+// 開團的時候只有自己。要跟別人一起，開好之後在「分享」裡變成一起的團
 function newView() {
   const title = plain('title', '名稱', fresh.title, v => { fresh.title = v; }, { placeholder: '例如：檳城', maxlength: '30' });
   const pick = h('select', { id: 'money', class: 'text', onchange: e => { fresh.money = e.target.value; } }, (moneys.length ? moneys : [fresh.money]).map(m => h('option', { value: m }, m)));
   pick.value = fresh.money;
   return [h('header', {}, h('h1', {}, '開新的團'), backLink()),
     h('main', {}, errorBox(),
-      h('section', { class: 'box' }, h('h2', {}, '只有我'), title, h('div', { class: 'field' }, h('label', { for: 'money' }, '當地的錢'), pick),
-        h('button', { type: 'button', class: 'small solid-go', disabled: busy, onclick: createSolo }, busy ? '建立試算表中' : connected() ? '開團' : '連接 Google 試算表並開團')),
-      h('section', { class: 'box' }, h('h2', {}, '跟別人一起'), h('button', { type: 'button', class: 'small', onclick: () => window.open(GUIDE, '_blank', 'noopener') }, '看怎麼設定試算表'),
-        plain('url', '試算表給你的網址', joining, v => { joining = v; }, { placeholder: 'https://', maxlength: '500' }),
-        h('button', { type: 'button', class: 'small solid-go', disabled: busy, onclick: () => linkShared(true) }, busy ? '連接中' : '連接並開團')))];
+      h('section', { class: 'box' }, title, h('div', { class: 'field' }, h('label', { for: 'money' }, '當地的錢'), pick),
+        h('button', { type: 'button', class: 'small solid-go', disabled: busy, onclick: createSolo }, busy ? '建立試算表中' : connected() ? '開團' : '連接 Google 試算表並開團')))];
 }
 // 開團的時候就把試算表連好、分頁都建好，才進得去。沒有連好就當作還沒開
 function createSolo() {
