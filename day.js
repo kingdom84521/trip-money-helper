@@ -5,7 +5,10 @@ let dayAt = '', stopAt = null;
 
 // 換成當地的錢。沒有匯率就回傳 0
 const local = (n, currency, rate) => (currency === foreign() ? n : (rate || data.rates['現金']) ? n / (rate || data.rates['現金']) : 0);
-const localMoney = n => money(n, foreign());
+// 代購的錢都先換成當地的錢再加，看的時候用現在選的幣別（見 app.js 的 seeIn）。還沒有匯率就只能看當地的
+const seeLocal = n => (seeIn() !== foreign() && data.rates['現金'] ? [n * data.rates['現金'], seeIn()] : [n, foreign()]);
+const localMoney = n => money(...seeLocal(n));
+const bigLocal = n => { const [v, c] = seeLocal(n); return h('div', { class: 'sum' }, h('p', { class: 'big' }, fmt(v, c), h('small', {}, unit(c))), seeCoin()); };
 // 自己花的錢，用現在選的幣別看（見 app.js 的 seeIn）
 const costOf = e => { const m = both(e.share === null ? e.paid : e.share, e.currency, e.rate, e.out); return (seeIn() !== foreign() ? m.home : e.out === foreign() ? m.out : m.home === null ? 0 : local(m.home, home())) || 0; };
 const costOn = date => entries().filter(e => e.date === date).reduce((t, e) => t + costOf(e), 0);

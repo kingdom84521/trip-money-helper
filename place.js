@@ -7,7 +7,7 @@ let returning = null; // 等那一團打開之後要回去的地方
 function keepPlace() {
   if (PASSING.includes(view)) return;
   const text = JSON.stringify({ at: Date.now(), trip: trip ? trip.id : '', view, trail, y: scrollY,
-    form: { dayAt, stopAt, itemAt, buyerAt, buyAt, photoAt, order, spend, repay, saved, claim, claimExtra, quick, edit, got, joining, sharing, fresh } });
+    form: { dayAt, stopAt, itemAt, buyerAt, buyAt, ruleAt, photoAt, order, spend, repay, saved, claim, claimExtra, quick, edit, got, joining, sharing, fresh } });
   try { sessionStorage.setItem(PLACE, text); } catch (e) { /* 記不了就從頭開始 */ }
 }
 addEventListener('pagehide', keepPlace);
@@ -30,7 +30,7 @@ function putBack() {
     p.trail.forEach((x, i) => history.pushState({ depth: i + 1 }, '', location.href));
   }
   trail = p.trail; view = p.view;
-  ({ dayAt, stopAt, itemAt, buyerAt, buyAt, photoAt, order, spend, repay, saved, claim, claimExtra, quick, edit, got, joining, sharing, fresh } = { ...p.form });
+  ({ dayAt, stopAt, itemAt, buyerAt, buyAt, ruleAt, photoAt, order, spend, repay, saved, claim, claimExtra, quick, edit, got, joining, sharing, fresh } = { ...p.form });
   try { draw(true); } catch (e) { // 那一頁要的東西已經不在了
     history.replaceState({ depth: 0 }, '', location.href);
     trail = [];

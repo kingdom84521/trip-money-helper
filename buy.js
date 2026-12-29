@@ -4,7 +4,8 @@
 //        有志願序的多一個 wishes: [{ id, name, price, qty, amount, currency, photos, out 沒有賣 }]，name、qty、amount、photos 是現在輪到的那一個（見 settleWish）
 //   fee  運費 { name, amount, currency, who }，who 是空的就是所有代購的人一起分
 //   got  收到的錢 { who, amount, currency, date }
-let buys = parsed('split_buys', []), buyAt = null, itemAt = '', buyerAt = '';
+//   rule 代購費怎麼收，一個人一筆，沒有就是不收 { who, how: 'pct' 或 'each', pct, low 每件最低, lowCurrency, each 每件多少, eachCurrency }
+let buys = parsed('split_buys', []), buyAt = null, ruleAt = null, itemAt = '', buyerAt = '';
 const buysHere = () => buys.filter(b => b.trip === trip.id);
 const itemsHere = () => buysHere().filter(b => b.kind === 'item');
 const saveBuys = () => store.set('split_buys', JSON.stringify(buys));
@@ -63,6 +64,15 @@ function dropBuy(id) { dropPhotos(photosOf(buys.find(x => x.id === id) || {})); 
 // 有填實際花費就用實際的，還沒填就用預期的
 const itemCost = b => (num(b.real) ? local(num(b.real), b.realCurrency || b.currency, b.rate) : local(num(b.amount), b.currency, b.rate));
 const feeCost = b => local(num(b.amount), b.currency, b.rate);
+// 代購費：每一件收多少。照實際花費算，還沒買就用預期的；沒有賣的不收，運費不算
+const ruleOf = who => buysHere().find(b => b.kind === 'rule' && b.who === who);
+function chargeEach(rule, b) {
+  if (!rule || b.none) return 0;
+  if (rule.how === 'each') return local(num(rule.each), rule.eachCurrency, rule.rate);
+  return Math.max(itemCost(b) / countOf(b) * num(rule.pct) / 100, local(num(rule.low), rule.lowCurrency, rule.rate));
+}
+const chargeOf = (rule, own) => own.reduce((t, b) => t + chargeEach(rule, b) * countOf(b), 0);
+const ruleText = rule => (!rule ? '不收' : rule.how === 'each' ? '每件 ' + money(num(rule.each), rule.eachCurrency) : '東西的 ' + num(rule.pct) + '%');
 // 每個人要收多少。運費照東西的金額比例分，都還沒有金額就平均分
 function buyers() {
   const all = buysHere(), items = all.filter(b => b.kind === 'item'), fees = all.filter(b => b.kind === 'fee');
@@ -71,8 +81,8 @@ function buyers() {
   return names.map(who => {
     const own = items.filter(b => b.who === who), goods = sum(own), part = !buying.includes(who) ? 0 : whole ? goods / whole : 1 / buying.length;
     const shared = fees.map(f => ({ f, part: f.who ? (f.who === who ? 1 : 0) : part })).filter(x => x.part).map(x => ({ ...x, cost: feeCost(x.f) * x.part }));
-    const got = all.filter(b => b.kind === 'got' && b.who === who), total = goods + shared.reduce((t, x) => t + x.cost, 0);
-    return { who, own, goods, fees: shared, total, got, left: total - got.reduce((t, b) => t + local(num(b.amount), b.currency, b.rate), 0) };
+    const got = all.filter(b => b.kind === 'got' && b.who === who), rule = ruleOf(who), charge = chargeOf(rule, own), total = goods + charge + shared.reduce((t, x) => t + x.cost, 0);
+    return { who, own, goods, rule, charge, fees: shared, total, got, left: total - got.reduce((t, b) => t + local(num(b.amount), b.currency, b.rate), 0) };
   });
 }
 const settledUp = p => p.got.length > 0 && Math.abs(p.left) <= tiny(foreign()) * 2;
@@ -85,7 +95,7 @@ function buyView() {
   const state = b => (num(b.real) ? h('span', { class: 'tag calm' }, '花了 ' + money(num(b.real), b.realCurrency || b.currency)) : h('span', { class: 'tag' + (b.none ? ' calm' : '') }, b.none ? '都沒有賣' : '還沒買'));
   const about = p => { const wait = p.own.filter(toBuy).length; return !p.own.length ? '只有運費' : p.own.length + ' 樣，' + (wait ? (wait === p.own.length ? '還沒買' : wait + ' 樣還沒買') : p.own.every(b => b.none) ? '都沒有賣' : '都買了'); };
   return [tripHead('buy'),
-    h('section', { class: 'card keep' }, h('p', {}, '要跟大家收'), h('p', { class: 'big' }, fmt(left, foreign()), h('small', {}, unit(foreign()))), h('p', { class: 'soft' }, '商品 ' + localMoney(goods) + '，運費 ' + localMoney(cost))),
+    h('section', { class: 'card keep' }, h('p', {}, '要跟大家收'), bigLocal(left), h('p', { class: 'soft' }, '商品 ' + localMoney(goods) + '，運費 ' + localMoney(cost) + '，代購費 ' + localMoney(people.reduce((t, p) => t + p.charge, 0)))),
     h('main', {}, errorBox(), notice && h('p', { class: 'note' }, notice),
       people.length > 0 && field('要收錢的人', people.map(p => row(p.who, about(p), settledUp(p) ? h('span', { class: 'tag calm' }, '收到了') : h('b', { class: 'amount' }, localMoney(p.left)), () => { buyerAt = p.who; solo('buyer'); }))),
       items.length > 0 && field('要買的東西' + holdHint(items), items.map(b => [row(b.name + howMany(b), [b.who, b.date && shortDay(b.date), wishText(b)].filter(Boolean).join('，'), state(b), pressBuy(b), thumb(b)), ...otherWishes(b)])),
@@ -100,25 +110,60 @@ function buyerView() {
   const line = (name, sub, right, onclick, shot) => h(onclick ? 'button' : 'div', { class: 'line', ...(onclick && { type: 'button', onclick }) }, shot, h('span', {}, h('b', {}, name), sub && h('span', { class: 'muted' }, sub)), h('b', { class: 'amount' }, right));
   const done = settledUp(p);
   return [h('header', {}, h('h1', {}, p.who), backLink()),
-    h('section', { class: 'card keep' }, h('p', {}, done ? '已經跟' + p.who + '收了' : '要跟' + p.who + '收'), h('p', { class: 'big' }, fmt(done ? p.total : p.left, foreign()), h('small', {}, unit(foreign()))),
-      homeToo(p.left) && !done && h('p', { class: 'soft' }, home() + '的話是 ' + homeToo(p.left)),
+    h('section', { class: 'card keep' }, h('p', {}, done ? '已經跟' + p.who + '收了' : '要跟' + p.who + '收'), bigLocal(done ? p.total : p.left),
       done ? h('button', { type: 'button', class: 'outline', onclick: () => { p.got.forEach(b => dropBuy(b.id)); draw(true); } }, '還沒收到')
         : p.left > tiny(foreign()) && h('button', { type: 'button', class: 'white', onclick: () => { putBuy({ id: newId(), trip: trip.id, kind: 'got', who: p.who, amount: String(Math.round(p.left * 100) / 100), currency: foreign(), date: today(), rate: data.rates['現金'] || 0 }); renew(); draw(true); } }, '收到錢了')),
     h('main', {}, notice && h('p', { class: 'note' }, notice),
       p.own.length > 0 && h('section', { class: 'box' }, h('h2', {}, '東西'), p.own.map(b => line(b.name + howMany(b), [b.none ? '都沒有賣' : toBuy(b) && '還沒買', wishText(b)].filter(Boolean).join('，'), localMoney(itemCost(b)), () => openItem(b), thumb(b)))),
       p.fees.length > 0 && h('section', { class: 'box' }, h('h2', {}, '運費'), p.fees.map(x => line(x.f.name, x.part === 1 ? '' : money(num(x.f.amount), x.f.currency) + '的 ' + Math.round(x.part * 100) + '%', localMoney(x.cost), () => openBuy(x.f)))),
+      p.own.length > 0 && h('button', { type: 'button', class: 'box', onclick: () => openRule(p.who) }, h('h2', {}, '代購費'), h('span', { class: 'line' }, h('b', {}, ruleText(p.rule)), h('b', { class: 'amount' }, localMoney(p.charge)))),
       !done && p.got.length > 0 && h('section', { class: 'box' }, line('已經收到', '', localMoney(p.total - p.left))),
       h('button', { type: 'button', class: 'small wide', onclick: () => tell(p) }, '傳明細給' + p.who))];
 }
 async function tell(p) {
-  const text = ['幫你買的東西：'].concat(p.own.map(b => b.name + howMany(b) + '：' + (b.none ? '都沒有賣，沒有買' : localMoney(itemCost(b)) + (toBuy(b) ? '（還沒買，先用預期的金額' + (nextWish(b) ? '，沒有就買' + nextWish(b).name : '') + '）' : ''))),
-    p.fees.map(x => x.f.name + '：' + localMoney(x.cost)), '總共 ' + localMoney(p.total) + (homeToo(p.total) ? '，大約 ' + homeToo(p.total) : '') + '。').join('\n');
+  const out = n => money(n, foreign()); // 明細固定寫當地的錢，最後再寫大約多少
+  const text = ['幫你買的東西：'].concat(p.own.map(b => b.name + howMany(b) + '：' + (b.none ? '都沒有賣，沒有買' : out(itemCost(b)) + (toBuy(b) ? '（還沒買，先用預期的金額' + (nextWish(b) ? '，沒有就買' + nextWish(b).name : '') + '）' : ''))),
+    p.fees.map(x => x.f.name + '：' + out(x.cost)), p.charge > 0 ? '代購費（' + ruleText(p.rule) + '）：' + out(p.charge) : [], '總共 ' + out(p.total) + (homeToo(p.total) ? '，大約 ' + homeToo(p.total) : '') + '。').join('\n');
   try {
     if (navigator.share) return await navigator.share({ text });
     await navigator.clipboard.writeText(text);
     notice = '已經複製明細。';
   } catch (e) { if (e.name === 'AbortError') return; notice = text; }
   draw(true);
+}
+
+// ----- 代購費怎麼收：每個人各自設定 -----
+function openRule(who) {
+  const old = ruleOf(who), cur = data.rates['現金'] ? home() : foreign(); // 沒有匯率就不能用台幣算
+  ruleAt = { id: newId(), trip: trip.id, kind: 'rule', who, how: 'none', pct: '10', low: '', lowCurrency: cur, each: '', eachCurrency: cur, rate: data.rates['現金'] || 0, ...old };
+  into('rule');
+}
+function ruleView() {
+  const f = ruleAt, own = itemsHere().filter(b => b.who === f.who && !b.none), rule = () => (f.how === 'none' ? null : f);
+  const card = h('section', { class: 'card keep' }), list = h('section', { class: 'box' });
+  const refresh = () => {
+    card.replaceChildren(h('p', {}, '代購費'), bigLocal(chargeOf(rule(), own)));
+    list.replaceChildren(h('h2', {}, '算出來'), ...own.map(b => h('div', { class: 'line' }, h('span', {}, h('b', {}, b.name + howMany(b)), h('span', { class: 'muted' }, '每件 ' + localMoney(chargeEach(rule(), b)))), h('b', { class: 'amount' }, localMoney(chargeEach(rule(), b) * countOf(b))))));
+  };
+  const amount = (label, key) => smallAmount(label, f[key], f[key + 'Currency'], v => { f[key] = v; refresh(); }, c => { if (c !== f[key + 'Currency']) { f[key] = num(f[key]) ? byRate(num(f[key]), c, PAYS[0]) : ''; f[key + 'Currency'] = c; } });
+  const pct = h('input', { id: 'pct', class: 'text', inputmode: 'decimal', autocomplete: 'off', value: f.pct });
+  pct.addEventListener('input', () => { f.pct = pct.value; quick.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.textContent === num(f.pct) + '%'))); refresh(); });
+  const quick = chips(['5%', '10%', '15%'], num(f.pct) + '%', v => { f.pct = v.slice(0, -1); }, 3);
+  const HOW = { 不收: 'none', '抽 %': 'pct', 每件定額: 'each' };
+  const low = amount('每件最低收多少', 'low');
+  low.querySelector('input').placeholder = '沒有最低';
+  refresh();
+  return [h('header', {}, h('h1', { class: 'title' }, f.who + '的代購費'), backLink()), card,
+    h('main', {}, errorBox(), field('怎麼收', chips(Object.keys(HOW), Object.keys(HOW).find(k => HOW[k] === f.how), v => { f.how = HOW[v]; error = ''; }, 3, true)),
+      f.how === 'pct' && [h('div', { class: 'field' }, h('label', { for: 'pct' }, '東西的幾 %'), h('div', { class: 'percent' }, pct, quick)), field('每件最低收多少', low)],
+      f.how === 'each' && field('每件收多少', amount('每件收多少', 'each')),
+      f.how !== 'none' && list),
+    h('footer', {}, h('button', { type: 'button', class: 'go half', disabled: busy, onclick: () => {
+      error = f.how === 'pct' && !num(f.pct) ? '請填幾 %。' : f.how === 'each' && !num(f.each) ? '請填每件收多少。' : '';
+      if (error) { draw(true); return; }
+      if (f.how !== 'none') putBuy({ ...f, rate: data.rates['現金'] || f.rate }); else if (ruleOf(f.who)) dropBuy(f.id);
+      renew(); leave();
+    } }, '記下來'))];
 }
 
 // ----- 看一樣代購：在店裡只要勾「沒有賣」，其他的要按編輯 -----

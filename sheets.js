@@ -31,18 +31,22 @@ const WISH_PAGE = {
   bring: bringBuys
 };
 const OWE_PAGE = {
-  key: 'owe', title: '代購對帳', check: true, headers: () => ['誰', '商品', '運費', '要收多少', '收到多少', '還差多少', '匯率'],
-  lines: () => buyers().map(p => ({ id: 'owe:' + p.who, cells: { 誰: p.who, 商品: r2(p.goods), 運費: r2(p.total - p.goods), 要收多少: r2(p.total), 收到多少: r2(p.total - p.left), 還差多少: r2(p.left), 匯率: data.rates['現金'] || '沒有匯率' } }))
+  key: 'owe', title: '代購對帳', check: true, headers: () => ['誰', '商品', '運費', '代購費', '要收多少', '收到多少', '還差多少', '匯率'],
+  lines: () => buyers().map(p => ({ id: 'owe:' + p.who, cells: { 誰: p.who, 商品: r2(p.goods), 運費: r2(p.total - p.goods - p.charge), 代購費: r2(p.charge), 要收多少: r2(p.total), 收到多少: r2(p.total - p.left), 還差多少: r2(p.left), 匯率: data.rates['現金'] || '沒有匯率' } }))
 };
 const FEE_PAGE = {
   key: 'fee', title: '代購運費', headers: () => ['名稱', '金額', '幣別', '算在誰身上'],
   lines: () => ofKind('fee').map(b => ({ id: b.id, cells: { 名稱: b.name, 金額: num(b.amount), 幣別: b.currency, 算在誰身上: b.who || '所有代購的人', ...backup(b) } })), bring: bringBuys
 };
+const RULE_PAGE = {
+  key: 'rule', title: '代購費', headers: () => ['誰', '怎麼收', '收多少', '每件最低'],
+  lines: () => ofKind('rule').map(b => ({ id: b.id, cells: { 誰: b.who, 怎麼收: b.how === 'pct' ? '抽 %' : '每件定額', 收多少: b.how === 'pct' ? num(b.pct) + '%' : money(num(b.each), b.eachCurrency), 每件最低: b.how === 'pct' && num(b.low) ? money(num(b.low), b.lowCurrency) : '沒有最低', ...backup(b) } })), bring: bringBuys
+};
 const GOT_PAGE = {
   key: 'got', title: '代購收款', headers: () => ['日期', '誰', '金額', '幣別'],
   lines: () => ofKind('got').map(b => ({ id: b.id, cells: { 日期: b.date, 誰: b.who, 金額: num(b.amount), 幣別: b.currency, ...backup(b) } })), bring: bringBuys
 };
-const PAGES = t => [SPEND_PAGE, WISH_PAGE, OWE_PAGE, TAX_PAGE, FEE_PAGE, GOT_PAGE].concat(t.solo ? SHEET_PLAN_PAGE : []);
+const PAGES = t => [SPEND_PAGE, WISH_PAGE, OWE_PAGE, TAX_PAGE, FEE_PAGE, RULE_PAGE, GOT_PAGE].concat(t.solo ? SHEET_PLAN_PAGE : []);
 const ALWAYS = ['', 'buy', 'owe']; // 開檔案時就建好，其他的有資料才建
 
 // 總覽的公式。col 找欄位在哪一欄，from 是分頁的名稱，沒有那一頁就是空的

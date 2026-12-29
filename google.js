@@ -293,13 +293,21 @@ async function syncTab(page, loaded, tabs, removed) {
   const about = page.about;
   if (!tabs.some(x => x.about && x.about.id === about.id) && !page.always && !page.lines().length) return; // 還沒有東西就先不建分頁
   const { tab, rows } = await prepareTab(tabs, page.title, about, page.headers.concat(GOOGLE.ID, page.bring ? GOOGLE.BACKUP : []));
-  const names = (rows[0] || []).map(String), idAt = names.indexOf(GOOGLE.ID), backupAt = names.indexOf(GOOGLE.BACKUP), sheetId = tab.sheet;
+  const names = (rows[0] || []).map(String), sheetId = tab.sheet;
+  let idAt = names.indexOf(GOOGLE.ID), backupAt = names.indexOf(GOOGLE.BACKUP);
   if (idAt < 0 || (page.bring && backupAt < 0)) throw new Error('試算表「' + tab.title + '」分頁的「' + GOOGLE.ID + '」或「' + GOOGLE.BACKUP + '」欄不見了，請把它復原。');
-  // 網站更新後多出來的欄位，加在最右邊。加過一次就記著，自己刪掉的不會再加回來
+  // 網站更新後多出來的欄位，插在原本順序的前一欄後面。加過一次就記著，自己刪掉的不會再加回來
   const known = (link.tabs[page.key] || {}).headers || [], more = page.headers.filter(n => !names.includes(n) && !known.includes(n));
   if (more.length) {
-    await change([{ updateCells: { start: { sheetId, rowIndex: 0, columnIndex: names.length }, fields: 'userEnteredValue', rows: [{ values: more.map(headCell) }] } }]);
-    names.push(...more);
+    const work = [];
+    more.forEach(n => {
+      const at = page.headers.slice(0, page.headers.indexOf(n)).reduce((p, x) => (names.includes(x) ? names.indexOf(x) + 1 : p), 0) || names.length;
+      work.push({ insertDimension: { range: { sheetId, dimension: 'COLUMNS', startIndex: at, endIndex: at + 1 }, inheritFromBefore: at > 0 } }, { updateCells: { start: { sheetId, rowIndex: 0, columnIndex: at }, fields: 'userEnteredValue', rows: [{ values: [headCell(n)] }] } });
+      names.splice(at, 0, n);
+      rows.slice(1).forEach(r => { while (r.length < at) r.push(''); r.splice(at, 0, ''); });
+    });
+    await change(work);
+    idAt = names.indexOf(GOOGLE.ID); backupAt = names.indexOf(GOOGLE.BACKUP);
   }
   if (tab.about.look !== LOOK || more.length) await dressTab(tab, names, page);
   if (page.bring) page.bring(rows.slice(1).filter(r => r[backupAt] && !removed.includes(r[idAt])).map(r => { try { return JSON.parse(r[backupAt]); } catch (e) { return null; } }).filter(Boolean));
