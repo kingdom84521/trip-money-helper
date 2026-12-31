@@ -20,35 +20,6 @@ function setUpPush_() {
   props.setProperties({ [PUSH.PRIVATE]: toUrl64_(bigToBytes_(d, 32)), [PUSH.PUBLIC]: toUrl64_(pointToBytes_(ecMul_(d, EC.G))) });
 }
 
-// ----- 網頁會呼叫的函式 -----
-
-function webSavePhone(key, name, sub) {
-  checkKey_(key);
-  const slot = ledgerMembers_().indexOf(name);
-  if (slot < 0) throw new Error('找不到這個名字，請重新整理網頁。');
-  const endpoint = String((sub && sub.endpoint) || '');
-  const keys = (sub && sub.keys) || {};
-  if (endpoint.length > 1000 || !PUSH.HOSTS.test(endpoint)) throw new Error('這個瀏覽器的通知還沒有支援。');
-  if (fromUrl64_(keys.p256dh).length !== 65 || fromUrl64_(keys.auth).length !== 16) throw new Error('通知的資料不完整，請再按一次。');
-  PropertiesService.getScriptProperties().setProperty(phoneKey_(endpoint),
-    JSON.stringify({ slot: slot, endpoint: endpoint, p256dh: keys.p256dh, auth: keys.auth }));
-  return {};
-}
-
-function webRemovePhone(key, endpoint) {
-  checkKey_(key);
-  PropertiesService.getScriptProperties().deleteProperty(phoneKey_(String(endpoint)));
-  return {};
-}
-
-function webTestPush(key, name) {
-  checkKey_(key);
-  const slot = ledgerMembers_().indexOf(name);
-  const result = pushTo_(slot, '通知可以用了', '有人給你錢的時候，會像這樣通知你。');
-  if (result.status !== 'sent') throw new Error('沒有送出去（' + (result.codes.join('、') || '這個人還沒有允許通知') + '）。請關掉通知，再重新允許一次。');
-  return {};
-}
-
 // ----- 送通知 -----
 
 // 通知收錢的人。送不出去也不影響記帳

@@ -1,6 +1,12 @@
-// 用假的試算表測「新的旅行」的帳本。執行：node tests/new-trip.test.js
-const fs = require('fs'), path = require('path'), crypto = require('crypto'), assert = require('assert'), vm = require('vm');
-const read = f => fs.readFileSync(path.join(__dirname, '../apps-script', f), 'utf8');
+// 用假的試算表測「新的旅行」的帳本，測的是合併好、真的會貼上去的那一份。
+import assert from 'node:assert';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import { it as test } from 'node:test';
+import vm from 'node:vm';
+import { bundleLedger } from '../../tools/bundle-ledger.js';
+
+const TEMPLATE = new URL('../../frontend/public/templates/new-trip.json', import.meta.url);
 
 function fakeGoogle(bankRows) {
   const books = { sheets: [], props: {}, cache: {}, fetched: [] };
@@ -50,7 +56,7 @@ function fakeGoogle(bankRows) {
     CacheService: { getScriptCache: () => ({ get: k => books.cache[k] ?? null, put: (k, v) => { books.cache[k] = v; } }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     ContentService: { MimeType: {}, createTextOutput: t => ({ setMimeType: () => JSON.parse(t) }) },
-    UrlFetchApp: { getRequest() {}, fetch: u => { books.fetched.push(u); if (u.endsWith('templates/new-trip.json')) return { getContentText: () => fs.readFileSync(path.join(__dirname, '../templates/new-trip.json'), 'utf8') }; if (!bankRows) throw new Error('連不上'); return { getContentText: () => JSON.stringify({ data: bankRows }) }; }, fetchAll: rs => rs.map(r => { books.fetched.push(r.url); return { getResponseCode: () => 201 }; }) },
+    UrlFetchApp: { getRequest() {}, fetch: u => { books.fetched.push(u); if (u.endsWith('templates/new-trip.json')) return { getContentText: () => fs.readFileSync(TEMPLATE, 'utf8') }; if (!bankRows) throw new Error('連不上'); return { getContentText: () => JSON.stringify({ data: bankRows }) }; }, fetchAll: rs => rs.map(r => { books.fetched.push(r.url); return { getResponseCode: () => 201 }; }) },
     Utilities: {
       DigestAlgorithm: {}, getUuid: () => crypto.randomUUID(), formatDate: (d, _, f) => f === 'yyyy-MM-dd' ? day(d).split('/').map(n => n.padStart(2, '0')).join('-') : day(d), newBlob: t => ({ getBytes: () => bytes(Buffer.from(t)) }),
       computeDigest: (_, b) => bytes(crypto.createHash('sha256').update(buffer(b)).digest()), computeHmacSha256Signature: (v, k) => bytes(crypto.createHmac('sha256', buffer(k)).update(buffer(v)).digest()),
@@ -58,7 +64,7 @@ function fakeGoogle(bankRows) {
     }
   };
   const context = vm.createContext(api);
-  vm.runInContext(['shared/website.gs', 'shared/push.gs', 'new-trip/ledger.gs'].map(read).join('\n') + '\n;this.X = { onEdit, bankRate_, NEED: [[BOOK.SETTING, Object.values(BOOK.LISTS)], [BOOK.EXPENSE, EXPENSE_HEADERS], [BOOK.PAID, PAID_HEADERS], [BOOK.REPAY, REPAY_HEADERS], [BOOK.PLAN, PLAN_HEADERS]] };', context);
+  vm.runInContext(bundleLedger('new-trip') + '\n;this.X = { onEdit, bankRate_, NEED: [[BOOK.SETTING, Object.values(BOOK.LISTS)], [BOOK.EXPENSE, EXPENSE_HEADERS], [BOOK.PAID, PAID_HEADERS], [BOOK.REPAY, REPAY_HEADERS], [BOOK.PLAN, PLAN_HEADERS]] };', context);
   context.setUpWebsite();
   const key = books.props.website_key;
   let id = 0;
@@ -76,7 +82,6 @@ const tw = amount => ({ amount, currency: '台幣' }), jp = amount => ({ amount,
 // 丁多出 5,000 日圓（1,000 元），戊多出 2,500 元
 const fakeMixed = () => { const g = fakeGoogle(bank), all = [...'甲乙丙丁戊']; all.forEach((n, i) => g.sheet('分帳設定').getRange(i + 2, 1).setValue(n)); return g.spend({ amount: 32000, currency: '台幣', payer: '甲', share: all, extra: { 丁: jp(5000), 戊: tw(2500) }, item: '飯店' }); };
 const near = (a, b) => assert(Math.abs(a - b) < 0.01, a + ' 應該是 ' + b);
-const test = (name, work) => { work(); console.log('通過：' + name); };
 
 test('空白試算表會建好六個分頁，重複執行不會再建', () => {
   const g = fakeGoogle(bank);
@@ -88,7 +93,7 @@ test('空白試算表會建好六個分頁，重複執行不會再建', () => {
 });
 
 test('範本裡有程式會用到的每一個欄位，選單都找得到內容', () => {
-  const t = JSON.parse(fs.readFileSync(path.join(__dirname, '../templates/new-trip.json'), 'utf8')), g = fakeGoogle(bank);
+  const t = JSON.parse(fs.readFileSync(TEMPLATE, 'utf8')), g = fakeGoogle(bank);
   const names = n => t.sheets.find(s => s.name === n).columns.map(c => c.name);
   g.context.X.NEED.forEach(([sheet, columns]) => columns.forEach(c => assert(names(sheet).includes(c), sheet + ' 少了 ' + c)));
   t.sheets.flatMap(s => s.columns).flatMap(c => [c, ...(c.rows || [])]).map(x => x && x.choices).filter(Boolean)

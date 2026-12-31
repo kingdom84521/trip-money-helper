@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { describe, it } from 'node:test';
+import { CurrencyBook } from '../../backend/common/currency-book.js';
+import { expenseEntries, netTotals } from '../../backend/personal/domain/expense-ledger.js';
+import { currentStepKey, schedule, withKeys } from '../../backend/personal/domain/itinerary.js';
+import { buyerAccounts } from '../../backend/personal/domain/purchase-accounts.js';
+import { chooseWish, isBought, PurchaseKind, settlePurchase, wishesOf } from '../../backend/personal/domain/purchase.js';
+import { expectedRefund, refundShops } from '../../backend/personal/domain/tax-refund.js';
+
+const answers = JSON.parse(readFileSync(new URL('../golden/answers.json', import.meta.url)));
+const TODAY = '2027-02-23';
+const TOLERANCE = 1e-6;
+
+/** JSON 沒有 NaN 和 undefined，而且小數會有很小的誤差。 */
+function assertSame(actual, expected, path = '') {
+  if (typeof expected === 'number') {
+    assert.ok(Math.abs(actual - expected) < TOLERANCE, `${path}: ${actual} 應該是 ${expected}`);
+  } else if (expected && typeof expected === 'object') {
+    assert.equal(Object.keys(actual ?? {}).length, Object.keys(expected).length, `${path}: 欄位數量不一樣\n${JSON.stringify(actual)}\n${JSON.stringify(expected)}`);
+    Object.keys(expected).forEach(key => assertSame(actual[key], expected[key], `${path}.${key}`));
+  } else {
+    assert.equal(actual, expected, path);
+  }
+}
+
+const plainJson = value => JSON.parse(JSON.stringify(value));
+
+function eachWorld(check) {
+  answers.forEach(({ world, expected }, index) => {
+    const money = new CurrencyBook(world.state);
+    check({ world, expected, money, path: `第 ${index + 1} 組` });
+  });
+}
+
+describe('改版前後算出來的答案一樣', () => {
+  it('我的花費：每一筆付了多少、分擔多少、總共花了多少', () => {
+    eachWorld(({ world, expected, money, path }) => {
+      const person = { me: world.trip.me, money, members: world.state.names };
+      const entries = expenseEntries(world.records, world.state.spends, person);
+      const legacyShape = entries.map(({ proxy, record, order, localCurrency, refunded, ...rest }) => ({ ...rest, out: localCurrency, back: refunded, ...(record && { r: record }), ...(order && { o: order }) }));
+      assertSame(plainJson(legacyShape), expected.entries, `${path} entries`);
+      assertSame(netTotals(entries, money), expected.spent, `${path} spent`);
+    });
+  });
+
+  it('退稅：每一家店的進度和可以退多少', () => {
+    eachWorld(({ world, expected, money, path }) => {
+      const shops = refundShops(world.records, money).map(({ shortfall, refund, ...shop }) => ({ ...shop, left: shortfall, back: refund }));
+      assertSame(plainJson(shops), expected.shops, `${path} shops`);
+      assertSame(world.records.map(record => expectedRefund(record, money)), expected.refunds, `${path} refunds`);
+    });
+  });
+
+  it('代購：志願序、小計，以及要跟每個人收多少', () => {
+    eachWorld(({ world, expected, money, path }) => {
+      const purchases = world.purchases.map(settlePurchase);
+      assertSame(plainJson(purchases), expected.purchases, `${path} purchases`);
+      const accounts = buyerAccounts(purchases, money).map(({ shipping, rule, ...account }) => ({ ...account, ...(rule && { rule }), fees: shipping.map(({ fee, ...share }) => ({ f: fee, ...share })) }));
+      assertSame(plainJson(accounts), expected.buyers, `${path} buyers`);
+      const chosen = purchases.filter(p => p.kind === PurchaseKind.ITEM).map(p => wishesOf(p).map((_, i) => (isBought(p) ? null : chooseWish(p, i))));
+      assertSame(plainJson(chosen).map(list => list.map(p => p && { ...p, at: 0 })), expected.chosen.map(list => list.map(p => p && { ...p, at: 0 })), `${path} chosen`);
+    });
+  });
+
+  it('行程：重新排的時間、搭哪一班車，以及現在在哪一站', () => {
+    eachWorld(({ world, expected, path }) => {
+      const steps = withKeys(world.state.plan[0].steps);
+      const { rides } = world.state;
+      assertSame(plainJson(steps), expected.steps, `${path} steps`);
+      const times = [null, world.now].map(now => schedule({ date: TODAY, steps, marks: world.marks, now, rides }));
+      assertSame(plainJson(times), expected.schedule, `${path} schedule`);
+      const stops = [false, true].map(isFollowing => currentStepKey({ date: TODAY, steps, marks: world.marks, now: world.now, rides, isFollowing }));
+      assertSame(stops, expected.stops, `${path} stops`);
+    });
+  });
+});
