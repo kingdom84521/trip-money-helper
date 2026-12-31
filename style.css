@@ -18,6 +18,8 @@ h2{font-size:17px;font-weight:700}
 .card .soft{color:#d5e0ef;font-size:14px}
 .sum{display:flex;align-items:center;gap:12px}
 .sum input{flex:1 1 0;min-width:0;height:60px;padding:0;border:0;border-radius:6px;background:none;color:#fff;font-size:42px;font-weight:900;font-variant-numeric:tabular-nums}
+.sum.pay input{border-bottom:2px solid #8fa8cb;border-radius:0}
+.sum.pay span{font-size:18px;font-weight:700}
 .sum input::placeholder{color:#a9bcd6}
 .sum .big,.sum .state{flex:1;min-width:0}
 .coin{flex:none;display:flex;padding:3px;background:#14305a;border-radius:12px}

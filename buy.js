@@ -173,8 +173,22 @@ function ruleView() {
     } }, '記下來'))];
 }
 
-// ----- 看一樣代購：在店裡只要勾「沒有賣」，其他的要按編輯 -----
+// ----- 看一樣代購：在店裡只要勾「沒有賣」、按「買了」，金額不一樣就直接改數字，其他的要按編輯 -----
 function openItem(b) { itemAt = b.id; into('item'); }
+// 實際花了多少。先放預期的金額，不一樣就直接改；買了以後改數字會馬上存。幣別照填好的，不換算
+function payCard(b) {
+  if (b.none) return wishCard(b);
+  const bought = num(b.real), c = bought ? b.realCurrency || b.currency : b.currency;
+  const input = h('input', { 'aria-label': bought ? '實際花費' : '花了多少', inputmode: 'decimal', autocomplete: 'off', placeholder: '0', value: fmtInput(bought || num(b.amount)) });
+  const save = real => { putBuy({ ...buys.find(x => x.id === b.id), real, realCurrency: c, rate: data.rates['現金'] || b.rate || 0 }); renew(); };
+  input.addEventListener('input', () => { if (input.selectionStart === input.value.length) input.value = typed(input.value); });
+  input.addEventListener('change', () => { if (!bought) return; if (num(input.value)) save(typed(input.value)); else input.value = typed(String(buys.find(x => x.id === b.id).real)); });
+  return [bought ? h('p', {}, '買了：' + b.name) : wishCard(b)[0],
+    h('div', { class: 'sum pay' }, input, h('span', {}, unit(c).trim())),
+    bought ? h('button', { type: 'button', class: 'outline', onclick: () => { save(''); draw(true); } }, '還沒買')
+      : [h('p', { class: 'soft' }, '金額不一樣就直接改'), h('button', { type: 'button', class: 'white', onclick: () => { if (!num(input.value)) { input.focus(); return; } save(typed(input.value)); draw(true); } }, '買了')]];
+}
+const fmtInput = n => (n ? typed(String(n)) : '');
 function itemView() {
   const b = buys.find(x => x.id === itemAt);
   if (!b) return [h('header', {}, h('h1', {}, '代購'), backLink()), h('main', {}, h('p', { class: 'note' }, '這一樣已經刪掉了。'))];
@@ -185,7 +199,7 @@ function itemView() {
     h('div', { class: 'line' }, h('b', {}, w.name + howMany(w)), num(w.price) > 0 && h('b', { class: 'amount' }, money(num(w.price) * countOf(w), w.currency))),
     (w.photos || []).length > 0 && h('div', { class: 'photos' }, w.photos.map((p, n) => h('button', { type: 'button', 'aria-label': '看第 ' + (n + 1) + ' 張圖片', onclick: () => openPhoto(p) }, picture(p, small(i) ? 'thumb' : 'shot')))));
   return [h('header', {}, h('h1', { class: 'title' }, '幫' + b.who + '買的'), backLink()),
-    h('section', { class: 'card' }, bought ? [h('p', {}, '買了：' + b.name), h('p', { class: 'big' }, fmt(bought, b.realCurrency || b.currency), h('small', {}, unit(b.realCurrency || b.currency)))] : wishCard(b)),
+    h('section', { class: 'card' }, payCard(b)),
     h('main', {}, errorBox(), (b.date || b.stop) && h('p', { class: 'muted' }, [b.date && day(b.date), b.stop].filter(Boolean).join('，')), (b.wishes || [b]).map(box)), // 順序固定，勾了「沒有賣」才不會換位置
     h('footer', {}, h('button', { type: 'button', class: 'go half', onclick: () => openBuy(b) }, '編輯'))];
 }
