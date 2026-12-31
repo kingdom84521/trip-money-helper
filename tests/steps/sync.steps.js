@@ -174,3 +174,44 @@ When('用韓元的團去變成那一團，沒有成功', async function () {
 Then('還在那一團裡，我是 {string}', function (me) {
   assert.equal(this.api.trips.find(LEDGER_ID)?.me, me);
 });
+
+Given('分了一筆 {string} {int} 日圓', function (item, amount) {
+  const { expenses } = this.api;
+  return expenses.saveAndShare({
+    ...expenses.draft(this.trip.id),
+    type: '交通',
+    split: true,
+    item,
+    amount: String(amount)
+  });
+});
+
+Given('分了一筆 {string} {int} 日圓，{string} 多出 {int} 日圓', async function (item, amount, name, extra) {
+  const { expenses, debts } = this.api;
+  const draft = { ...expenses.draft(this.trip.id), type: '餐飲', split: true, flag: true, item, amount: String(amount) };
+  await expenses.saveAndShare(draft);
+  assert.equal(this.api.trips.find(this.trip.id).me, name);
+  const [order] = debts.waitingOrders(this.trip.id);
+  await debts.claimExtra(this.trip.id, order, { amount: String(extra), currency: '日圓', more: false });
+});
+
+/** 跟每分鐘的自動同步一樣，有變才會寫。 */
+When('時間到了自動同步', async function () {
+  await this.api.sync.syncIfChanged(this.api.trips.find(this.trip.id));
+  assert.equal(this.api.sync.error, '');
+});
+
+When('把我是誰換成 {string}', function (name) {
+  this.api.trips.chooseMember(this.trip.id, name);
+});
+
+Then('{string} 的 {string} 我付了 {int}，分擔 {int}', function (title, item, paid, share) {
+  const row = tabNamed(this, title)
+    .table()
+    .find(line => line['買了什麼'] === item);
+  assert.deepEqual([Number(row['我付的']), Number(row['我分擔的'])], [paid, share]);
+});
+
+Then('新手機上我是 {string}', function (name) {
+  assert.equal(this.newPhone.api.trips.find(this.trip.id).me, name);
+});

@@ -62,7 +62,9 @@ function entryFromRecord(record, order, person) {
   const entry = entryOf(record, person.money);
   if (!order) return entry;
   const part = personalPart(order, person);
-  const isPaidInTrip = record.opened.open || record.settled || isPaidByEveryone(record.opened);
+  const { payer } = record.opened;
+  const isPaidByOther = Boolean(payer) && payer !== person.me; // 大家認領的，或是換過「我是誰」，團裡寫的是別人付的
+  const isPaidInTrip = record.opened.open || record.settled || isPaidByOther;
   const isRefundShared = record.opened.amount < entry.amount - 0.001; // 退的錢已經從大家要分的金額扣掉了
   return {
     ...entry,

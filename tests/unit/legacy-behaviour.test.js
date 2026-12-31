@@ -46,6 +46,15 @@ function eachWorld(check) {
 const isInOldSite = purchases => who =>
   purchases.some(({ kind, who: name }) => name === who && [PurchaseKind.ITEM, PurchaseKind.FEE].includes(kind));
 
+/**
+ * 故意跟舊版不一樣的地方：團裡寫的是別人付的（換過「我是誰」），舊版還是算成自己付的。
+ * 新版的行為寫在 features/sync/google-sheet.feature，這幾筆「我付的」不跟舊版比。
+ */
+const isPaidByOther = (record, me) => {
+  const payer = record?.opened?.payer;
+  return Boolean(payer) && payer !== me;
+};
+
 describe('改版前後算出來的答案一樣', () => {
   it('我的花費：每一筆付了多少、分擔多少、總共花了多少', () => {
     eachWorld(({ world, expected, money, path }) => {
@@ -58,7 +67,10 @@ describe('改版前後算出來的答案一樣', () => {
         ...(record && { r: record }),
         ...(order && { o: order })
       }));
-      assertSame(plainJson(legacyShape), expected.entries, `${path} entries`);
+      const known = expected.entries.map((entry, index) =>
+        isPaidByOther(entry.r, person.me) ? { ...entry, paid: legacyShape[index].paid } : entry
+      );
+      assertSame(plainJson(legacyShape), known, `${path} entries`);
       assertSame(netTotals(entries, money), expected.spent, `${path} spent`);
     });
   });
@@ -136,7 +148,12 @@ describe('改版前後算出來的答案一樣', () => {
             ...line,
             cells: Object.fromEntries(Object.entries(line.cells).filter(([name]) => name !== '代購'))
           }));
-        assertSame(lines, expected.sheets[page.title], `${path} ${page.title}`);
+        const known = expected.sheets[page.title].map((line, index) =>
+          page.part === '' && isPaidByOther(entries[index].record, me)
+            ? { ...line, cells: { ...line.cells, 我付的: lines[index].cells.我付的 } }
+            : line
+        );
+        assertSame(lines, known, `${path} ${page.title}`);
       });
     });
   });
