@@ -86,6 +86,10 @@ let file = '', listed = false, settled = {}; // 正在同步的那一份；這�
 let seen = {}; // 每一份試算表有哪些分頁。記著就不用每次都先問一次
 const props = (trip, was) => ({ tripSplit: 'solo', trip, model: MODEL, ...(was && { was }) });
 const newFile = (name, appProperties) => api(DRIVE + 'files?fields=id', 'POST', { name, mimeType: 'application/vnd.google-apps.spreadsheet', appProperties }).then(f => f.id);
+// 一起的團要有連結才打得開，所以跟自己的名字一起記在私人那一份的標記裡，換手機才帶得回來。
+// 這種標記只有這個網站讀得到，把試算表分享給別人也看不到。Google 規定一個標記最多 124 個位元組，所以切成幾段
+const joinProps = ({ id, key, me }) => { const text = id + ' ' + key, all = { me: new TextEncoder().encode(me).length < 110 && me || null }; for (let i = 0; i < 4; i++) all['join' + i] = text.slice(i * 100, i * 100 + 100) || null; return text.length > 400 ? null : all; };
+const readJoin = at => { const [id, code] = [0, 1, 2, 3].map(i => at['join' + i] || '').join('').split(' '); return code ? { id, key: code, me: at.me || '' } : null; };
 const setFile = (id, body) => api(DRIVE + 'files/' + id + '?fields=id', 'PATCH', body);
 // 找這個網站以前建立過的試算表
 async function listFiles(book) {
@@ -93,6 +97,7 @@ async function listFiles(book) {
   const all = (await api(DRIVE + 'files?' + new URLSearchParams({ q, orderBy: 'createdTime', pageSize: 1000, fields: 'files(id,name,appProperties)' }))).files, found = {};
   const isOld = f => { const at = f.appProperties || {}; return !at.trip || (at.model !== MODEL && !at.trip.endsWith(OPEN) && !at.trip.endsWith(':group')); }, old = all.filter(isOld);
   link.was = [];
+  const joins = all.filter(f => !isOld(f)).map(f => ({ ...readJoin(f.appProperties), title: f.name.replace(/ 我的花費$/, '') })).filter(j => j.id);
   all.forEach(f => { const at = f.appProperties || {}; if (!isOld(f) && !found[at.trip]) found[at.trip] = f.id; if (at.was) link.was.push(at.was); });
   // 記得但是沒找到的：剛建立的要過幾秒才找得到，丟到垃圾桶的就當作沒有了
   for (const [id, f] of Object.entries(link.files || {})) if (!found[id] && !old.some(x => x.id === f) && !await fileGone(f)) found[id] = f;
@@ -104,6 +109,7 @@ async function listFiles(book) {
     const main = (await readTabs()).find(t => t.about && t.about.solo);
     if (main) book.addSolo(main.about);
   }
+  for (const j of joins) await book.addShared(j);
   if (!link.email) try { link.email = (await api(DRIVE + 'about?fields=user(emailAddress)')).user.emailAddress; } catch (e) { /* 只是下次少選一次帳號 */ }
   link.on = true; delete link.file; listed = true;
   saveLink();
@@ -253,6 +259,8 @@ async function syncOnce(book) {
       file = link.files[key];
       const tabs = await readFile();
       if (!open) await takeTurn(id, tabs);
+      const join = !open && book.join(t), text = join && file + JSON.stringify(join);
+      if (join && (link.joins || {})[t.id] !== text) { await setFile(file, { appProperties: join }); link.joins = { ...link.joins, [t.id]: text }; saveLink(); }
       for (const page of pagesIn(t, open)) await syncTab(page, book.loaded(t), tabs, removed);
       if (!open) await addOverview(t, book, tabs);
     }

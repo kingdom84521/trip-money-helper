@@ -137,6 +137,14 @@ const BOOK = {
   bringOld: found => bringOld(found), // 舊的試算表裡的紀錄（見 sheets.js）
   isOpen: t => Boolean(trip && trip.id === t.id),
   loaded: t => Boolean(t.solo || stateOf(t).spends),
+  join: t => (t.solo ? null : joinProps(t)),
+  // 一起的團：先放進清單，再讀大家的帳。讀不到也沒關係，點進去會再讀一次
+  addShared: async ({ id, key, me: name, title }) => {
+    if (trips().some(t => t.id === id)) return;
+    const t = { id, key, me: name, title, local: false };
+    store.set('split_trips', JSON.stringify(trips().concat(t)));
+    await callTrip(t, 'webLoad').catch(() => {});
+  },
   addSolo: a => addTrip({ id: a.id, title: a.title }, a.currencies)
 };
 // 這一團的試算表，直接打開那一個分頁
@@ -162,6 +170,7 @@ const connect = then => send(async () => {
   const was = trip && trip.local;
   await allowed();
   await still();
+  if (!trips().length) listed = false; // 還沒有團就再找一次
   if (trip) { trip.local = false; saveTrip(); }
   if (await syncNow()) { if (then) then(); else view = trip ? 'solo' : 'groups'; return; }
   if (trip) { trip.local = was; saveTrip(); }
@@ -215,7 +224,7 @@ function groupsView() {
   };
   return [h('header', {}, h('h1', { onclick: tapDev }, '我的團')),
     h('main', {}, errorBox(), notice && h('p', { class: 'note' }, notice),
-      !connected() && !trips().length && connectBox(), trips().map(card), installButton(), h('button', { type: 'button', class: 'link', onclick: openSkills }, '用 AI 幫忙排行程、記帳'), devSwitch()),
+      !trips().length && connectBox(), trips().map(card), installButton(), h('button', { type: 'button', class: 'link', onclick: openSkills }, '用 AI 幫忙排行程、記帳'), devSwitch()),
     h('footer', {}, h('button', { type: 'button', class: 'half back', onclick: () => into('join') }, '加入別人的團'),
       h('button', { type: 'button', class: 'go half', onclick: openNew }, '開新的團'))];
 }
@@ -365,6 +374,8 @@ function shareView() {
 
 // ----- 連接試算表 -----
 function connectBox() {
+  if (connected()) return h('section', { class: 'box' }, h('h2', {}, '沒有找到以前的團'), h('p', {}, '先在原本的手機打開 app，讓它同步一次，再回來找。'),
+    h('button', { type: 'button', class: 'small solid-go', disabled: busy, onclick: () => connect() }, busy ? '尋找中' : '再找一次'));
   return h('section', { class: 'box' }, h('h2', {}, '連接 Google 試算表'), h('p', {}, '以前用過的話，會把自己的團都帶回來。'),
     h('button', { type: 'button', class: 'small solid-go', disabled: busy, onclick: () => connect() }, busy ? '連接中' : '連接'));
 }

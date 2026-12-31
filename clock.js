@@ -89,7 +89,26 @@ function tapDev() { // 不是 contributor 的話，點了什麼都不會發生
 }
 // 關著的時候把 app 關掉，下次打開就要重新點 7 下。只是重新整理的不算
 function hideDev() { if (!dev.on && dev.email) { dev = {}; store.set('split_dev', '{}'); } }
-const devSwitch = () => isDev() && h('section', { class: 'box' }, toggle('開發人員模式', Boolean(dev.on), setDev));
+const devSwitch = () => isDev() && h('section', { class: 'box' }, toggle('開發人員模式', Boolean(dev.on), setDev),
+  dev.on && [h('p', { class: 'muted' }, wiping === 'lost' ? '有紀錄還沒存到試算表，清空就救不回來了。' : '只清這台裝置，Google 試算表不會動。'),
+    h('button', { type: 'button', class: 'small', disabled: busy, onclick: wipe }, busy ? '處理中' : wiping ? '確定清空' : '清空紀錄，從頭開始')]);
+// 清空這台裝置，回到第一次打開的樣子。按第一次先同步，存不上去的會先提醒；按第二次才清
+let wiping = '';
+async function wipe() {
+  if (!wiping) return send(async () => {
+    await still();
+    const only = trips().some(t => t.local === true || t.local === 'ask' || (!t.solo && !t.me)) || !connected();
+    wiping = await syncNow() && !only && !waitingPhotos().length ? 'saved' : 'lost';
+    syncError = '';
+  });
+  busy = true; draw(true); // 不要再同步、也不要再按
+  await still();
+  try { Object.keys(localStorage).filter(k => k.startsWith('split_')).forEach(k => localStorage.removeItem(k)); sessionStorage.removeItem(PLACE); } catch (e) { /* 清不掉就算了 */ }
+  await new Promise(ok => { const ask = indexedDB.deleteDatabase('split-photos'); ask.onsuccess = ask.onerror = ask.onblocked = ok; });
+  if (window.caches) await caches.delete('split-url').catch(() => {});
+  link = {}; // 離開之前如果剛好又存了一次，也是空的
+  location.replace(location.pathname);
+}
 // 打勾另外存，關掉之後不會混進真的行程；記的帳是真的
 const doneKey = () => (dev.on ? 'split_done_dev' : 'split_done');
 function setDev(on) {
