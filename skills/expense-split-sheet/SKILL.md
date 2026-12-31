@@ -12,7 +12,7 @@ The result is ONE visible tab, 「消費紀錄」, holding everything:
 
 A hidden tab 「計算」 holds the helper numbers and the exchange-rate table. Never give the settlement or the charts a visible tab of their own.
 
-Keep the text in Traditional Chinese. Before writing, load `anthropic-skills:google-workspace`. If the group already has a spreadsheet (for example a trip sheet), add the tabs there instead of creating a new file.
+Keep the text in Traditional Chinese. Before writing, read the instructions of your own Google Sheets tool or skill, if you have one. If the group already has a spreadsheet (for example a trip sheet), add the tabs there instead of creating a new file.
 
 The examples use 5 members, TWD as home currency and JPY as local currency. For other cases change the row ranges, member columns, currency names and the currency code together. For several foreign currencies, keep one rate table per currency and let the script pick the matching one.
 
@@ -29,7 +29,7 @@ If the answer is yes, ask for these together, in one message:
    - Google Sheets and Google Drive connected to the Google account the app uses, or 「編輯者」 access to that spreadsheet for the connected account
    - whether existing rows may be changed, or only new ones added
 
-Then open the link and read the tab names and the header rows before writing. If the spreadsheet cannot be opened or edited, say which permission is missing and stop there. If it has neither 「行程」 nor 「分帳消費」, it is the wrong file: say so and ask for the link again.
+Then open the link and read the tab names and the header rows before writing. If the spreadsheet cannot be opened or edited, say which permission is missing. If you have no way to write to Google Sheets at all, give the rows as tab-separated text in the column order of that tab, ready to paste. If it has neither 「行程」 nor 「分帳消費」, it is the wrong file: say so and ask for the link again.
 
 ### Working in the app's spreadsheet
 

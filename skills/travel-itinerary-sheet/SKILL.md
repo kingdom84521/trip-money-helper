@@ -41,7 +41,7 @@ If the answer is yes, ask for these together, in one message:
    - a browser for official timetables, Google Maps times and booking sites, and which browser may be used
    - whether existing rows may be changed, or only empty ones filled
 
-Then open the link and read the tab names and the header rows before writing. If the spreadsheet cannot be opened or edited, say which permission is missing and stop there. If neither 「行程」 nor 「分帳行程」 has the columns below or day blocks, it is the wrong file: say so and ask for the link again.
+Then open the link and read the tab names and the header rows before writing. If the spreadsheet cannot be opened or edited, say which permission is missing. If you have no way to write to Google Sheets at all, give the rows as tab-separated text in the column order of that tab, ready to paste. If neither 「行程」 nor 「分帳行程」 has the columns below or day blocks, it is the wrong file: say so and ask for the link again.
 
 ### Writing the itinerary for the app
 
@@ -65,7 +65,7 @@ When done, tell the user to open the trip in the app: it reads a one-person trip
 
 - Put the full context into every question so the user never has to scroll back.
 - No English abbreviations or acronyms in questions (write "international driving permit" in full, not IDP).
-- Whenever possible, offer 2-4 candidate options for the user to pick or edit instead of open-ended questions. Use AskUserQuestion when available.
+- Whenever possible, offer 2-4 candidate options for the user to pick or edit instead of open-ended questions. If you have a tool for tappable choices, use it.
 - Ask one round at a time (max 4 questions). Don't trickle questions one by one.
 - If data can't be obtained (page won't load, opening hours not found), don't guess. List what is missing and ask the user for help, gathering everything needed in a single request.
 
@@ -135,7 +135,7 @@ After the interview, send back the consolidated "trip conditions and strategy" a
 
 ## Phase 3: 「想去的地方」 tab
 
-Before writing to Google Sheets, load `anthropic-skills:google-workspace` with the Skill tool.
+Before writing to Google Sheets, read the instructions of your own Google Sheets tool or skill, if you have one.
 
 ### Creating the spreadsheet
 
@@ -166,7 +166,7 @@ Before writing to Google Sheets, load `anthropic-skills:google-workspace` with t
 
 ### Map links
 
-Use `https://www.google.com/maps/search/?api=1&query={name}&query_place_id={place_id}`. Get place_id from the places_search tool if available; otherwise use query only.
+Use `https://www.google.com/maps/search/?api=1&query={name}&query_place_id={place_id}`. Get place_id from a map search tool if you have one; otherwise use query only.
 
 Ask the user to review the tab before starting Phase 4.
 

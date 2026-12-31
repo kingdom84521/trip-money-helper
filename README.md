@@ -125,7 +125,7 @@ https://kingdom84521.github.io/trip-money-helper/?s=部署作業ID&k=通行碼
 | 在哪裡 | 按什麼 | 到哪裡 |
 | --- | --- | --- |
 | 我的團 | 那一團 | 行程 |
-| 我的團 | 用 Claude 幫忙排行程、記帳 | 兩個 skill 的說明和複製 |
+| 我的團 | 用 AI 幫忙排行程、記帳 | 兩個 skill 的說明和複製 |
 | 我的團 | 分享的圖示 | 分享頁：QR code 和複製連結 |
 | 行程 | 任何一個點 | 這一站（左邊的方格是打勾） |
 | 行程 | 這天花了多少 | 我的花費的那一天 |
@@ -181,8 +181,8 @@ https://kingdom84521.github.io/trip-money-helper/?s=部署作業ID&k=通行碼
 | `push.js` | 安裝到主畫面，以及允許或關掉這支手機的通知 |
 | `camera.js` | 第一次打開的權限說明、用相機掃 QR code 加入別人的團 |
 | `vendor/` | 別人寫的程式：`qrcode.js` 產生 QR code（MIT），`jsqr.js` 讀 QR code（Apache 2.0） |
-| `skills.js` | 「用 Claude 幫忙」那一頁：每個 skill 在做什麼、一鍵複製 |
-| `skills/` | 給 Claude 用的 skill，排行程和分帳各一個。從這個 app 過去的話，會先要試算表的連結，並照這個 app 的格式填 |
+| `skills.js` | 「用 AI 幫忙」那一頁：每個 skill 在做什麼、一鍵複製 |
+| `skills/` | 給 AI 用的 skill，不限哪一家，排行程和分帳各一個。從這個 app 過去的話，會先要試算表的連結，並照這個 app 的格式填 |
 | `place.js` | 重新整理時，回到剛才那一頁 |
 | `sw.js` | 在背景收通知，並讓網站在網路不好時也打得開 |
 | `manifest.webmanifest`、`icons/` | 加到主畫面時的名字、圖示和捷徑 |
