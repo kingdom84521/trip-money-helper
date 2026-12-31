@@ -21,7 +21,7 @@ Before({ tags: '@app' }, function () {
   this.phones = {};
   /** 換到某個人的手機，沒有就開一支。 */
   this.usePhone = async (name, options = {}) => {
-    this.phones[name] ||= await openPhone(this.services, { time: this.time, ...options });
+    this.phones[name] ||= await openPhone(this.services, { time: this.time, prepare: this.prepare, ...options });
     this.app = this.phones[name].page;
     this.phone = this.phones[name];
     return this.app;

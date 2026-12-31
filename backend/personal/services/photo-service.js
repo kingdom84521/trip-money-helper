@@ -1,5 +1,5 @@
 import { idPrefixAt } from '../../common/ids.js';
-import { ErrorKind } from '../../common/api-error.js';
+import { ApiError, ErrorKind } from '../../common/api-error.js';
 import { photosOf } from '../domain/purchase.js';
 import { privateKey } from './sync/file-keys.js';
 
@@ -28,7 +28,11 @@ export class PhotoService {
 
   async add(blob) {
     const id = this.#createId();
-    await this.#photos.put(id, blob);
+    try {
+      await this.#photos.put(id, blob);
+    } catch {
+      throw new ApiError(ErrorKind.REJECTED, '這支手機存不下圖片。');
+    }
     return { id };
   }
 

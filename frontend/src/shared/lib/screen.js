@@ -9,6 +9,13 @@ import { h, present } from './dom.js';
  *   按鈕要做的事用 page.state 拿現在的內容。打字的時候不會重畫，所以 render 時拿到的可能已經是舊的。
  * state 和 params 只能放可以變成 JSON 的東西，重新整理時才帶得回來。
  */
+/** 後端丟出來的錯誤可以直接給使用者看。沒有 kind 的就是程式寫錯了，留在 console 給開發人員看。 */
+function describeError(error) {
+  if (error.kind) return error.message;
+  console.error(error);
+  return '這裡出錯了，請再試一次。';
+}
+
 /** 內容一樣就留著原本的，不然手指按下去到放開之間換掉按鈕，那一下就沒有了。輸入框的字看不出來，一律要換。 */
 const isSame = (next, previous) =>
   next === previous || (!next.matches('input') && !next.querySelector('input') && next.isEqualNode(previous));
@@ -229,8 +236,7 @@ export class Screen {
     try {
       await work();
     } catch (error) {
-      if (!error.kind) console.error(error); // 不是後端給使用者看的錯誤，就是程式寫錯了
-      message = error.message;
+      message = describeError(error);
     }
     this.isBusy = false;
     if (message) page.fail(message);

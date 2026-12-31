@@ -1,4 +1,4 @@
-import { api } from '../../../shared/api/index.js';
+import { api, ApiError, ErrorKind } from '../../../shared/api/index.js';
 import { isInstalled, isIPhone } from '../../../shared/lib/index.js';
 
 /** 通知現在的狀態：可以問、已經打開、要先加到主畫面、被擋住、不支援。 */
@@ -63,7 +63,7 @@ async function subscribe(worker, key) {
   try {
     return await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decodeKey(key) });
   } catch {
-    throw new Error('這支手機沒有辦法打開通知，請換一個瀏覽器再試。');
+    throw new ApiError(ErrorKind.REJECTED, '這支手機沒有辦法打開通知，請換一個瀏覽器再試。');
   }
 }
 
@@ -80,7 +80,7 @@ export async function turnOnNotice(tripId) {
   const answer = await Notification.requestPermission();
   if (answer !== 'granted') {
     await checkNotice(tripId);
-    throw new Error('沒有允許通知，所以還收不到。');
+    throw new ApiError(ErrorKind.REJECTED, '沒有允許通知，所以還收不到。');
   }
   await savePhone(tripId);
   states.set(tripId, NoticeState.ON);

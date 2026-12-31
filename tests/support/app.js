@@ -19,31 +19,43 @@ const SCREEN = { width: 390, height: 844 };
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const SIGN_IN = `window.google={accounts:{oauth2:{initTokenClient:o=>({requestAccessToken(){setTimeout(()=>o.callback({access_token:'token',expires_in:36000,scope:'${SCOPE}'}),10)}})}}}`;
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+/** 沒有換成假的就連不出去，測試不會碰到真的服務。 */
+const OFFLINE = '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1';
 const IS_WEBKIT = process.env.BROWSER === 'webkit';
 
 let browser = null;
 let server = null;
 
+/** publish 是把網站換成現在的版本。 */
 export async function startServer(root = DIST) {
+  let folder = root;
   const http = createServer(async (request, response) => {
     const { pathname } = new URL(request.url, 'http://localhost');
     const name = pathname.endsWith('/') ? `${pathname}index.html` : pathname;
     try {
       response
         .writeHead(200, { 'Content-Type': TYPES[extname(name)] || 'application/octet-stream' })
-        .end(await readFile(root + decodeURIComponent(name)));
+        .end(await readFile(folder + decodeURIComponent(name)));
     } catch {
       response.writeHead(404).end();
     }
   });
   await new Promise(resolve => http.listen(0, '127.0.0.1', resolve));
-  return { url: `http://127.0.0.1:${http.address().port}/`, close: () => http.close() };
+  return {
+    url: `http://127.0.0.1:${http.address().port}/`,
+    close: () => http.close(),
+    publish: () => {
+      folder = DIST;
+    }
+  };
 }
 
 export async function launch() {
   server = await startServer();
   const { CHROME_PATH } = process.env;
-  browser = IS_WEBKIT ? await webkit.launch() : await chromium.launch(CHROME_PATH ? { executablePath: CHROME_PATH } : {});
+  browser = IS_WEBKIT
+    ? await webkit.launch()
+    : await chromium.launch({ args: [OFFLINE], ...(CHROME_PATH && { executablePath: CHROME_PATH }) });
 }
 
 export async function shutDown() {
@@ -73,31 +85,34 @@ async function connectFakes(context, services) {
   );
 }
 
-/** 一支手機。seed 是一開始 localStorage 裡的東西；platform 是電腦的話就會被擋下來。 */
-export async function openPhone(
-  services,
-  { time, seed = {}, platform = IS_WEBKIT ? 'iPhone' : 'Linux armv81', position = null, url = server.url } = {}
-) {
-  const context = await browser.newContext({
+const PHONE = { seed: {}, platform: IS_WEBKIT ? 'iPhone' : 'Linux armv81', serviceWorkers: 'block' };
+
+function contextOptions({ seed, position, userAgent, serviceWorkers, url }) {
+  const localStorage = Object.entries(seed).map(([name, value]) => ({ name, value }));
+  return {
     viewport: SCREEN,
     hasTouch: true,
     isMobile: true,
     locale: 'zh-TW',
     timezoneId: 'Asia/Taipei',
-    storageState: {
-      cookies: [],
-      origins: [{ origin: new URL(url).origin, localStorage: Object.entries(seed).map(([name, value]) => ({ name, value })) }]
-    },
-    serviceWorkers: 'block',
-    permissions: position ? ['geolocation'] : [],
-    ...(position && { geolocation: position })
-  });
+    storageState: { cookies: [], origins: [{ origin: new URL(url).origin, localStorage }] },
+    serviceWorkers,
+    ...(userAgent && { userAgent }),
+    ...(position && { geolocation: position, permissions: ['geolocation'] })
+  };
+}
+
+/** 一支手機。seed 是一開始 localStorage 裡的東西；platform 是電腦的話就會被擋下來；prepare 可以把手機的功能換成假的。 */
+export async function openPhone(services, options = {}) {
+  const { time, prepare, platform, url, ...phone } = { ...PHONE, url: server.url, ...options };
+  const context = await browser.newContext(contextOptions({ ...phone, url }));
   await context.addInitScript(name => {
     Object.defineProperty(navigator, 'platform', { get: () => name });
     navigator.share = async ({ text }) => {
       window.sharedText = text;
     };
   }, platform);
+  await prepare?.(context);
   await connectFakes(context, services);
   const page = await context.newPage();
   if (time) await page.clock.setFixedTime(new Date(time));
