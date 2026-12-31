@@ -20,7 +20,7 @@ const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const SIGN_IN = `window.google={accounts:{oauth2:{initTokenClient:o=>({requestAccessToken(){setTimeout(()=>o.callback({access_token:'token',expires_in:36000,scope:'${SCOPE}'}),10)}})}}}`;
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
 /** 沒有換成假的就連不出去，測試不會碰到真的服務。 */
-const OFFLINE = '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1';
+const OFFLINE = ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'];
 const IS_WEBKIT = process.env.BROWSER === 'webkit';
 
 let browser = null;
@@ -55,7 +55,7 @@ export async function launch() {
   const { CHROME_PATH } = process.env;
   browser = IS_WEBKIT
     ? await webkit.launch()
-    : await chromium.launch({ args: [OFFLINE], ...(CHROME_PATH && { executablePath: CHROME_PATH }) });
+    : await chromium.launch({ args: OFFLINE, ...(CHROME_PATH && { executablePath: CHROME_PATH }) });
 }
 
 export async function shutDown() {
