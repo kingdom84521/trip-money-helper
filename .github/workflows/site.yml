@@ -1,0 +1,66 @@
+# 每次推上來都檢查和測試；推到 main 而且全部通過，才會換掉網站。
+# 第一次要先到 Settings > Pages，把 Source 改成「GitHub Actions」。
+name: 網站
+
+on:
+  push:
+    branches: [main, redesign]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit] # webkit 就是 iPhone 用的 Safari 核心
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # 從舊版更新的測試要用到以前的 commit
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npm run lint
+      - run: npm run test:unit
+      - run: npm run test:bdd
+        env:
+          BROWSER: ${{ matrix.browser }}
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: 失敗的畫面-${{ matrix.browser }}
+          path: tests/failures
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deployment
+        uses: actions/deploy-pages@v4

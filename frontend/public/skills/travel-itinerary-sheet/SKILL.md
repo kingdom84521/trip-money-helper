@@ -49,12 +49,13 @@ Exception: if the 「行程」 tab is already laid out in day blocks (「第N天
 
 The app's format replaces 「Format (follow the template)」 in Phase 4. Do not add day blocks, merged headers or extra columns to this tab. Everything about which points to write still applies: every station, change and taxi stop is its own row.
 
-- The tab is 「行程」 for a trip of one person and 「分帳行程」 for a shared trip. One row is one point, in order, with these columns: 日期, 時間, 地點, 待幾小時, 怎麼去下一站, 要幾分鐘, 備註, 雨天備案, 地圖, 查班次.
+- The tab is 「行程」 for a trip of one person and 「分帳行程」 for a shared trip. One row is one point, in order, with these columns: 日期, 時間, 地點, 待幾小時, 怎麼去下一站, 要幾分鐘, 備註, 雨天備案, 地圖, 查班次. The 「行程」 tab of a trip of one person also has 座標.
 - 日期: on every row, as `2027/2/22`. 時間: as `9:06`, empty when not decided. Rows without 日期 or 地點 are ignored by the app.
 - 地點: stations and stops end with a space and the type in brackets, e.g. 「本町 M18 (地鐵站)」, 「大滝上駐車場 (停車場)」. Put 「休息」 in the name of a stop that is only a rest.
 - 待幾小時: a number such as 1.5, empty for stations. 要幾分鐘: minutes to the next row.
 - 怎麼去下一站: 步行, 地鐵/捷運, 電車, 公車/巴士, 計程車, 轉車, 開車, 逗留後回原地 or 還沒決定.
 - 地圖 and 查班次: full addresses, not text with a link behind it.
+- 座標: latitude and longitude of that point, such as 34.665400,135.506300. The app compares it with the phone's position to fill in where an expense was made. Take it from the map page of the exact place, never estimate it, and leave it empty if it was not found. A shared trip has no such column: its Apps Script looks the positions up from 地圖, so make every 地圖 address point at the exact place.
 - A shared trip also has a hidden tab 「時刻表」. Fill it as described in 「Whole-day timetables」. A trip of one person has no such tab, and the app does not read one.
 - Other tabs from this skill, such as 「想去的地方」 and 「移動時間表」, may be added to the same spreadsheet. The app ignores them.
 - Never delete, rename or rearrange the app's own tabs, and never touch the hidden columns 「網站代號」 and 「網站備份」.
