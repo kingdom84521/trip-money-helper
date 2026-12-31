@@ -155,7 +155,7 @@ https://kingdom84521.github.io/trip-money-helper/?s=部署作業ID&k=通行碼
 
 還沒到那天就擋住的打勾和記帳，全部解開，方便測試。
 
-在「我的團」連點標題 7 下，下面就會出現「開發人員模式」的開關，之後一直都在。只有這個專案的 contributor 打得開：連接試算表的 Google 信箱，要跟 GitHub 上 commit 作者（包含 Co-authored-by）的信箱一樣。每次打開 app 會在背後讀一次，讀不到就用上次的，不用登入，也不用維護名單。不是 contributor 的話，點了什麼都不會發生。用 GitHub 隱藏信箱 commit 的人認不出來。
+在「我的團」連點標題 7 下，下面就會出現「開發人員模式」的開關。關著的時候把 app 關掉，下次打開要重新點 7 下；開著就會一直在。只有這個專案的 contributor 打得開：連接試算表的 Google 信箱，要跟 GitHub 上 commit 作者（包含 Co-authored-by）的信箱一樣。每次打開 app 會在背後讀一次，讀不到就用上次的，不用登入，也不用維護名單。不是 contributor 的話，點了什麼都不會發生。用 GitHub 隱藏信箱 commit 的人認不出來。
 
 打勾另外存，關掉之後不會混進真的行程。**記的帳是真的**，在一起的團裡記，其他人也會看到。
 

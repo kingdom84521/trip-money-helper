@@ -49,7 +49,7 @@ setInterval(onTime, 1000);
 ['visibilitychange', 'pageshow', 'focus'].forEach(name => (name === 'visibilitychange' ? document : window).addEventListener(name, onTime));
 
 // ----- 開發人員模式 -----
-// 跟安卓一樣，在「我的團」連點標題 7 下，下面才會出現開關，之後就一直在。只有這個專案在 GitHub 的 contributor 打得開。
+// 跟安卓一樣，在「我的團」連點標題 7 下，下面才會出現開關。開著就一直在，關著的話下次打開 app 要重新點。只有這個專案在 GitHub 的 contributor 打得開。
 // 不用登入：連接試算表的 Google 信箱，跟公開的 commit 紀錄裡的作者（包含 Co-authored-by）信箱一樣就是。
 // 比對在這支手機上做，信箱不會送出去。這裡沒有伺服器，所以只是不讓其他人看到開關，不是保護資料的鎖。
 const COMMITS = 'https://api.github.com/repos/kingdom84521/trip-money-helper/commits?per_page=100&page=';
@@ -87,6 +87,8 @@ function tapDev() { // 不是 contributor 的話，點了什麼都不會發生
   }
   say('你現在是開發人員了。');
 }
+// 關著的時候把 app 關掉，下次打開就要重新點 7 下。只是重新整理的不算
+function hideDev() { if (!dev.on && dev.email) { dev = {}; store.set('split_dev', '{}'); } }
 const devSwitch = () => isDev() && h('section', { class: 'box' }, toggle('開發人員模式', Boolean(dev.on), setDev));
 // 打勾另外存，關掉之後不會混進真的行程；記的帳是真的
 const doneKey = () => (dev.on ? 'split_done_dev' : 'split_done');

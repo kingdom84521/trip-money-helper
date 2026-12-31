@@ -677,6 +677,7 @@ function seePhone() {
 function start() {
   showDev(); checkDev();
   returning = lastPlace();
+  if (!returning) hideDev();
   if (!returning) history.replaceState({ depth: 0 }, '', location.href);
   const back = backFromGoogle(), query = new URLSearchParams(location.search), id = query.get('s');
   const last = ['quick', 'day', 'buy'].includes(query.get('go')) && trips().find(t => t.solo || t.me); // 長按圖示的捷徑，用上次的那一團
