@@ -73,29 +73,27 @@ const amountCard = (page, money) =>
 /** 幫別人買和要分帳不能一起選：代購的錢由那個人付，不會跟大家分。 */
 function kindChips(page, { members, me, money, state }) {
   const { record, isBuying } = page.state;
-  const change = (patch, more) => page.set({ record: { ...record, ...patch }, ...more });
+  const change = (patch, more) => page.set({ record: { ...page.state.record, ...patch }, ...more });
+  const isFirstShopping = !record.refund && !record.type && state.types.includes(SHOPPING);
   const kinds = [
-    { label: '幫別人買', isOn: isBuying, toggle: () => change({ split: false, bought: [] }, { isBuying: !isBuying }) },
+    { label: '幫別人買', isOn: isBuying, patch: { split: false, bought: [] }, more: { isBuying: !isBuying } },
     members.length > 0 && {
       label: '要分帳',
       isOn: record.split,
-      toggle: () => change({ split: !record.split, bought: [], share: record.split ? [me] : [...members] }, { isBuying: false })
+      patch: { split: !record.split, bought: [], share: record.split ? [me] : [...members] },
+      more: { isBuying: false }
     },
     money.local === TAX_CURRENCY && {
       label: '要退稅',
       isOn: record.refund,
-      toggle: () =>
-        change({
-          refund: !record.refund,
-          type: !record.refund && !record.type && state.types.includes(SHOPPING) ? SHOPPING : record.type
-        })
+      patch: { refund: !record.refund, ...(isFirstShopping && { type: SHOPPING }) }
     }
   ].filter(Boolean);
   return h(
     'div',
     { class: 'chips', style: `--columns:${kinds.length}` },
-    kinds.map(({ label, isOn, toggle }) =>
-      h('button', { type: 'button', class: 'chip kind', 'aria-pressed': flag(isOn), onclick: toggle }, label)
+    kinds.map(({ label, isOn, patch, more }) =>
+      h('button', { type: 'button', class: 'chip kind', 'aria-pressed': flag(isOn), onclick: () => change(patch, more) }, label)
     )
   );
 }

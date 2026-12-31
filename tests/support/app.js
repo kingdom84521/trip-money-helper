@@ -84,19 +84,20 @@ export async function openPhone(
     isMobile: true,
     locale: 'zh-TW',
     timezoneId: 'Asia/Taipei',
+    storageState: {
+      cookies: [],
+      origins: [{ origin: new URL(url).origin, localStorage: Object.entries(seed).map(([name, value]) => ({ name, value })) }]
+    },
     serviceWorkers: 'block',
     permissions: position ? ['geolocation'] : [],
     ...(position && { geolocation: position })
   });
-  await context.addInitScript(
-    ({ name, items }) => {
-      Object.defineProperty(navigator, 'platform', { get: () => name });
-      if (sessionStorage.seeded) return;
-      sessionStorage.seeded = '1';
-      Object.entries(items).forEach(([key, value]) => localStorage.setItem(key, value));
-    },
-    { name: platform, items: { ...seed } }
-  );
+  await context.addInitScript(name => {
+    Object.defineProperty(navigator, 'platform', { get: () => name });
+    navigator.share = async ({ text }) => {
+      window.sharedText = text;
+    };
+  }, platform);
   await connectFakes(context, services);
   const page = await context.newPage();
   if (time) await page.clock.setFixedTime(new Date(time));

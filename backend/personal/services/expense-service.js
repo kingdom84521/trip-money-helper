@@ -78,7 +78,7 @@ export class ExpenseService {
 
   /** 只存在自己這裡。原本已經放進團裡、內容又有變的，會先拿回來。 */
   async save(record) {
-    const tidied = tidyRecord(record, this.#contexts.of(record.trip));
+    const tidied = this.#withName(tidyRecord(record, this.#contexts.of(record.trip)));
     const before = this.#records.find(record.id);
     const kept = before ? await this.#reconcile(before, tidied) : { opened: null };
     const saved = this.#store({ ...tidied, ...kept });
@@ -149,6 +149,13 @@ export class ExpenseService {
       mine: hasPaid ? formatTyped(String(paid.amount)) : '',
       mineCurrency: hasPaid ? paid.currency : ''
     };
+  }
+
+  /** 沒有填買了什麼，但是選了代購，就用代購的名稱。 */
+  #withName(record) {
+    if (record.item || !record.bought.length) return record;
+    const names = record.bought.map(({ id }) => this.#purchases.find(id)?.name).filter(Boolean);
+    return { ...record, item: names.join('、') };
   }
 
   /** 內容有變就從團裡拿回來。回傳還在團裡的那一筆；沒有變就跟原本的一樣。 */

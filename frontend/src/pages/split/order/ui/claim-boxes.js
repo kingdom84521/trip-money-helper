@@ -1,4 +1,4 @@
-import { api, PAY_METHODS } from '../../../../shared/api/index.js';
+import { api, PAY_METHODS, toNumber } from '../../../../shared/api/index.js';
 import { currentTrip } from '../../../../entities/trip/index.js';
 import { h } from '../../../../shared/lib/index.js';
 import { amountField, box, button, checkbox, chips, heading, highlightBox, tag } from '../../../../shared/ui/index.js';
@@ -19,10 +19,10 @@ export function paymentBox(page, order) {
     pay: PAY_METHODS[0]
   };
   const change = patch => ({ claim: { ...(page.state.claim || claim), ...patch } });
-  const convert = currency =>
-    order.rate
-      ? money.format(money.convertAt(Number(claim.amount.replace(/,/g, '')) || 0, claim.currency, currency, order.rate), currency)
-      : claim.amount;
+  const convert = currency => {
+    const { amount, currency: from } = page.state.claim || claim;
+    return order.rate ? money.format(money.convertAt(toNumber(amount), from, currency, order.rate), currency) : amount;
+  };
   return highlightBox(
     heading('我付了'),
     amountField({

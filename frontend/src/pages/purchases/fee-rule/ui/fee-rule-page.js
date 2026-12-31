@@ -49,6 +49,10 @@ function percentField(page, change) {
 function moneyField(page, { label, key, money, change, ...props }) {
   const { rule } = page.state;
   const currencyKey = `${key}Currency`;
+  const convert = currency => {
+    const amount = toNumber(page.state.rule[key]);
+    return amount ? money.convertToText(amount, currency) : '';
+  };
   return field(
     label,
     amountField({
@@ -57,13 +61,7 @@ function moneyField(page, { label, key, money, change, ...props }) {
       money,
       currency: rule[currencyKey],
       onType: amount => page.type(change({ [key]: amount })),
-      onCurrency: currency =>
-        page.set(
-          change({
-            [currencyKey]: currency,
-            [key]: toNumber(rule[key]) ? money.convertToText(toNumber(rule[key]), currency) : ''
-          })
-        ),
+      onCurrency: currency => page.set(change({ [currencyKey]: currency, [key]: convert(currency) })),
       ...props
     })
   );

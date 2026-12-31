@@ -35,11 +35,11 @@ function viewOnlyBox(page) {
 /** 要一起分帳：在公開的試算表裝好 Apps Script，就變成一起的團。 */
 function togetherBox(page) {
   const turn = async () => {
-    let trip = null;
     const isDone = await page.run(async () => {
-      trip = await api.trips.turnShared(currentTrip.id, page.state.link);
+      const trip = await api.trips.turnShared(currentTrip.id, page.state.link);
+      currentTrip.select(trip.id); // 原本的那一團已經不在了
     });
-    if (isDone) openTrip(page, trip.id);
+    if (isDone) openTrip(page, currentTrip.id);
   };
   return box(
     heading('一起分帳'),

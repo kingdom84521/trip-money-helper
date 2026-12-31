@@ -38,7 +38,7 @@ export function paymentFields(page) {
     dateField({
       value: record.date,
       max: api.expenses.latestDate(record),
-      onChange: date => page.set({ record: api.expenses.changeDate(page.state.record, date), place: null })
+      onChange: date => page.set({ record: api.expenses.changeDate(page.state.record, date) })
     })
   );
 }

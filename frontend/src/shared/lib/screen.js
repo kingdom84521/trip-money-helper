@@ -6,8 +6,13 @@ import { h, present } from './dom.js';
  * 每一頁是 { name, start(params), render(page), isLive, onTick(page), onShow(page), onHide(page) }：
  *   start 回傳這一頁一開始的 state；render 回傳 { header, top, main, footer, bottom }。
  *   isLive 是資料在背景更新時可以重畫的頁面，正在填東西的頁面不行，才不會動到輸入框。
+ *   按鈕要做的事用 page.state 拿現在的內容。打字的時候不會重畫，所以 render 時拿到的可能已經是舊的。
  * state 和 params 只能放可以變成 JSON 的東西，重新整理時才帶得回來。
  */
+/** 內容一樣就留著原本的，不然手指按下去到放開之間換掉按鈕，那一下就沒有了。輸入框的字看不出來，一律要換。 */
+const isSame = (next, previous) =>
+  next === previous || (!next.matches('input') && !next.querySelector('input') && next.isEqualNode(previous));
+
 class Page {
   #screen;
   #live = [];
@@ -74,7 +79,7 @@ class Page {
   touch() {
     this.#live.forEach(part => {
       const next = part.render(part.element);
-      if (next === part.element) return;
+      if (isSame(next, part.element)) return;
       part.element.replaceWith(next);
       Object.assign(part, { element: next });
     });
