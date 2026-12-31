@@ -169,7 +169,7 @@ export function createBackend({ window, isDeveloperBuild = false, now = Date.now
 export { ApiError, ErrorKind } from '../common/api-error.js';
 export { CASH, PAY_METHODS } from '../common/currency-book.js';
 export { formatDuration, longDate, shortDate, toClock, weekdayOf } from '../common/dates.js';
-export { formatTyped, toNumber } from '../common/numbers.js';
+export { formatTyped, roundToCents, toNumber } from '../common/numbers.js';
 export { newId } from '../common/ids.js';
 export { OrderState } from './domain/debts.js';
 export { PaidState, spentOn } from './domain/expense-ledger.js';

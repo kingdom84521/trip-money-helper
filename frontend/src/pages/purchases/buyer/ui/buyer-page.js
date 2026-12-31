@@ -108,7 +108,7 @@ export const buyerPage = {
             page.open('fee-rule', { who })
           ),
         !isSettled && got.length > 0 && box(line('已經收到', { right: show(total - left) })),
-        button(`傳明細給${who}`, () => sendStatement(page, who)),
+        own.length + shipping.length > 0 && button(`傳明細給${who}`, () => sendStatement(page, who)),
         page.state.statement && h('pre', {}, page.state.statement)
       ]
     };

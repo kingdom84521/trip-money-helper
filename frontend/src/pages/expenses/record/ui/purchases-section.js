@@ -1,5 +1,5 @@
 import { nameWithQuantity, purchaseAmount } from '../../../../entities/purchase/index.js';
-import { api, formatTyped, toNumber } from '../../../../shared/api/index.js';
+import { api, formatTyped, roundToCents, toNumber } from '../../../../shared/api/index.js';
 import { flag, h } from '../../../../shared/lib/index.js';
 import { button, muted, numberInput } from '../../../../shared/ui/index.js';
 
@@ -19,16 +19,20 @@ export function markWhole({ bought, amount }) {
   return isWhole ? [whole(bought[0].id, amount)] : bought;
 }
 
-/** 換幣別的時候一起換算。四捨五入之後加起來不能超過總金額，多的從最後一樣扣掉。 */
+/** 換幣別的時候一起換算。原本沒有超過總金額，四捨五入之後就不能超過，多的從最後一樣扣掉。 */
 export function convertBought(bought, { amount, convert }) {
-  let left = toNumber(amount);
-  return followTotal(bought, amount).map(item => {
-    if (item.isWhole || !toNumber(item.amount)) return item;
-    const converted = Math.min(left, toNumber(convert(item.amount)));
-    left -= converted;
-    return { ...item, amount: formatTyped(converted) };
-  });
+  const converted = followTotal(bought, amount).map(item =>
+    item.isWhole || !toNumber(item.amount) ? item : { ...item, amount: convert(item.amount) }
+  );
+  const excess = converted.reduce((sum, item) => sum + toNumber(item.amount), 0) - toNumber(amount);
+  const isRounding = excess > 0 && excess < converted.length; // 差更多就是真的填錯了，留給使用者改
+  return isRounding ? takeFromLast(converted, excess) : converted;
 }
+
+const takeFromLast = (bought, excess) =>
+  bought.map((item, index) =>
+    index === bought.length - 1 ? { ...item, amount: formatTyped(roundToCents(toNumber(item.amount) - excess)) } : item
+  );
 
 function toggle(record, id) {
   const { bought, amount } = record;
