@@ -1,0 +1,97 @@
+/** 一起的團的帳。每次讀寫都會拿到整團最新的資料，順便存在手機，沒有網路時還看得到。 */
+export class LedgerService {
+  #gateway;
+  #trips;
+  #createId;
+
+  constructor({ gateway, trips, createId }) {
+    this.#gateway = gateway;
+    this.#trips = trips;
+    this.#createId = createId;
+  }
+
+  /** 還沒加入的團，先確定連得到。 */
+  async probe(trip) {
+    return (await this.#gateway.call(trip, 'webLoad')).state;
+  }
+
+  load(tripId) {
+    return this.#call(tripId, 'webLoad');
+  }
+
+  /** 同一個 requestId 送兩次只會記一次，所以斷線重按不會重複。 */
+  saveExpense(tripId, requestId, expense) {
+    return this.#call(tripId, 'webSaveExpense', requestId, expense);
+  }
+
+  undoExpense(tripId, expense) {
+    return this.#write(tripId, 'webUndoExpense', expense);
+  }
+
+  removeOrder(tripId, order, me) {
+    return this.#write(tripId, 'webRemoveOrder', order, me);
+  }
+
+  setStop(tripId, expense, { stop, me }) {
+    return this.#write(tripId, 'webSetStop', expense, stop, me);
+  }
+
+  claimPayment(tripId, order, payment) {
+    return this.#write(tripId, 'webClaimPayment', order, payment);
+  }
+
+  undoPayment(tripId, order, payment) {
+    return this.#write(tripId, 'webUndoPayment', order, payment);
+  }
+
+  claimExtra(tripId, order, extra) {
+    return this.#write(tripId, 'webClaimExtra', order, extra);
+  }
+
+  undoExtra(tripId, order, name) {
+    return this.#write(tripId, 'webUndoExtra', order, name);
+  }
+
+  dropExtra(tripId, order, name) {
+    return this.#write(tripId, 'webDropExtra', order, name);
+  }
+
+  saveRepayment(tripId, requestId, repayment) {
+    return this.#call(tripId, 'webSaveRepayment', requestId, repayment);
+  }
+
+  undoRepayment(tripId, repayment) {
+    return this.#write(tripId, 'webUndoRepayment', repayment);
+  }
+
+  savePhone(tripId, me, subscription) {
+    return this.#call(tripId, 'webSavePhone', me, subscription);
+  }
+
+  removePhone(tripId, endpoint) {
+    return this.#call(tripId, 'webRemovePhone', endpoint);
+  }
+
+  testPush(tripId, me) {
+    return this.#call(tripId, 'webTestPush', me);
+  }
+
+  #write(tripId, name, ...args) {
+    return this.#call(tripId, name, this.#createId(), ...args);
+  }
+
+  async #call(tripId, name, ...args) {
+    const trip = this.#trips.find(tripId);
+    const { value, state } = await this.#gateway.call(trip, name, ...args);
+    if (state) this.#keep(tripId, state);
+    return value;
+  }
+
+  /** 時刻表只有讀取時會送，其他時候留著原本的。 */
+  #keep(tripId, state) {
+    const rides = state.rides || this.#trips.stateOf(tripId)?.rides || [];
+    this.#trips.saveState(tripId, { ...state, rides });
+    const trip = this.#trips.find(tripId);
+    if (trip && trip.title !== state.title) this.#trips.update({ ...trip, title: state.title });
+  }
+}
