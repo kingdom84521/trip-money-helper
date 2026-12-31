@@ -1,7 +1,10 @@
 const DATABASE = 'split-photos';
 const STORE = 'photos';
 
-/** 圖片放在 IndexedDB，localStorage 放不下。 */
+const JPEG = 'image/jpeg';
+const isBlob = value => value?.size !== undefined;
+
+/** 圖片放在 IndexedDB，localStorage 放不下。存的是內容（bytes），因為 iPhone 的無痕模式存不了 Blob；以前存的是 Blob，兩種都讀得到。 */
 export class PhotoRepository {
   #indexedDB;
 
@@ -9,12 +12,14 @@ export class PhotoRepository {
     this.#indexedDB = indexedDB;
   }
 
-  get(id) {
-    return this.#run('readonly', store => store.get(id)).catch(() => null);
+  async get(id) {
+    const value = await this.#run('readonly', store => store.get(id)).catch(() => null);
+    return value && !isBlob(value) ? new Blob([value], { type: JPEG }) : value;
   }
 
-  put(id, blob) {
-    return this.#run('readwrite', store => store.put(blob, id));
+  async put(id, blob) {
+    const bytes = await blob.arrayBuffer();
+    return this.#run('readwrite', store => store.put(bytes, id));
   }
 
   remove(id) {

@@ -23,8 +23,8 @@ const SHOPPING = '購物';
 /** params：id 是修改哪一筆，purchase 是先選好的代購，draft 是整份填好的內容，date 和 stop 是在哪一天哪一站。 */
 function start({ id, draft, purchase, date, stop }) {
   if (id) {
-    const record = api.expenses.find(id);
-    return { record: { bought: [], ...record }, isBuying: Boolean(record.bought?.length) };
+    const record = api.expenses.edit(id);
+    return { record, isBuying: record.bought.length > 0 };
   }
   if (draft) return { record: draft, isBuying: draft.bought.length > 0 };
   const isElsewhere = date && date !== api.clock.today();

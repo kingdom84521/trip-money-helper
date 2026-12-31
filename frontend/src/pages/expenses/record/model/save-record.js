@@ -11,7 +11,7 @@ function offerUndo(screenPage, record) {
   showToast(`記好了，${[record.item || shortDate(record.date), amount].join(' ')}`, {
     undo: async () => {
       const isRemoved = await screenPage.run(() => api.expenses.remove(record.id));
-      if (isRemoved) screenPage.open('record', { draft: { ...record, opened: null, bought: record.bought || [] } });
+      if (isRemoved) screenPage.open('record', { draft: api.expenses.copy(record) });
     }
   });
 }

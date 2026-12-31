@@ -121,11 +121,11 @@ function owedLine(page, owed) {
 
 /** 還沒有別人認領的時候，可以整筆拿回來改。 */
 async function reopen(page, order) {
-  let draft = null;
+  let record = null;
   const isDone = await page.run(async () => {
-    draft = await api.expenses.reopenOrder(currentTrip.id, order);
+    record = await api.expenses.reopenOrder(currentTrip.id, order);
   });
-  if (isDone) page.replace('record', { draft });
+  if (isDone) page.replace('record', { id: record.id });
 }
 
 /** 大家一起分的一筆消費。還沒分好的叫訂單，每個人用自己的手機認領。 */

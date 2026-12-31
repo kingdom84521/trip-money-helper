@@ -113,13 +113,13 @@ export class ExpenseService {
     }
   }
 
-  /** 還沒有別人認領的訂單，整筆拿回來改。回傳可以繼續填的內容。 */
+  /** 還沒有別人認領的訂單，整筆拿回來改。拿回來就先存在自己這裡，改到一半離開也不會不見。 */
   async reopenOrder(tripId, order) {
     const { me } = this.#contexts.of(tripId);
     await this.#ledger.removeOrder(tripId, orderRef(order), me);
     const linked = this.#records.forTrip(tripId).find(record => record.opened && isSameExpense(order, record.opened));
     if (linked) this.#forget(linked);
-    return this.#draftFromOrder(tripId, order, linked);
+    return this.save(this.#draftFromOrder(tripId, order, linked));
   }
 
   #draftFromOrder(tripId, order, linked) {
@@ -169,16 +169,17 @@ export class ExpenseService {
 
   #store(record) {
     const saved = this.#records.save(record);
-    purchasesAfterRecord(this.#purchases.forTrip(saved.trip), saved.id, saved).forEach(purchase =>
-      this.#purchases.save(purchase)
-    );
+    this.#updatePurchases(saved.id, saved);
     return saved;
   }
 
+  /** 換團的帳，原本那一團的代購也要放掉，所以看全部的。 */
+  #updatePurchases(recordId, record) {
+    purchasesAfterRecord(this.#purchases.all(), recordId, record).forEach(purchase => this.#purchases.save(purchase));
+  }
+
   #forget(record) {
-    purchasesAfterRecord(this.#purchases.forTrip(record.trip), record.id, null).forEach(purchase =>
-      this.#purchases.save(purchase)
-    );
+    this.#updatePurchases(record.id, null);
     this.#records.remove(record.id);
     this.#account.update(account => ({ removed: [...account.removed, record.id] }));
   }

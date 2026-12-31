@@ -1,4 +1,5 @@
 import { toNumber } from '../../common/numbers.js';
+import { PaidState } from '../domain/expense-ledger.js';
 import { splitFingerprint, tidyRecord, validateRecord, validateSplit } from '../domain/expense-record.js';
 import { requireValid, TOO_EARLY } from './validation.js';
 
@@ -43,6 +44,18 @@ export class ExpenseController {
   /** 新的一筆，日期和在哪一站跟著現在走。 */
   draft(tripId, { date = this.#clock.today(), stop } = {}) {
     return this.#expenses.draft(tripId, { date, stop: stop ?? this.#itinerary.currentStop(tripId, date) });
+  }
+
+  /** 拿出來修改。「我付了多少」有沒有改過，看當初是不是全付。 */
+  edit(id) {
+    const record = this.#expenses.find(id);
+    return { bought: [], ...record, changed: record.paid !== PaidState.FULL };
+  }
+
+  /** 內容一樣的新的一筆，給復原之後再記用。 */
+  copy(record) {
+    const { sendId, ...content } = record;
+    return { ...content, id: this.draft(record.trip).id, opened: null };
   }
 
   /** 還沒開始填的，日期和地點跟著時間更新。 */

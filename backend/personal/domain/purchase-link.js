@@ -9,13 +9,15 @@ const buy = (purchase, record, amount) => ({
   realCurrency: record.currency,
   rate: record.rate,
   expense: record.id,
+  planned: purchase.planned || { date: purchase.date, stop: purchase.stop }, // 原本打算哪一天在哪裡買，不買了才回得去
   date: record.date,
   stop: record.stop || purchase.stop
 });
 
+/** 回到還沒買。 */
 export const release = purchase => {
-  const { expense, ...rest } = purchase;
-  return settlePurchase({ ...rest, real: '' });
+  const { expense, planned, ...rest } = purchase;
+  return settlePurchase({ ...rest, ...planned, real: '' });
 };
 
 const isSamePurchase = (a, b) =>

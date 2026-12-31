@@ -66,6 +66,20 @@ When('我刪掉代購 {string}', function (name) {
   this.record = this.api.expenses.find(this.record.id);
 });
 
+Given('{string} 打算 {string} 在 {string} 買', function (name, date, stop) {
+  this.api.purchases.save({ ...itemNamed(this, name), date, stop });
+});
+
+Then('{string} 還是打算 {string} 在 {string} 買', function (name, date, stop) {
+  const item = itemNamed(this, name);
+  assert.deepEqual([item.date, item.stop], [date, stop]);
+});
+
+When('那筆帳換到「{word}」這一團', async function (title) {
+  const other = await this.api.trips.create({ title, currency: JPY });
+  await this.api.expenses.save(this.api.expenses.changeTrip(this.api.expenses.edit(this.record.id), other.id));
+});
+
 Given('改版以前就記了 {string} 實際花了 {int}', function (name, spent) {
   this.api.purchases.save({ ...itemNamed(this, name), real: String(spent), realCurrency: '日圓' });
 });
