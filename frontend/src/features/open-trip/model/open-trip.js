@@ -61,7 +61,7 @@ export async function openTrip(navigation, id, { landing, slot = null } = {}) {
   if (api.account.isConnected) api.account.prepare(); // 在團裡記帳時，也要能更新權限
   if (!currentTrip.context.isLoaded) return navigation.reset('loading', { id, landing, slot });
   const { members } = currentTrip.context;
-  if (members[slot] && currentTrip.info.me !== members[slot]) chooseMember(members[slot]);
+  if (members[slot] && !members.includes(currentTrip.info.me)) chooseMember(members[slot]); // 已經選好自己是誰的，不能被網址換掉
   if (currentTrip.info.me) rememberTripUrl(currentTrip.id);
   refreshInBackground(id);
   return continueOpening(navigation, landing);

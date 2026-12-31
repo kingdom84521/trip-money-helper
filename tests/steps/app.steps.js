@@ -137,6 +137,12 @@ When('換回 {string} 的手機', async function (name) {
   await this.usePhone(name);
 });
 
+When('用帶著 {string} 的網址打開 app', async function (name) {
+  const members = await this.app.evaluate(id => JSON.parse(localStorage[`split_state_${id}`]).names, this.trip.id);
+  await this.app.goto(`${this.phone.url}?s=${this.trip.id}&k=${this.link.key}&me=${members.indexOf(name)}`);
+  await settle(this.app);
+});
+
 When('用別人分享的網址打開 app', function () {
   return openApp(this, '新朋友', { address: `?s=${LEDGER_ID}&k=${this.link.key}` });
 });
@@ -278,6 +284,10 @@ Then('在「{}」這一頁', async function (title) {
 
 Then('下面選的是「{}」', async function (name) {
   assert.equal(await this.app.locator('nav [aria-current=page]').innerText(), name);
+});
+
+Then('沒有按鈕叫「{}」', async function (name) {
+  assert.equal(await this.app.getByRole('button').filter({ hasText: name }).count(), 0);
 });
 
 Then('「{}」裡是 {string}', async function (label, value) {

@@ -48,7 +48,7 @@ function tripGroup(page) {
   const { info } = currentTrip;
   return group(
     info.title,
-    !info.solo && setting('我是誰', info.me, () => page.open('member', { isChanging: true })),
+    !info.solo && h('div', { class: 'setting' }, h('span', {}, '我的名字'), h('span', { class: 'end muted' }, info.me)),
     setting('分享這團', '', () => page.open('share-trip')),
     !info.solo && setting('收錢通知', NOTICE_TEXT[noticeState(currentTrip.id)], () => page.open('notice')),
     setting('我的試算表', syncText(info), () => page.open('my-sheet'))
