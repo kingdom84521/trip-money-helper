@@ -1,6 +1,7 @@
 import { currentTrip } from '../../../../entities/trip/index.js';
 import { connect, storageBoxes, syncText } from '../../../../features/connect-google/index.js';
 import { api, SyncState } from '../../../../shared/api/index.js';
+import { h } from '../../../../shared/lib/index.js';
 import { box, button, confirmButton, line, linkButton, muted, pageHeader } from '../../../../shared/ui/index.js';
 
 function removeTrip(page) {
@@ -22,7 +23,7 @@ function syncedView(page) {
   const text = state === SyncState.RECONNECT ? '重新連接' : '現在同步';
   return [
     box(line(syncText(info), { sub: api.account.email })),
-    error && muted(error),
+    error && h('p', { class: 'muted copyable' }, error),
     url && linkButton('打開我的試算表', url),
     button(page.isBusy ? '同步中' : text, () => connect(page), { disabled: page.isBusy }),
     muted('我的花費和代購只有你看得到。')

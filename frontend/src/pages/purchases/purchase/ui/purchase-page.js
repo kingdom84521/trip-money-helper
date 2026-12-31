@@ -62,7 +62,7 @@ function wishBox(page, purchase, { wish, index, money }) {
     h(
       'div',
       { class: 'line' },
-      h('b', {}, nameWithQuantity(wish)),
+      h('b', { class: 'copyable' }, nameWithQuantity(wish)),
       price > 0 && h('b', {}, money.withUnit(price, wish.currency))
     ),
     wish.photos?.length > 0 &&

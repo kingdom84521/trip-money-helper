@@ -41,7 +41,7 @@ function orderCard(page, order) {
   const { money } = currentTrip;
   const choice = { ...currencyChoice(page, 'debts'), label: '用哪一個幣別看' };
   return card(
-    h('b', {}, order.item),
+    h('b', { class: 'copyable' }, order.item),
     bigNumber(money.format(order.amount, order.currency), money.unitOf(order.currency)),
     h('p', { class: 'soft' }, [shortDate(order.date), order.type].filter(Boolean).join('，')),
     order.open && progressBar(order.percent),

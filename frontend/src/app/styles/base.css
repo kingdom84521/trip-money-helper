@@ -85,15 +85,19 @@ button:disabled {
   outline-offset: 2px;
 }
 
-/* 會按、會長按的地方不能選到文字。店名、備註、錯誤訊息這些可能要複製的還是可以選 */
-:is(button, a, label, nav, footer, .stuck, h2, .tag, .qr, .toast) {
+/* 整個 app 都不能選到文字，長按才不會跳出反白。可能要複製的才開放：輸入框、店名、備註、錯誤訊息 */
+body {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
 }
 
 input,
-header h1 {
+pre,
+header > h1,
+.error,
+.copyable {
+  -webkit-touch-callout: default;
   -webkit-user-select: text;
   user-select: text;
 }

@@ -297,6 +297,39 @@ Then('沒有任何可以打勾的地方', async function () {
   assert.equal(await this.app.getByRole('checkbox').count(), 0);
 });
 
+/** 看得到的文字裡，選得起來的有哪些。輸入框本來就要能選。 */
+const selectableTexts = app =>
+  app.evaluate(() => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const found = [];
+    while (walker.nextNode()) {
+      const { parentElement: parent, textContent } = walker.currentNode;
+      const text = textContent.trim();
+      if (!text || !parent.getClientRects().length || parent.closest('script, style, option')) continue;
+      const style = getComputedStyle(parent);
+      if ((style.userSelect || style.webkitUserSelect) !== 'none')
+        found.push({ text, isMeant: Boolean(parent.closest('.copyable, header > h1, .error, pre')) });
+    }
+    return found;
+  });
+
+Then('長按選不到文字', async function () {
+  await settle(this.app);
+  const texts = await selectableTexts(this.app);
+  assert.deepEqual(
+    texts.filter(({ isMeant }) => !isMeant).map(({ text }) => text),
+    []
+  );
+});
+
+Then('「{}」可以選起來複製', async function (wanted) {
+  const texts = await selectableTexts(this.app);
+  assert.ok(
+    texts.some(({ text }) => text === wanted),
+    `選不到「${wanted}」：${texts.map(({ text }) => text).join('、')}`
+  );
+});
+
 /** 每一頁都不能左右捲動，按鈕也不能小到按不到。 */
 Then('畫面沒有超出去', async function () {
   const problems = await this.app.evaluate(() => {

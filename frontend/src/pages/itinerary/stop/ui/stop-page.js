@@ -19,8 +19,8 @@ const purchaseRows = (page, purchase, money) => [
 
 const aboutBox = (step, date) =>
   box(
-    h('b', {}, `${longDate(date)} ${step.time || '時間還沒決定'}`),
-    describeStep(step).map(text => h('p', {}, text)),
+    h('b', { class: 'copyable' }, `${longDate(date)} ${step.time || '時間還沒決定'}`),
+    describeStep(step).map(text => h('p', { class: 'copyable' }, text)),
     (step.map || step.info) &&
       h('div', { class: 'pair' }, step.map && linkButton('地圖', step.map), step.info && linkButton('查班次', step.info))
   );
