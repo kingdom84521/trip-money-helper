@@ -8,6 +8,8 @@ import { buyerAccounts } from '../../backend/personal/domain/purchase-accounts.j
 import { chooseWish, isBought, PurchaseKind, settlePurchase, wishesOf } from '../../backend/personal/domain/purchase.js';
 import { expectedRefund, refundShops } from '../../backend/personal/domain/tax-refund.js';
 
+import { pagesFor } from '../../backend/personal/services/sync/sheet-pages.js';
+
 const answers = JSON.parse(readFileSync(new URL('../golden/answers.json', import.meta.url)));
 const TODAY = '2027-02-23';
 const TOLERANCE = 1e-6;
@@ -102,6 +104,28 @@ describe('改版前後算出來的答案一樣', () => {
         currentStepKey({ date: TODAY, steps, marks: world.marks, now: world.now, rides, isFollowing })
       );
       assertSame(stops, expected.stops, `${path} stops`);
+    });
+  });
+
+  it('試算表：每一頁的每一列（花費多了「代購」這一欄）', () => {
+    eachWorld(({ world, expected, money, path }) => {
+      const { me } = world.trip;
+      const purchases = world.purchases.map(settlePurchase);
+      const entries = expenseEntries(world.records, world.state.spends, { me, money, members: world.state.names });
+      const context = {
+        entries,
+        records: world.records,
+        purchases,
+        items: purchases.filter(p => p.kind === PurchaseKind.ITEM),
+        money
+      };
+      pagesFor({ solo: false }).forEach(page => {
+        const lines = plainJson(page.lines(context)).map(line => ({
+          ...line,
+          cells: Object.fromEntries(Object.entries(line.cells).filter(([name]) => name !== '代購'))
+        }));
+        assertSame(lines, expected.sheets[page.title], `${path} ${page.title}`);
+      });
     });
   });
 });

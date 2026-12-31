@@ -1,5 +1,6 @@
 // 用假的試算表測「新的旅行」的帳本，測的是合併好、真的會貼上去的那一份。
 import assert from 'node:assert';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { it as test } from 'node:test';
 import { fakeAppsScript } from '../support/fake-apps-script.js';

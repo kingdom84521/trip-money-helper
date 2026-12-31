@@ -1,0 +1,160 @@
+import assert from 'node:assert/strict';
+import { Given, Then, When } from '@cucumber/cucumber';
+import { createPhone } from '../support/test-backend.js';
+
+const LEDGER_ID = 'AKfycb'.padEnd(72, 'x');
+
+Given('手機上開了「{word}」這一團，已經連接 Google', async function (title) {
+  this.phone = createPhone();
+  this.api = this.phone.api;
+  this.trip = await this.api.trips.create({ title, currency: { name: '日圓', code: 'JPY' } });
+  this.google = this.phone.services.google;
+});
+
+const privateFile = world => world.google.active.find(file => file.name.endsWith('我的花費'));
+const tabNamed = (world, title) => world.google.active.flatMap(file => file.tabs).find(tab => tab.title === title);
+const entryNamed = (world, item) => world.api.expenses.list(world.trip.id).find(entry => entry.item === item);
+const sync = world => world.api.sync.sync(world.api.trips.query.find(world.trip.id));
+
+Given('記了一筆 {string} {int} 日圓', function (item, amount) {
+  return this.api.expenses.save({ ...this.api.expenses.draft(this.trip.id), item, amount: String(amount) });
+});
+
+When('記了一筆要退稅的 {string} {int} 日圓，在 {string}', function (item, amount, store) {
+  return this.api.expenses.save({ ...this.api.expenses.draft(this.trip.id), item, amount: String(amount), refund: true, store });
+});
+
+Given('要幫 {string} 買 {string} {int} 日圓', function (who, name, price) {
+  this.api.purchases.save({ ...this.api.purchases.query.draft(this.trip.id, { who }), name, price: String(price) });
+});
+
+When('把 {string} 改成 {int} 日圓', function (item, amount) {
+  return this.api.expenses.save({ ...entryNamed(this, item).record, amount: String(amount) });
+});
+
+When('刪掉 {string}', function (item) {
+  return this.api.expenses.remove(entryNamed(this, item).record.id);
+});
+
+When('同步 {int} 次', async function (times) {
+  for (let i = 0; i < times; i++) assert.equal(await sync(this), true, this.api.sync.error);
+});
+
+When('同步不成功', async function () {
+  assert.equal(await sync(this), false);
+});
+
+When('沒有網路', function () {
+  this.phone.services.isOffline = true;
+  this.phone.window.navigator.onLine = false;
+});
+
+When('網路恢復', function () {
+  this.phone.services.isOffline = false;
+  this.phone.window.navigator.onLine = true;
+});
+
+When('在試算表把 {string} 第 {int} 列的 {string} 改成 {string}', function (title, row, column, text) {
+  const tab = tabNamed(this, title);
+  tab.put(row, tab.rows[0].indexOf(column), text);
+});
+
+When('在試算表填了行程', function (table) {
+  const tab = tabNamed(this, '行程');
+  table
+    .hashes()
+    .forEach((row, y) => Object.entries(row).forEach(([name, value]) => tab.put(y + 1, tab.rows[0].indexOf(name), value)));
+});
+
+When('換一支新的手機，連接同一個 Google', async function () {
+  this.newPhone = createPhone(this.phone.services);
+  await this.newPhone.api.connection.connect();
+});
+
+When('把 {string} 永久刪除', function (name) {
+  const file = this.google.active.find(item => item.name === name);
+  this.google.files.delete(file.id);
+});
+
+When('刪掉這一團', function () {
+  assert.ok(this.api.trips.query.canRemove(this.trip.id));
+  this.api.trips.query.remove(this.trip.id);
+});
+
+When('變成跟 {string} 一起的團，我是 {string}', async function (names, me) {
+  const { key } = this.phone.services.openLedger(LEDGER_ID, names.split(' '));
+  this.trip = await this.api.trips.turnShared(this.trip.id, `https://example.com/?s=${LEDGER_ID}&k=${key}`);
+  this.api.trips.query.chooseMember(this.trip.id, me);
+  assert.equal(this.api.trips.query.needsStorageChoice(this.trip.id), false);
+});
+
+Then('雲端有 {string} 和 {string} 兩份試算表', function (first, second) {
+  assert.deepEqual(this.google.active.map(file => file.name).sort(), [first, second].sort());
+});
+
+Then('{string} 的分頁是 {string}', function (name, titles) {
+  assert.equal(
+    this.google.active
+      .find(file => file.name === name)
+      .tabs.map(tab => tab.title)
+      .join(' '),
+    titles
+  );
+});
+
+Then('{string} 有 {int} 列，{string} 是 {string}', function (title, count, column, value) {
+  const rows = tabNamed(this, title).table();
+  assert.equal(rows.length, count);
+  assert.equal(String(rows[0][column]), value);
+});
+
+Then('{string} 是空的', function (title) {
+  assert.deepEqual(tabNamed(this, title).table(), []);
+});
+
+Then('新手機有「{word}」這一團，記了 {string}', function (title, item) {
+  const { api } = this.newPhone;
+  const [trip] = api.trips.query.list();
+  assert.equal(trip.title, title);
+  assert.deepEqual(
+    api.expenses.list(trip.id).map(entry => entry.item),
+    [item]
+  );
+});
+
+Then('新手機要幫 {string} 買 {string}', function (who, name) {
+  const { api } = this.newPhone;
+  const [trip] = api.trips.query.list();
+  assert.deepEqual(
+    api.purchases.query.items(trip.id).map(item => [item.who, item.name]),
+    [[who, name]]
+  );
+});
+
+Then('{string} 的行程是 {string}', function (date, labels) {
+  assert.equal(
+    this.api.itinerary
+      .steps(this.trip.id, date)
+      .map(step => step.label)
+      .join('、'),
+    labels
+  );
+});
+
+Then('{string} 有座標', function (label) {
+  const step = this.api.itinerary.steps(this.trip.id, '2027-02-23').find(item => item.label === label);
+  assert.deepEqual(step.position, { lat: 34.6654, lng: 135.5063 });
+});
+
+Then('雲端沒有試算表', function () {
+  assert.deepEqual(this.google.active, []);
+});
+
+Then('這一團記了 {string}', function (item) {
+  assert.ok(entryNamed(this, item));
+});
+
+Then('雲端只有 {int} 份私人的試算表', function (count) {
+  assert.equal(this.google.active.filter(file => file.name.endsWith('我的花費')).length, count);
+  assert.ok(privateFile(this));
+});
