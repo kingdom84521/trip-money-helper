@@ -600,7 +600,7 @@ function saveRepay() {
 }
 
 // ----- 開始 -----
-const VIEWS = () => ({ hello: helloView, groups: groupsView, new: newView, join: joinView, connect: connectView, solo: soloView, quick: quickView, edit: editView, refund: refundView, day: dayView, stop: stopView, buy: buyView, buyer: buyerView, rule: ruleView, item: itemView, buyEdit: buyEditView, photo: photoView, keep: keepView, share: shareView, wait: waitView, who: whoView, notify: notifyView, mine: mineView, spend: spendView, saved: savedView, order: orderView, debts: debtsView, repay: repayView }); // 有些畫面在別的檔案，用到時才找
+const VIEWS = () => ({ hello: helloView, groups: groupsView, new: newView, join: joinView, connect: connectView, solo: soloView, quick: quickView, edit: editView, refund: refundView, day: dayView, stop: stopView, buy: buyView, buyer: buyerView, rule: ruleView, item: itemView, buyEdit: buyEditView, photo: photoView, keep: keepView, share: shareView, wait: waitView, who: whoView, notify: notifyView, skills: skillsView, mine: mineView, spend: spendView, saved: savedView, order: orderView, debts: debtsView, repay: repayView }); // 有些畫面在別的檔案，用到時才找
 const offlineBar = () => !navigator.onLine && h('p', { class: 'offline', role: 'status' }, data && trip ? '現在沒有網路，看到的是上次的資料。' : '現在沒有網路。');
 ['online', 'offline'].forEach(name => addEventListener(name, () => { // 填到一半的時候不要動到輸入框
   const bar = document.querySelector('.offline'), now = offlineBar();

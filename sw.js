@@ -1,7 +1,7 @@
 // 在背景收通知；另外存一份畫面，網路不好時也打得開。
 // 同一個檔案會登記很多次：整個網站一次，每一趟旅行各一次（見 push.js）
 const PAGE = 'split-page';
-const FILES = ['./', 'style.css', 'app.js', 'google.js', 'clock.js', 'look.js', 'solo.js', 'pace.js', 'day.js', 'buy.js', 'photo.js', 'camera.js', 'vendor/jsqr.js', 'vendor/qrcode.js', 'sheets.js', 'place.js', 'push.js', 'templates/new-trip.json', 'manifest.webmanifest', 'manifest-iphone.webmanifest', 'icons/192.png', 'icons/180.png'];
+const FILES = ['./', 'style.css', 'app.js', 'google.js', 'clock.js', 'look.js', 'solo.js', 'pace.js', 'day.js', 'buy.js', 'photo.js', 'camera.js', 'vendor/jsqr.js', 'vendor/qrcode.js', 'sheets.js', 'skills.js', 'place.js', 'push.js', 'templates/new-trip.json', 'manifest.webmanifest', 'manifest-iphone.webmanifest', 'icons/192.png', 'icons/180.png'];
 
 self.addEventListener('install', e => {
   self.skipWaiting();

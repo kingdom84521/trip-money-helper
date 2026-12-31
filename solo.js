@@ -215,7 +215,7 @@ function groupsView() {
   };
   return [h('header', {}, h('h1', { onclick: tapDev }, '我的團')),
     h('main', {}, errorBox(), notice && h('p', { class: 'note' }, notice),
-      !connected() && !trips().length && connectBox(), trips().map(card), installButton(), devSwitch()),
+      !connected() && !trips().length && connectBox(), trips().map(card), installButton(), h('button', { type: 'button', class: 'link', onclick: openSkills }, '用 Claude 幫忙排行程、記帳'), devSwitch()),
     h('footer', {}, h('button', { type: 'button', class: 'half back', onclick: () => into('join') }, '加入別人的團'),
       h('button', { type: 'button', class: 'go half', onclick: openNew }, '開新的團'))];
 }
