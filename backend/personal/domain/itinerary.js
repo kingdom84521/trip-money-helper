@@ -67,7 +67,7 @@ class Rescheduler {
 
   #next(step, index) {
     const plan = toMinutes(step.time);
-    const stay = (step.stay || 0) * 60;
+    const stay = Math.round((step.stay || 0) * 60);
     const at = this.#arriveAt(plan, index);
     const leave = at === null || step.end ? null : this.#leaveAt(step, index, { at, plan, stay });
     const ride =
@@ -106,7 +106,7 @@ class Rescheduler {
   #nextArrival(step, leave, ride) {
     if (leave === null || this.stranded) return null;
     if (ride) return ride.arr;
-    return step.min || step.min === 0 ? leave + step.min : null;
+    return step.min || step.min === 0 ? leave + Math.round(step.min) : null;
   }
 }
 

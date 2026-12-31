@@ -307,3 +307,32 @@ When('{string} 把 {string} 整筆拿回來改，斷線了，重新整理後刪�
   await refresh(this, name);
   await api.expenses.remove(entryNamed(api, item).record.id);
 });
+
+const shopNamed = (world, name, store) =>
+  apiOf(world, name)
+    .refunds.shops(LEDGER_ID)
+    .find(shop => shop.store === store);
+
+When('{string} 收到 {string} 的退稅 {int} 日圓，斷線了', async function (name, store, amount) {
+  const { refunds } = apiOf(this, name);
+  await loseAnswer(this, () => refunds.receive(LEDGER_ID, shopNamed(this, name, store).key, String(amount)));
+});
+
+Then('{string} 在 {string} 的退稅是「{}」', function (name, store, state) {
+  assert.equal(shopNamed(this, name, store).state, state);
+});
+
+When('{string} 刪掉 {string}，試算表刪了但是說出錯，又再按一次', async function (name, item) {
+  const { expenses } = apiOf(this, name);
+  const { id } = entryNamed(apiOf(this, name), item).record;
+  const ledger = this.services.ledgers.get(LEDGER_ID).context;
+  const { doPost } = ledger;
+  ledger.doPost = event => {
+    doPost(event);
+    return { error: 'Exceeded maximum execution time' };
+  };
+  await assert.rejects(expenses.remove(id), /試算表那邊出錯了/);
+  ledger.doPost = doPost;
+  await refresh(this, name);
+  await expenses.remove(id);
+});

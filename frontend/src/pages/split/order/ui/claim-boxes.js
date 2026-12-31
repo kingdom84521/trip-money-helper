@@ -3,7 +3,8 @@ import { currentTrip } from '../../../../entities/trip/index.js';
 import { h } from '../../../../shared/lib/index.js';
 import { amountField, box, button, checkbox, chips, heading, highlightBox, tag } from '../../../../shared/ui/index.js';
 
-const refOf = ({ row, item, date, amount }) => ({ row, item, date, amount });
+/** 哪一筆消費。試算表的列可能會移動，所以內容也要一起給。 */
+export const refOf = ({ row, item, date, amount }) => ({ row, item, date, amount });
 
 /** 改了這筆訂單之後，填到一半的都清掉。 */
 export async function changeOrder(page, work) {

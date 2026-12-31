@@ -88,7 +88,7 @@ export class ExpenseSharing {
       if (order) await this.#ledger.removeOrder(opened.trip, orderRef(order), me);
       else await this.#ledger.undoExpense(opened.trip, opened.sent);
     } catch (error) {
-      if (error.kind !== ErrorKind.OFFLINE) this.#records.save(record); // 團裡說不行，就是還在
+      if (error.kind === ErrorKind.REJECTED) this.#records.save(record); // 團裡說不行，就是還在
       throw error;
     }
   }

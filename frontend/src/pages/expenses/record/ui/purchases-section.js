@@ -1,5 +1,5 @@
 import { nameWithQuantity, purchaseAmount } from '../../../../entities/purchase/index.js';
-import { api, toNumber } from '../../../../shared/api/index.js';
+import { api, formatTyped, toNumber } from '../../../../shared/api/index.js';
 import { flag, h } from '../../../../shared/lib/index.js';
 import { button, muted, numberInput } from '../../../../shared/ui/index.js';
 
@@ -11,6 +11,23 @@ const whole = (id, amount) => ({ id, amount, isWhole: true });
 
 export function followTotal(bought, amount) {
   return bought.map(item => (item.isWhole ? { ...item, amount } : item));
+}
+
+/** 存起來的帳沒有記 isWhole，看金額就知道：只有一樣，而且跟總金額一樣。 */
+export function markWhole({ bought, amount }) {
+  const isWhole = bought.length === 1 && toNumber(bought[0].amount) === toNumber(amount);
+  return isWhole ? [whole(bought[0].id, amount)] : bought;
+}
+
+/** 換幣別的時候一起換算。四捨五入之後加起來不能超過總金額，多的從最後一樣扣掉。 */
+export function convertBought(bought, { amount, convert }) {
+  let left = toNumber(amount);
+  return followTotal(bought, amount).map(item => {
+    if (item.isWhole || !toNumber(item.amount)) return item;
+    const converted = Math.min(left, toNumber(convert(item.amount)));
+    left -= converted;
+    return { ...item, amount: formatTyped(converted) };
+  });
 }
 
 function toggle(record, id) {

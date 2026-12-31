@@ -97,21 +97,33 @@ export class ExpenseService {
   async remove(id) {
     const record = this.#records.find(id);
     if (!record) return;
-    if (record.sendId) await this.#sharing.share(record);
-    const { opened } = this.#records.find(id);
-    if (opened) await this.#sharing.takeBack(this.#records.find(id));
+    const sent = await this.#finishSending(id);
+    if (sent.opened) await this.#sharing.takeBack(sent);
     this.#forget(record);
   }
 
-  /** 拿到退稅以後，團裡要分的金額也要扣掉退回來的錢。 */
-  async shareAgain(ids) {
-    for (const id of ids) {
-      const record = this.#records.find(id);
-      const { me } = this.#contexts.of(record.trip);
-      if (!record.opened || record.opened.payer !== me || record.flag) continue;
-      await this.#sharing.takeBack(record);
-      await this.#sharing.share(this.#records.find(id));
+  /**
+   * 記下拿到多少退稅，undefined 是還沒拿到。大家要分的金額會扣掉退回來的錢，所以要重新分。
+   * 還沒從團裡拿回來就失敗的，當作還沒收到，才能再按一次。
+   */
+  async changeRefund(id, got) {
+    const { got: previous, ...record } = await this.#finishSending(id);
+    this.#records.save({ ...record, got });
+    try {
+      await this.#splitAgain(id);
+    } catch (error) {
+      const failed = this.#records.find(id);
+      if (failed.opened) this.#records.save({ ...failed, got: previous });
+      throw error;
     }
+  }
+
+  async #splitAgain(id) {
+    const record = this.#records.find(id);
+    const { me } = this.#contexts.of(record.trip);
+    if (!record.opened || record.opened.payer !== me || record.flag) return;
+    await this.#sharing.takeBack(record);
+    await this.#sharing.share(this.#records.find(id));
   }
 
   /** 還沒有別人認領的訂單，整筆拿回來改。拿回來就先存在自己這裡，改到一半離開也不會不見。 */
@@ -164,10 +176,16 @@ export class ExpenseService {
   async #reconcile(before, next) {
     const isSame = splitFingerprint(before) === splitFingerprint(next) && !before.leaving; // 拿回來拿到一半的，要先拿完
     if (isSame) return { opened: before.opened || null, sendId: before.sendId };
-    if (before.sendId) await this.#sharing.share(before);
-    const { opened } = this.#records.find(before.id);
-    if (opened) await this.#sharing.takeBack(this.#records.find(before.id));
+    const sent = await this.#finishSending(before.id);
+    if (sent.opened) await this.#sharing.takeBack(sent);
     return { opened: null, sendId: undefined, leaving: undefined };
+  }
+
+  /** 上次送到一半、不知道有沒有記到的，先照當時的內容送完，才能再改。 */
+  async #finishSending(id) {
+    const record = this.#records.find(id);
+    if (record.sendId) await this.#sharing.share(record);
+    return this.#records.find(id);
   }
 
   #store(record) {

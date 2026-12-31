@@ -1,7 +1,7 @@
 // ===== 帳本：大阪京都 =====
 // 這份試算表比網站早做好，帳存在「消費紀錄」、「付款紀錄」和「分帳」三個分頁，誰欠誰由試算表的公式計算，最多五個人。
 // 欄位位置（EXPENSE、REPAY、SETTLE）和 completeExpense_、completeRepayment_ 都在「程式碼.gs」。
-// 別的旅行請用「new-trip/ledger.gs」。
+// 別的旅行請用「new-trip.gs」。
 
 const PAID = { SHEET: '付款紀錄', FIRST_ROW: 2, DATE: 1, ORDER: 2, NAME: 3, AMOUNT: 4, CURRENCY: 5, PAY: 6 };
 

@@ -7,6 +7,8 @@ export const FeeRule = Object.freeze({ NONE: 'none', PERCENT: 'pct', EACH: 'each
 
 const ofKind = (purchases, kind) => purchases.filter(p => p.kind === kind);
 const unique = list => [...new Set(list)];
+/** 換算幣別會有零頭，差不到這個數字就當作沒有差。 */
+const slackOf = money => money.tolerance(money.local) * 2;
 
 /** 有實際花費就用實際的，還沒買就用預期的。 */
 export function costOf(purchase, money) {
@@ -45,13 +47,24 @@ function shippingPart(who, items) {
   return who.allGoods ? who.goods / who.allGoods : 1 / buyers.length;
 }
 
+/** 有東西或運費要算的人，加上東西都刪掉了、但是收過的錢還沒退的人。 */
+function peopleIn({ items, fees, received }, money) {
+  const paid = who =>
+    sumBy(
+      received.filter(entry => entry.who === who),
+      entry => receivedOf(entry, money)
+    );
+  const waiting = received.map(entry => entry.who).filter(who => Math.abs(paid(who)) > slackOf(money));
+  return unique([...[...items, ...fees].map(p => p.who).filter(Boolean), ...waiting]);
+}
+
 export function buyerAccounts(purchases, money) {
   const items = ofKind(purchases, PurchaseKind.ITEM);
   const fees = ofKind(purchases, PurchaseKind.FEE);
   const received = ofKind(purchases, PurchaseKind.RECEIVED);
   const allGoods = sumBy(items, item => costOf(item, money));
 
-  return unique([...items, ...fees].map(p => p.who).filter(Boolean)).map(who => {
+  return peopleIn({ items, fees, received }, money).map(who => {
     const own = items.filter(item => item.who === who);
     const goods = sumBy(own, item => costOf(item, money));
     const part = shippingPart({ name: who, goods, allGoods }, items);
@@ -81,9 +94,9 @@ export function purchaseTotals(purchases, money) {
 
 export const AccountState = Object.freeze({ OWES: 'owes', SETTLED: 'settled', REFUND: 'refund', NOTHING: 'nothing' });
 
-/** 還要收、已經結清，還是收太多要退。換算幣別會有零頭，差一點點就當作結清。 */
+/** 還要收、已經結清，還是收太多要退。 */
 export function accountState(account, money) {
-  const slack = money.tolerance(money.local) * 2;
+  const slack = slackOf(money);
   if (account.left > slack) return AccountState.OWES;
   if (account.left < -slack) return AccountState.REFUND;
   return account.got.length ? AccountState.SETTLED : AccountState.NOTHING;

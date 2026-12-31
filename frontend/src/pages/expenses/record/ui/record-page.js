@@ -13,7 +13,7 @@ import {
   textField
 } from '../../../../shared/ui/index.js';
 import { locatePlace, placeRow } from './place-row.js';
-import { chooseWhole, followTotal, purchasesSection } from './purchases-section.js';
+import { chooseWhole, convertBought, followTotal, markWhole, purchasesSection } from './purchases-section.js';
 import { refundSection } from './refund-section.js';
 import { removeRecord, saveRecord } from '../model/save-record.js';
 import { categoryField, paymentFields, splitSection } from './split-section.js';
@@ -24,7 +24,7 @@ const SHOPPING = '購物';
 function start({ id, draft, purchase, date, stop }) {
   if (id) {
     const record = api.expenses.edit(id);
-    return { record, isBuying: record.bought.length > 0 };
+    return { record: { ...record, bought: markWhole(record) }, isBuying: record.bought.length > 0 };
   }
   if (draft) return { record: draft, isBuying: draft.bought.length > 0 };
   const isElsewhere = date && date !== api.clock.today();
@@ -36,13 +36,20 @@ function start({ id, draft, purchase, date, stop }) {
 function switchCurrency(page, money, currency) {
   const { record, kept } = page.state;
   const isBack = kept?.shown === record.amount && kept.currency === currency;
-  const converted = isBack
-    ? kept.amount
-    : money.convertToText(toNumber(record.amount), currency, money.payForRate({ currency: money.local, pay: record.pay }));
-  const amount = toNumber(record.amount) ? converted : '';
+  const convert = value =>
+    money.convertToText(toNumber(value), currency, money.payForRate({ currency: money.local, pay: record.pay }));
+  const amount = toNumber(record.amount) ? (isBack ? kept.amount : convert(record.amount)) : '';
+  const isBoughtBack = isBack && kept.shownBought === JSON.stringify(record.bought);
+  const bought = isBoughtBack ? kept.bought : convertBought(record.bought, { amount, convert });
   page.set({
-    kept: { shown: amount, currency: record.currency, amount: record.amount },
-    record: { ...record, currency, amount, bought: followTotal(record.bought, amount) }
+    kept: {
+      currency: record.currency,
+      shown: amount,
+      amount: record.amount,
+      shownBought: JSON.stringify(bought),
+      bought: record.bought
+    },
+    record: { ...record, currency, amount, bought }
   });
 }
 

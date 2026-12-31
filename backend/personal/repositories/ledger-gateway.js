@@ -19,7 +19,8 @@ export class LedgerGateway {
   /** 回傳 { value, state }。state 是整團最新的資料，每次寫入都會一起送回來。 */
   async call(trip, name, ...args) {
     const result = await this.#post(trip, { key: trip.key, name, args });
-    if (result.error) throw new ApiError(ErrorKind.REJECTED, isForPeople(result.error) ? result.error : BROKEN);
+    if (result.error && isForPeople(result.error)) throw new ApiError(ErrorKind.REJECTED, result.error);
+    if (result.error) throw new ApiError(ErrorKind.UNAVAILABLE, BROKEN); // 不是我們寫的訊息，可能已經做了才出錯
     const { value } = result;
     return { value, state: name === READ ? value : value.state };
   }

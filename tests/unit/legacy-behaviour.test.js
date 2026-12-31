@@ -39,6 +39,13 @@ function eachWorld(check) {
   });
 }
 
+/**
+ * 故意跟舊版不一樣的地方：東西都刪掉了、但是收過的錢還沒退的人，舊版會不見，新版看得到要退多少。
+ * 新版的行為寫在 features/rules/buying-for-others.feature，這裡只比對舊版也有的人。
+ */
+const isInOldSite = purchases => who =>
+  purchases.some(({ kind, who: name }) => name === who && [PurchaseKind.ITEM, PurchaseKind.FEE].includes(kind));
+
 describe('改版前後算出來的答案一樣', () => {
   it('我的花費：每一筆付了多少、分擔多少、總共花了多少', () => {
     eachWorld(({ world, expected, money, path }) => {
@@ -81,7 +88,8 @@ describe('改版前後算出來的答案一樣', () => {
         ...(rule && { rule }),
         fees: shipping.map(({ fee, ...share }) => ({ f: fee, ...share }))
       }));
-      assertSame(plainJson(accounts), expected.buyers, `${path} buyers`);
+      const isKnown = isInOldSite(purchases);
+      assertSame(plainJson(accounts.filter(({ who }) => isKnown(who))), expected.buyers, `${path} buyers`);
       const chosen = purchases
         .filter(p => p.kind === PurchaseKind.ITEM)
         .map(p => wishesOf(p).map((_, i) => (isBought(p) ? null : chooseWish(p, i))));
@@ -120,10 +128,14 @@ describe('改版前後算出來的答案一樣', () => {
         money
       };
       pagesFor({ solo: false }).forEach(page => {
-        const lines = plainJson(page.lines(context)).map(line => ({
-          ...line,
-          cells: Object.fromEntries(Object.entries(line.cells).filter(([name]) => name !== '代購'))
-        }));
+        const isKnown = isInOldSite(purchases);
+        const isOld = ({ id }) => !id.startsWith('owe:') || isKnown(id.slice('owe:'.length));
+        const lines = plainJson(page.lines(context))
+          .filter(isOld)
+          .map(line => ({
+            ...line,
+            cells: Object.fromEntries(Object.entries(line.cells).filter(([name]) => name !== '代購'))
+          }));
         assertSame(lines, expected.sheets[page.title], `${path} ${page.title}`);
       });
     });

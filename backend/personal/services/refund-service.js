@@ -34,18 +34,15 @@ export class RefundService {
     this.#shop(tripId, key).list.forEach(record => this.#records.save({ ...record, customs: false }));
   }
 
-  /** 照每一筆預計的金額，分配實際收到的錢。一起分的也會重新算。 */
+  /** 照每一筆預計的金額，分配實際收到的錢。一筆一筆來，中間失敗的話，後面的還是沒收到。 */
   async receive(tripId, key, amount) {
-    const { list } = this.#shop(tripId, key);
     const { money } = this.#contexts.of(tripId);
-    distributeRefund(list, amount, money).forEach(record => this.#records.save(record));
-    await this.#expenses.shareAgain(list.map(({ id }) => id));
+    for (const { id, got } of distributeRefund(this.#shop(tripId, key).list, amount, money))
+      await this.#expenses.changeRefund(id, got);
   }
 
   async undoReceive(tripId, key) {
-    const { list } = this.#shop(tripId, key);
-    list.forEach(({ got, ...record }) => this.#records.save(record));
-    await this.#expenses.shareAgain(list.map(({ id }) => id));
+    for (const { id } of this.#shop(tripId, key).list) await this.#expenses.changeRefund(id, undefined);
   }
 
   /** 同一家店用上次的手續費。 */

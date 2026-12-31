@@ -210,17 +210,11 @@ function webSaveRepayment(key, id, data) {
     if (x.from === x.to) throw new Error('給錢和收錢的人不能是同一個人。');
     if (data.by !== x.from) throw new Error('只能記自己給的錢。');
     if (!x.method) throw new Error('請填怎麼給的。');
-    const currency =
-      currencies[
-        currencies.findIndex(
-          c =>
-            c.name ===
-            pick_(
-              x.currency,
-              currencies.map(c => c.name)
-            )
-        )
-      ];
+    pick_(
+      x.currency,
+      currencies.map(c => c.name)
+    );
+    const currency = currencies.find(c => c.name === x.currency);
     // 剛好還清時，用欠款原本的數字，才不會剩下零頭
     const debt = ledgerDebts_().find(d => d.from === x.from && d.to === x.to);
     if (debt && Math.abs(debt.amounts[x.currency] - x.amount) <= 0.5 / 10 ** currency.digits) {

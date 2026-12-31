@@ -40,8 +40,8 @@ function shoppingView(page) {
   ];
 }
 
-function describeAccount({ own, pending }) {
-  if (!own.length) return '只有運費';
+function describeAccount({ own, pending, shipping }) {
+  if (!own.length) return shipping.length ? '只有運費' : '東西都刪掉了';
   const rest = pending === own.length ? '還沒買' : `${pending} 樣還沒買`;
   return `${own.length} 樣，${pending ? rest : own.every(item => item.none) ? '都沒有賣' : '都買了'}`;
 }

@@ -17,9 +17,7 @@ import {
   pageHeader,
   tag
 } from '../../../../shared/ui/index.js';
-import { changeOrder, extraBox, paymentBox } from './claim-boxes.js';
-
-const refOf = ({ row, item, date, amount }) => ({ row, item, date, amount });
+import { changeOrder, extraBox, paymentBox, refOf } from './claim-boxes.js';
 
 function stateText(order, money) {
   const show = ({ amount, currency }) => money.withUnit(amount, currency);

@@ -1,7 +1,8 @@
 import { flag, h } from '../lib/index.js';
 
 /**
- * 按鈕。kind：go 是這一頁最主要的動作，frame 是白底有框，solid 是深藍底，white 是放在深藍卡片上的，link 是純文字，danger 是刪除。
+ * 按鈕。kind：go 是這一頁最主要的動作，frame 是白底有框，solid 是深藍底，white 和 outline 是放在深藍卡片上的，
+ * back 是旁邊次要的動作，choice 是整排的選項，link 是純文字，danger 是刪除。
  */
 export const button = (text, onclick, { kind = 'frame', ...props } = {}) =>
   h('button', { type: 'button', class: `button ${kind}`, onclick, ...props }, text);

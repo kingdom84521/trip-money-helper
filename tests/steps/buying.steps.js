@@ -63,7 +63,7 @@ When('我刪掉那筆帳', function () {
 
 When('我刪掉代購 {string}', function (name) {
   this.api.purchases.remove(itemNamed(this, name).id);
-  this.record = this.api.expenses.find(this.record.id);
+  if (this.record) this.record = this.api.expenses.find(this.record.id);
 });
 
 Given('{string} 打算 {string} 在 {string} 買', function (name, date, stop) {
@@ -128,4 +128,8 @@ Then('要退 {string} {int} 日圓', function (who, amount) {
 
 Then('跟 {string} 已經結清', function (who) {
   assert.equal(this.api.buyers.account(this.trip.id, who).state, AccountState.SETTLED);
+});
+
+Then('不用再跟 {string} 算錢', function (who) {
+  assert.equal(this.api.buyers.account(this.trip.id, who), undefined);
 });

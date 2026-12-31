@@ -1,5 +1,5 @@
 import { sumBy } from '../../common/numbers.js';
-import { isPaidByEveryone, isSameExpense, orderSlack, shareOf } from './shared-order.js';
+import { findSame, isPaidByEveryone, orderSlack, shareOf } from './shared-order.js';
 
 /**
  * 一起的團誰欠誰。每一筆消費還欠多少由試算表那邊算好（owing），這裡只整理成跟自己有關的樣子。
@@ -67,11 +67,7 @@ export function canReopen(order, { me, members }) {
   return order.open && claimed.every(name => name === me);
 }
 
-export function findOrder({ orders, expenses }, ref) {
-  const lookup = list =>
-    list.find(order => order.row === ref.row && isSameExpense(order, ref)) || list.find(order => isSameExpense(order, ref));
-  return lookup(orders) || lookup(expenses);
-}
+export const findOrder = ({ orders, expenses }, ref) => findSame(orders, ref) || findSame(expenses, ref);
 
 /** 給的錢照順序放進選的那幾筆，回傳每一筆還差多少。 */
 export function shortfalls(lines, given, { money, currency }) {

@@ -1,14 +1,5 @@
 import { h, present } from './dom.js';
 
-/**
- * 一層一層的頁面，以及把現在這一頁畫出來。
- *
- * 每一頁是 { name, start(params), render(page), isLive, onTick(page), onShow(page), onHide(page) }：
- *   start 回傳這一頁一開始的 state；render 回傳 { header, top, main, footer, bottom }。
- *   isLive 是資料在背景更新時可以重畫的頁面，正在填東西的頁面不行，才不會動到輸入框。
- *   按鈕要做的事用 page.state 拿現在的內容。打字的時候不會重畫，所以 render 時拿到的可能已經是舊的。
- * state 和 params 只能放可以變成 JSON 的東西，重新整理時才帶得回來。
- */
 /** 後端丟出來的錯誤可以直接給使用者看。沒有 kind 的就是程式寫錯了，留在 console 給開發人員看。 */
 function describeError(error) {
   if (error.kind) return error.message;
@@ -20,6 +11,15 @@ function describeError(error) {
 const isSame = (next, previous) =>
   next === previous || (!next.matches('input') && !next.querySelector('input') && next.isEqualNode(previous));
 
+/**
+ * 一層一層的頁面，以及把現在這一頁畫出來。
+ *
+ * 每一頁是 { name, start(params), render(page), isLive, onTick(page), onShow(page), onHide(page) }：
+ *   start 回傳這一頁一開始的 state；render 回傳 { header, top, main, footer, bottom }。
+ *   isLive 是資料在背景更新時可以重畫的頁面，正在填東西的頁面不行，才不會動到輸入框。
+ *   按鈕要做的事用 page.state 拿現在的內容。打字的時候不會重畫，所以 render 時拿到的可能已經是舊的。
+ * state 和 params 只能放可以變成 JSON 的東西，重新整理時才帶得回來。
+ */
 class Page {
   #screen;
   #live = [];

@@ -13,7 +13,10 @@ export function toMinutes(clock) {
   return match ? Number(match[1]) * 60 + Number(match[2]) : null;
 }
 
-export const toClock = minutes => `${pad(Math.floor(minutes / 60) % 24)}:${pad(Math.round(minutes) % 60)}`;
+export function toClock(minutes) {
+  const whole = Math.round(minutes); // 先四捨五入，59.6 分才會進到下一個小時
+  return `${pad(Math.floor(whole / 60) % 24)}:${pad(whole % 60)}`;
+}
 
 /** 「2027-02-23」變成「2/23」。 */
 export const shortDate = date => date.slice(5).split('-').map(Number).join('/');

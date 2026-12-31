@@ -2,7 +2,7 @@ import { CurrencyBook } from '../../common/currency-book.js';
 import { expenseEntries } from '../domain/expense-ledger.js';
 import { PurchaseKind } from '../domain/purchase.js';
 
-const HOME_CURRENCY = { name: '台幣', unit: '元', digits: 0, code: 'TWD' };
+export const HOME_CURRENCY = Object.freeze({ name: '台幣', unit: '元', digits: 0, code: 'TWD' });
 
 /** 還沒讀到團裡的資料，或是「只有我」的團一開始的樣子。跟一起的團用同一種格式。 */
 export const EMPTY_STATE = Object.freeze({

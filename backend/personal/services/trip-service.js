@@ -1,9 +1,8 @@
 import { ApiError, ErrorKind } from '../../common/api-error.js';
 import { netTotals } from '../domain/expense-ledger.js';
 import { PurchaseKind } from '../domain/purchase.js';
-import { EMPTY_STATE } from './trip-contexts.js';
+import { EMPTY_STATE, HOME_CURRENCY } from './trip-contexts.js';
 
-export const HOME_CURRENCY = Object.freeze({ name: '台幣', unit: '元', digits: 0, code: 'TWD' });
 const WITHOUT_CENTS = ['JPY', 'KRW', 'VND', 'TWD'];
 const CENTS = 2;
 const ID = /^[\w-]{20,200}$/;
