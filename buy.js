@@ -63,6 +63,13 @@ function dropBuy(id) { dropPhotos(photosOf(buys.find(x => x.id === id) || {})); 
 
 // 有填實際花費就用實際的，還沒填就用預期的
 const itemCost = b => (num(b.real) ? local(num(b.real), b.realCurrency || b.currency, b.rate) : local(num(b.amount), b.currency, b.rate));
+// 買的時候看的：填什麼幣別就寫什麼幣別，不換算，也不受「用哪一個幣別看」影響
+const itemMoney = b => (num(b.real) ? money(num(b.real), b.realCurrency || b.currency) : money(num(b.amount), b.currency));
+const expectText = list => sumText(list.reduce((sum, b) => ({ ...sum, [b.currency]: (sum[b.currency] || 0) + num(b.amount) }), {}));
+// 收錢的時候看的：都先換成當地的錢再加，用代購這邊選的幣別看。還沒有匯率就只能看當地的
+const seeLocal = n => (seeIn('buy') !== foreign() && data.rates['現金'] ? [n * data.rates['現金'], seeIn('buy')] : [n, foreign()]);
+const localMoney = n => money(...seeLocal(n));
+const bigLocal = n => { const [v, c] = seeLocal(n); return h('div', { class: 'sum' }, h('p', { class: 'big' }, fmt(v, c), h('small', {}, unit(c))), seeCoin('buy')); };
 const feeCost = b => local(num(b.amount), b.currency, b.rate);
 // 代購費：每一件收多少。照實際花費算，還沒買就用預期的；沒有賣的不收，運費不算
 const ruleOf = who => buysHere().find(b => b.kind === 'rule' && b.who === who);

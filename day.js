@@ -5,10 +5,6 @@ let dayAt = '', stopAt = null;
 
 // 換成當地的錢。沒有匯率就回傳 0
 const local = (n, currency, rate) => (currency === foreign() ? n : (rate || data.rates['現金']) ? n / (rate || data.rates['現金']) : 0);
-// 代購的錢都先換成當地的錢再加，看的時候用現在選的幣別（見 app.js 的 seeIn）。還沒有匯率就只能看當地的
-const seeLocal = n => (seeIn() !== foreign() && data.rates['現金'] ? [n * data.rates['現金'], seeIn()] : [n, foreign()]);
-const localMoney = n => money(...seeLocal(n));
-const bigLocal = n => { const [v, c] = seeLocal(n); return h('div', { class: 'sum' }, h('p', { class: 'big' }, fmt(v, c), h('small', {}, unit(c))), seeCoin()); };
 const costOn = date => sumText(spentIn(entries().filter(e => e.date === date)));
 
 function allDays() {
@@ -65,7 +61,7 @@ function dayView() {
   const strip = h('div', { class: 'days' }, days.map(d => { const [y, m, n] = d.split('-').map(Number);
     return h('button', { type: 'button', 'aria-pressed': String(d === dayAt), 'aria-label': m + '月' + n + '日', onclick: () => { dayAt = d; draw(); } }, h('b', {}, days.length > 1 && days.some(x => x.slice(0, 7) !== d.slice(0, 7)) ? m + '/' + n : n), h('span', {}, '日一二三四五六'[new Date(y, m - 1, n).getDay()])); }));
   const buy = b => h('button', { type: 'button', class: 'errand', ...pressBuy(b) }, thumb(b), h('span', {}, '幫' + b.who + '買' + b.name + howMany(b) + (wishText(b) ? '，' + wishText(b) : '')),
-    h('b', { class: 'amount' }, b.none ? '都沒有賣' : num(b.real) ? '花了 ' + localMoney(itemCost(b)) : num(b.amount) ? '預期 ' + localMoney(itemCost(b)) : '還沒填金額'));
+    h('b', { class: 'amount' }, b.none ? '都沒有賣' : num(b.real) ? '花了 ' + itemMoney(b) : num(b.amount) ? '預期 ' + itemMoney(b) : '還沒填金額'));
   const point = p => {
     const t = times[steps.indexOf(p)], late = t && t.at !== null && t.plan !== null && t.at > t.plan && !marks[p.key], used = usedAt(dayAt, p.key);
     const check = () => {
@@ -84,7 +80,7 @@ function dayView() {
   };
   return [tripHead('day'), strip,
     h('div', { class: 'sums' }, h('button', { type: 'button', class: 'small', onclick: () => openCosts(at) }, '這天花了 ' + costOn(dayAt)),
-      buys.length > 0 && h('button', { type: 'button', class: 'small', onclick: () => solo('buy') }, wait.length ? '代購預期 ' + localMoney(wait.reduce((n, b) => n + itemCost(b), 0)) : '代購都買了')),
+      buys.length > 0 && h('button', { type: 'button', class: 'small', onclick: () => solo('buy') }, wait.length ? '代購預期 ' + expectText(wait) : '代購都買了')),
     h('main', { class: 'tight' }, errorBox(), !steps.length && h('p', { class: 'note' }, '這天還沒有行程。'), planLink(), lateBox(steps, marks, times, live), steps.map(point),
       loose.length > 0 && [h('h2', {}, '還沒決定在哪裡買'), loose.map(buy)]),
     opened(dayAt) && h('footer', {}, h('button', { type: 'button', class: 'go half', disabled: busy, onclick: () => (dayAt === today() ? spendNow() : spendAt(dayAt, stopIf(dayAt))) }, '記一筆'))]; // 還沒到那天就不能記
@@ -128,7 +124,7 @@ function stopView() {
     h('main', {}, errorBox(), h('section', { class: 'box' }, h('b', {}, day(f.date) + ' ' + (p.time || '時間還沒決定')), lines.map(x => h('p', {}, x)),
       (p.map || p.info) && h('div', { class: 'pair' }, out('地圖', p.map), out('查班次', p.info))),
       used.length > 0 && field('在這裡花的', used.map(e => row(e.item || '還沒填名稱', e.split ? '總共 ' + money(e.amount, e.currency) : e.pay, money(partIn(e), e.currency), () => openEntry(e)))),
-      buys.length > 0 && field('要幫別人買的' + holdHint(buys), buys.map(b => [row(b.name + howMany(b), [b.who, wishText(b)].filter(Boolean).join('，'), b.none ? '都沒有賣' : (num(b.real) ? '花了 ' : '預期 ') + localMoney(itemCost(b)), pressBuy(b), thumb(b)), ...otherWishes(b)]))),
+      buys.length > 0 && field('要幫別人買的' + holdHint(buys), buys.map(b => [row(b.name + howMany(b), [b.who, wishText(b)].filter(Boolean).join('，'), b.none ? '都沒有賣' : (num(b.real) ? '花了 ' : '預期 ') + itemMoney(b), pressBuy(b), thumb(b)), ...otherWishes(b)]))),
     h('footer', {}, h('button', { type: 'button', class: 'half back', onclick: () => openBuy(null, p.key) }, '加一樣代購'), opened(f.date) && h('button', { type: 'button', class: 'go half', disabled: busy, onclick: () => spendAt(f.date, p.key) }, '記一筆'))];
 }
 // 「只有我」的團：行程就寫在自己的試算表，欄位跟一起的團的「分帳行程」一樣。在試算表填的、改的、刪的，每次同步都會讀回來

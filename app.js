@@ -224,12 +224,14 @@ const owing = () => data.owing || [];
 const owingOf = o => owing().filter(l => l.row === o.row && l.item === o.item && l.date === o.date);
 const lineKey = l => l.row + '|' + l.item + '|' + l.date;
 const shortDay = d => d.slice(5).split('-').map(Number).join('/');
-// 要給、要收的錢用哪一個幣別看，自己選，這支手機會記著。沒有匯率的那一筆只能看原本的幣別
-const seeIn = () => data.currencies[store.get('split_see') === 'home' ? data.currencies.length - 1 : 0].name;
+// 要給、要收的錢用哪一個幣別看，自己選，這支手機會記著。
+// 大家的帳和代購各記各的，只有要給錢、收錢的畫面會用到；記帳和行程一律寫當初填的幣別。沒有匯率的那一筆只能看原本的幣別
+const seeKey = where => 'split_see' + (where ? '_' + where : '');
+const seeIn = where => data.currencies[store.get(seeKey(where)) === 'home' ? data.currencies.length - 1 : 0].name;
 const inSee = (l, n) => (l.currency === seeIn() || !l.rate ? money(n, l.currency) : money(lineIn(l, n, seeIn()), seeIn()));
 const owingSum = list => inSee(list[0], list.reduce((t, l) => t + l.left, 0)); // 同一筆消費的，幣別和匯率都一樣
-const seeCoin = () => data.currencies.length > 1 && h('div', { class: 'coin', role: 'group', 'aria-label': '用哪一個幣別看' },
-  data.currencies.map((x, i) => h('button', { type: 'button', 'aria-pressed': String(seeIn() === x.name), onclick: () => { store.set('split_see', i ? 'home' : ''); draw(true); } }, x.name)));
+const seeCoin = where => data.currencies.length > 1 && h('div', { class: 'coin', role: 'group', 'aria-label': '用哪一個幣別看' },
+  data.currencies.map((x, i) => h('button', { type: 'button', 'aria-pressed': String(seeIn(where) === x.name), onclick: () => { store.set(seeKey(where), i ? 'home' : ''); draw(true); } }, x.name)));
 // 換成另一種幣別，用那一筆消費當天的匯率
 const lineIn = (l, n, c) => (c === l.currency ? n : c === data.currencies[0].name ? n / l.rate : n * l.rate);
 const ratePay = s => (s.currency === data.currencies[0].name ? s.pay : PAYS[0]); // 用哪一種匯率
