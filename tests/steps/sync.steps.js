@@ -158,3 +158,19 @@ Then('雲端只有 {int} 份私人的試算表', function (count) {
   assert.equal(this.google.active.filter(file => file.name.endsWith('我的花費')).length, count);
   assert.ok(privateFile(this));
 });
+
+Given('本來就在 {string} 的團裡，我是 {string}', async function (names, me) {
+  const { key } = this.phone.services.openLedger(LEDGER_ID, names.split(' '));
+  this.link = `https://example.com/?s=${LEDGER_ID}&k=${key}`;
+  await this.api.trips.join(this.link);
+  this.api.trips.query.chooseMember(LEDGER_ID, me);
+});
+
+When('用韓元的團去變成那一團，沒有成功', async function () {
+  const { id } = await this.api.trips.create({ title: '首爾', currency: { name: '韓元', code: 'KRW' } });
+  await assert.rejects(this.api.trips.turnShared(id, this.link), /要選跟這一團一樣的幣別/);
+});
+
+Then('還在那一團裡，我是 {string}', function (me) {
+  assert.equal(this.api.trips.query.find(LEDGER_ID)?.me, me);
+});

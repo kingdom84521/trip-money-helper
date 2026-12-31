@@ -116,6 +116,11 @@ export class TripService {
     return Boolean(trip.solo) && !records.length && !purchases.length && !(state.plan || []).length;
   }
 
+  /** 只從這支手機拿掉，不會動到試算表。 */
+  forget(id) {
+    this.#trips.remove(id);
+  }
+
   remove(id) {
     this.#trips.remove(id);
     this.#account.update(account => ({ gone: [...account.gone, id] }));
@@ -160,10 +165,8 @@ export class TripService {
   turnShared(fromId, toId) {
     const from = this.#contexts.of(fromId);
     const names = this.#contexts.of(toId).money.names;
-    if (from.money.names.some(name => !names.includes(name))) {
-      this.#trips.remove(toId);
+    if (from.money.names.some(name => !names.includes(name)))
       throw new ApiError(ErrorKind.REJECTED, `試算表的「分帳設定」要選跟這一團一樣的幣別：${from.money.names.join('、')}。`);
-    }
     this.#records.moveTrip(fromId, toId);
     this.#purchases.moveTrip(fromId, toId);
     this.#marks.moveTrip(fromId, toId);

@@ -17,7 +17,8 @@ export async function locatePlace(page) {
   const { record } = page.state;
   if (!record.auto || record.date !== api.clock.today() || !api.itinerary.hasPositions(currentTrip.id, record.date)) return;
   const located = await locateOnce();
-  if (!located || !page.state.record.auto) return;
+  const isStillSame = page.state.record.auto && page.state.record.date === record.date; // 等位置的時候可能過了午夜，或自己選了地點
+  if (!located || !isStillSame) return;
   const { reliable, best, nearby } = api.itinerary.locate(currentTrip.id, record.date, located);
   if (!reliable) return;
   const stop = best ? best.key : isElsewhere(page.state.record, record.date) ? '' : page.state.record.stop;

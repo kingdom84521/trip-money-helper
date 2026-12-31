@@ -45,9 +45,15 @@ export class ConnectionService {
   /** 「只有我」的團裝好 Apps Script 之後，變成一起的團。 */
   async turnShared(fromId, link) {
     await this.#accounts.authorize();
+    const wasJoined = this.#trips.has(link.id);
     const trip = await this.#trips.join(link);
     await this.#sync.waitUntilIdle();
-    this.#trips.turnShared(fromId, trip.id);
+    try {
+      this.#trips.turnShared(fromId, trip.id);
+    } catch (error) {
+      if (!wasJoined) this.#trips.forget(trip.id); // 以前就加入的不能弄丟
+      throw error;
+    }
     return this.#trips.find(trip.id);
   }
 
