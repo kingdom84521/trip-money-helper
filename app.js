@@ -129,7 +129,7 @@ addEventListener('popstate', e => {
   history.replaceState(e.state, '', address());
   if (to) restore(to);
 });
-const backLink = () => h('button', { type: 'button', class: 'link back-link', disabled: busy, onclick: () => leave() }, '返回');
+const backLink = (to = leave) => h('button', { type: 'button', class: 'link back-link', disabled: busy, onclick: () => to() }, '返回');
 
 // ----- 資料 -----
 const debt = (a, b) => data.debts.find(d => d.from === a && d.to === b);
@@ -147,6 +147,7 @@ function newRepay(to) {
 }
 function choose(name) {
   me = name;
+  if (!trip.me) trip.first = true; // 第一次進這一團。去 Google 允許權限會離開網頁，所以跟著這一團一起存
   trip.me = name;
   saveTrip();
   history.replaceState(history.state, '', address());
@@ -265,30 +266,45 @@ const field = (label, ...kids) => h('div', { class: 'field', role: 'group', 'ari
 
 // ----- 第一次打開：你是誰 -----
 function whoView() {
-  return [h('header', {}, h('h1', {}, '你是誰？')),
+  const changing = data.names.includes(me); // 已經有名字，是從「我是○○」按「換人」來的
+  return [h('header', {}, h('h1', {}, '你是誰？'), backLink(changing ? () => go('mine') : showGroups)),
     h('main', {}, data.names.map(n => h('button', { type: 'button', class: 'chip name', style: 'min-height:56px', onclick: () => {
       if (!trip.me && trip.local === undefined) trip.local = 'ask'; // 第一次進這一團，問要不要開私人的試算表
       choose(n); notice = '';
       if (phone === 'on') savePhone().catch(() => {});
-      if (undecided()) go('keep'); else welcome();
+      if (changing) leave(); else if (undecided()) go('keep'); else welcome();
     } }, n)))];
 }
 
-// 選好自己是誰之後：還沒打開通知就先問通知，不然就看行程
-function welcome() { if (phone === 'on' || phone === 'none') solo('day'); else go('mine'); }
+// 選好自己是誰之後：第一次進這一團，而且通知還可以打開，就先問通知，不然就看行程
+function welcome() {
+  const first = trip.first;
+  delete trip.first; saveTrip(); // 只問一次
+  if (first && ['ask', 'install'].includes(phone)) go('notify'); else solo('day');
+}
+function notifyView() {
+  const next = text => wide(text, phone === 'install' ? 'solid' : '', () => solo('day'));
+  return [h('header', {}, h('h1', {}, '收錢通知')),
+    h('main', {}, errorBox(), phone === 'install' ? [installSteps(), next('繼續')]
+      : [phone === 'ask' && allowButton(() => { if (view === 'notify') solo('day'); }), phone === 'blocked' && blockedNote(), next('之後再說')])]; // 剛剛按了不允許，再問也不會跳出來
+}
 
 // ----- 我：換人、收錢通知 -----
+// 第一次的通知那一頁也用這幾個
+const wide = (text, cls, onclick) => h('button', { type: 'button', class: 'small wide ' + cls, disabled: busy, onclick }, text);
+const allowButton = then => wide(busy ? '設定中' : '允許通知', 'solid', () => send(async () => { await turnOnPhone(); then(); }));
+const installSteps = () => [h('p', {}, 'iPhone 要先加到主畫面：'),
+  h('ol', { class: 'steps' }, h('li', {}, '用 Safari 打開這個網頁，按「分享」。'), h('li', {}, '選「加入主畫面」。'), h('li', {}, '從主畫面打開，再按右上角的「我是' + me + '」。'))];
+const blockedNote = () => h('p', { class: 'note' }, '通知被關掉了，請到手機設定打開這個網站的通知。');
 function mineView() {
   const title = h('h2', {}, '收錢通知');
-  const wide = (text, cls, onclick) => h('button', { type: 'button', class: 'small wide ' + cls, disabled: busy, onclick }, text);
   const parts = {
-    ask: () => [title, wide(busy ? '設定中' : '允許通知', 'solid', () => send(async () => { await turnOnPhone(); notice = '已經打開通知。'; }))],
+    ask: () => [title, allowButton(() => { notice = '已經打開通知。'; })],
     on: () => [title, h('p', { class: 'note' }, notice || '已經打開通知。'),
       wide(busy ? '傳送中' : '試傳一則', '', () => send(async () => { await call('webTestPush', me); notice = '已經送出，等幾秒看看。'; })),
       h('button', { type: 'button', class: 'link', disabled: busy, onclick: () => send(async () => { await turnOffPhone(); notice = ''; }) }, '關掉通知')],
-    install: () => [title, h('p', {}, 'iPhone 要先加到主畫面：'),
-      h('ol', { class: 'steps' }, h('li', {}, '用 Safari 打開這個網頁，按「分享」。'), h('li', {}, '選「加入主畫面」。'), h('li', {}, '從主畫面打開，再按右上角的「我是' + me + '」。'))],
-    blocked: () => [title, h('p', { class: 'note' }, '通知被關掉了，請到手機設定打開這個網站的通知。')],
+    install: () => [title, installSteps()],
+    blocked: () => [title, blockedNote()],
     none: () => [h('p', { class: 'note' }, '這個瀏覽器不能收通知。')],
     unknown: () => []
   };
@@ -585,7 +601,7 @@ function saveRepay() {
 }
 
 // ----- 開始 -----
-const VIEWS = () => ({ hello: helloView, groups: groupsView, new: newView, join: joinView, connect: connectView, solo: soloView, quick: quickView, edit: editView, refund: refundView, day: dayView, stop: stopView, buy: buyView, buyer: buyerView, rule: ruleView, item: itemView, buyEdit: buyEditView, photo: photoView, keep: keepView, share: shareView, wait: waitView, who: whoView, mine: mineView, spend: spendView, saved: savedView, order: orderView, debts: debtsView, repay: repayView }); // 有些畫面在別的檔案，用到時才找
+const VIEWS = () => ({ hello: helloView, groups: groupsView, new: newView, join: joinView, connect: connectView, solo: soloView, quick: quickView, edit: editView, refund: refundView, day: dayView, stop: stopView, buy: buyView, buyer: buyerView, rule: ruleView, item: itemView, buyEdit: buyEditView, photo: photoView, keep: keepView, share: shareView, wait: waitView, who: whoView, notify: notifyView, mine: mineView, spend: spendView, saved: savedView, order: orderView, debts: debtsView, repay: repayView }); // 有些畫面在別的檔案，用到時才找
 const offlineBar = () => !navigator.onLine && h('p', { class: 'offline', role: 'status' }, data && trip ? '現在沒有網路，看到的是上次的資料。' : '現在沒有網路。');
 ['online', 'offline'].forEach(name => addEventListener(name, () => { // 填到一半的時候不要動到輸入框
   const bar = document.querySelector('.offline'), now = offlineBar();
@@ -610,7 +626,7 @@ function readTrip(query) { // 網址的 s 是哪一趟旅行，k 是通行碼，
   const at = new URLSearchParams(query), id = at.get('s') || '', key = at.get('k') || '';
   if (!/^[\w-]{20,200}$/.test(id) || !/^[\w-]+$/.test(key)) return null;
   const old = trips().find(t => t.id === id) || {};
-  return { id, key, me: old.me || '', title: old.title || '', local: old.local, slot: at.get('me') };
+  return { id, key, me: old.me || '', title: old.title || '', local: old.local, first: old.first, slot: at.get('me') };
 }
 // 主畫面圖示的捷徑：打開那一團之後直接到那一頁
 let goTo = '';

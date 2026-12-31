@@ -1,7 +1,7 @@
 // 重新整理時回到剛才那一頁，填到一半的內容也還在。關掉再打開的不算，會從「我的團」開始。
 // 離開網頁的那一刻把人在哪裡記在 sessionStorage，關掉就沒有了。
 const PLACE = 'split_place';
-const PASSING = ['hello', 'wait', 'who', 'keep', 'connect']; // 打開時自己會決定要不要出現的畫面，不用記
+const PASSING = ['hello', 'wait', 'who', 'keep', 'notify', 'connect']; // 打開時自己會決定要不要出現的畫面，不用記。notify 只問一次，重新整理就直接看行程
 let returning = null; // 等那一團打開之後要回去的地方
 
 function keepPlace() {
