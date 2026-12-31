@@ -1,6 +1,6 @@
 import { ApiError, ErrorKind } from '../../../common/api-error.js';
 import { newId } from '../../../common/ids.js';
-import { readJoin } from './join-properties.js';
+import { joinProperties, readJoin } from './join-properties.js';
 
 const FILES = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id';
@@ -27,7 +27,12 @@ export class DriveRepository {
 
   /** 這個網站以前建立過的試算表，舊的在前面。 */
   async listTripFiles() {
-    const params = { q: hasTag('tripSplit', 'solo'), orderBy: 'createdTime', pageSize: 1000, fields: 'files(id,name,appProperties)' };
+    const params = {
+      q: hasTag('tripSplit', 'solo'),
+      orderBy: 'createdTime',
+      pageSize: 1000,
+      fields: 'files(id,name,appProperties)'
+    };
     const { files } = await this.#client.json(`${FILES}?${query(params)}`);
     return files.map(({ id, name, appProperties = {} }) => ({
       id,
@@ -41,6 +46,11 @@ export class DriveRepository {
 
   createTripFile(name, key) {
     return this.#create({ name, mimeType: SPREADSHEET, appProperties: { tripSplit: 'solo', trip: key, model: MODEL } });
+  }
+
+  /** 太長存不下就是 null。 */
+  joinProperties(trip) {
+    return joinProperties(trip);
   }
 
   tag(id, properties) {
@@ -88,7 +98,11 @@ export class DriveRepository {
       `\r\n--${boundary}--`
     ]);
     try {
-      const response = await this.#client.send(UPLOAD, { method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body });
+      const response = await this.#client.send(UPLOAD, {
+        method: 'POST',
+        headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+        body
+      });
       return (await response.json()).id;
     } catch (error) {
       if (error.kind === ErrorKind.UNAUTHORIZED) throw error;

@@ -41,7 +41,8 @@ export class CollectionRepository {
 
   /** 以前沒有分團的紀錄，都算在這一團。 */
   assignMissingTrip(tripId) {
-    if (this.#items.some(item => !item.trip)) this.#replace(this.#items.map(item => (item.trip ? item : { ...item, trip: tripId })));
+    if (this.#items.some(item => !item.trip))
+      this.#replace(this.#items.map(item => (item.trip ? item : { ...item, trip: tripId })));
   }
 
   /** 換手機時把紀錄帶回來：這裡沒有的，或是比較新的。 */

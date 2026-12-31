@@ -1,7 +1,30 @@
-import { accountState, buyerAccounts, costOf, describeFeeRule, feePerPiece, FeeRule, findFeeRule, purchaseTotals, settlementAmount, totalFee } from '../domain/purchase-accounts.js';
-import { addWish, chooseWish, isPending, markSoldOut, moveWishUp, nextWishOf, photosOf, PurchaseKind, quantityOf, removeWish, settlePurchase, tidyPurchase } from '../domain/purchase.js';
+import {
+  accountState,
+  buyerAccounts,
+  costOf,
+  describeFeeRule,
+  feePerPiece,
+  FeeRule,
+  findFeeRule,
+  purchaseTotals,
+  settlementAmount,
+  totalFee
+} from '../domain/purchase-accounts.js';
+import {
+  addWish,
+  chooseWish,
+  isPending,
+  markSoldOut,
+  moveWishUp,
+  nextWishOf,
+  photosOf,
+  PurchaseKind,
+  quantityOf,
+  removeWish,
+  settlePurchase,
+  tidyPurchase
+} from '../domain/purchase.js';
 import { release } from '../domain/purchase-link.js';
-
 
 const describeQuantity = purchase => (quantityOf(purchase) > 1 ? ` ×${quantityOf(purchase)}` : '');
 
@@ -60,7 +83,17 @@ export class PurchaseService {
   draft(tripId, { who = '', date = '', stop = '' } = {}) {
     const { local } = this.#contexts.of(tripId).money;
     const blank = { name: '', price: '', qty: '1', amount: '', currency: local, photos: [] };
-    return { ...blank, id: this.#createId(), trip: tripId, kind: PurchaseKind.ITEM, who, real: '', realCurrency: local, date, stop };
+    return {
+      ...blank,
+      id: this.#createId(),
+      trip: tripId,
+      kind: PurchaseKind.ITEM,
+      who,
+      real: '',
+      realCurrency: local,
+      date,
+      stop
+    };
   }
 
   draftFee(tripId) {
@@ -136,14 +169,29 @@ export class PurchaseService {
   feeRule(tripId, who) {
     const { purchases, money } = this.#contexts.of(tripId);
     const currency = money.cashRate ? money.home : money.local; // 沒有匯率就不能用台幣算
-    const blank = { id: this.#createId(), trip: tripId, kind: PurchaseKind.RULE, who, how: FeeRule.NONE, pct: '10', low: '', lowCurrency: currency, each: '', eachCurrency: currency };
+    const blank = {
+      id: this.#createId(),
+      trip: tripId,
+      kind: PurchaseKind.RULE,
+      who,
+      how: FeeRule.NONE,
+      pct: '10',
+      low: '',
+      lowCurrency: currency,
+      each: '',
+      eachCurrency: currency
+    };
     return { ...blank, rate: money.cashRate, ...findFeeRule(purchases, who) };
   }
 
   previewFee(rule) {
     const { items, money } = this.#contexts.of(rule.trip);
     const own = items.filter(item => item.who === rule.who && !item.none);
-    const pieces = own.map(item => ({ item, each: feePerPiece(rule, item, money), total: feePerPiece(rule, item, money) * quantityOf(item) }));
+    const pieces = own.map(item => ({
+      item,
+      each: feePerPiece(rule, item, money),
+      total: feePerPiece(rule, item, money) * quantityOf(item)
+    }));
     return { total: totalFee(rule, own, money), pieces };
   }
 
@@ -173,7 +221,12 @@ export class PurchaseService {
   }
 
   #describe(account, money) {
-    return { ...account, state: accountState(account, money), pending: account.own.filter(isPending).length, ruleText: describeFeeRule(account.rule, money) };
+    return {
+      ...account,
+      state: accountState(account, money),
+      pending: account.own.filter(isPending).length,
+      ruleText: describeFeeRule(account.rule, money)
+    };
   }
 
   /** 填的時候圖片可能剛好存到雲端硬碟了，要留著存好的那一份。 */
@@ -184,5 +237,3 @@ export class PurchaseService {
     return purchase.wishes ? { ...refresh(purchase), wishes: purchase.wishes.map(refresh) } : refresh(purchase);
   }
 }
-
-

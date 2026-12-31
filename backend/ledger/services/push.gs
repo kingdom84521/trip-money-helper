@@ -5,11 +5,20 @@
 //   RFC 8292（證明是我們送的）、RFC 8291 和 RFC 8188（內容加密，中間的伺服器看不到內容）。
 
 // Apps Script 不支援 0n 這種寫法，所以先把用到的大整數準備好
-const N0 = BigInt(0), N1 = BigInt(1), N2 = BigInt(2), N3 = BigInt(3), N4 = BigInt(4), N8 = BigInt(8), N127 = BigInt(127);
+const N0 = BigInt(0),
+  N1 = BigInt(1),
+  N2 = BigInt(2),
+  N3 = BigInt(3),
+  N4 = BigInt(4),
+  N8 = BigInt(8),
+  N127 = BigInt(127);
 
 const PUSH = {
-  PRIVATE: 'push_private', PUBLIC: 'push_public', PHONE: 'phone_',
-  HOSTS: /^https:\/\/(fcm\.googleapis\.com|jmt17\.google\.com|[\w-]+\.push\.apple\.com|updates\.push\.services\.mozilla\.com|[\w.-]+\.notify\.windows\.com)\//
+  PRIVATE: 'push_private',
+  PUBLIC: 'push_public',
+  PHONE: 'phone_',
+  HOSTS:
+    /^https:\/\/(fcm\.googleapis\.com|jmt17\.google\.com|[\w-]+\.push\.apple\.com|updates\.push\.services\.mozilla\.com|[\w.-]+\.notify\.windows\.com)\//
 };
 
 // 產生一次就固定。換掉的話，大家都要重新允許通知
@@ -30,9 +39,21 @@ function notifyPayee_(x, by) {
     const currencies = ledgerOptions_().currencies;
     const show = (n, c) => Number(n).toLocaleString('en-US', { maximumFractionDigits: c.digits }) + ' ' + c.unit;
     const debt = ledgerDebts_().find(d => d.from === x.from && d.to === x.to);
-    return pushTo_(ledgerMembers_().indexOf(x.to),
-      x.from + '給了你 ' + show(x.amount, currencies.find(c => c.name === x.currency)),
-      '用' + x.method + '給的' + (x.done && x.done.length ? '，結清' + x.done.join('、') : '') + '。' + (debt ? '還要給你 ' + currencies.map(c => show(debt.amounts[c.name], c)).join('，或 ') + '。' : '現在沒有欠你錢了。')).status;
+    return pushTo_(
+      ledgerMembers_().indexOf(x.to),
+      x.from +
+        '給了你 ' +
+        show(
+          x.amount,
+          currencies.find(c => c.name === x.currency)
+        ),
+      '用' +
+        x.method +
+        '給的' +
+        (x.done && x.done.length ? '，結清' + x.done.join('、') : '') +
+        '。' +
+        (debt ? '還要給你 ' + currencies.map(c => show(debt.amounts[c.name], c)).join('，或 ') + '。' : '現在沒有欠你錢了。')
+    ).status;
   } catch (err) {
     console.error(err);
     return 'failed';
@@ -43,15 +64,23 @@ function notifyPayee_(x, by) {
 function pushTo_(slot, title, body) {
   const props = PropertiesService.getScriptProperties();
   const all = props.getProperties();
-  const phones = Object.keys(all).filter(k => k.startsWith(PUSH.PHONE)).map(k => ({ key: k, sub: JSON.parse(all[k]) })).filter(p => p.sub.slot === slot);
+  const phones = Object.keys(all)
+    .filter(k => k.startsWith(PUSH.PHONE))
+    .map(k => ({ key: k, sub: JSON.parse(all[k]) }))
+    .filter(p => p.sub.slot === slot);
   if (!phones.length) return { status: 'none', codes: [] };
   const text = JSON.stringify({ title: title, body: body });
-  const responses = UrlFetchApp.fetchAll(phones.map(p => pushRequest_(p.sub, text, all[PUSH.PRIVATE], all[PUSH.PUBLIC], Date.now())));
+  const responses = UrlFetchApp.fetchAll(
+    phones.map(p => pushRequest_(p.sub, text, all[PUSH.PRIVATE], all[PUSH.PUBLIC], Date.now()))
+  );
   let sent = false;
   const codes = [];
   responses.forEach((res, i) => {
     const code = res.getResponseCode();
-    if (code >= 200 && code < 300) { sent = true; return; }
+    if (code >= 200 && code < 300) {
+      sent = true;
+      return;
+    }
     codes.push(code + ' ' + res.getContentText().replace(/\s+/g, ' ').slice(0, 80));
     console.error('通知送不出去：' + code + ' ' + res.getContentText().slice(0, 200));
     if (code === 404 || code === 410) props.deleteProperty(phones[i].key); // 那支手機已經關掉通知
@@ -66,11 +95,20 @@ function phoneKey_(endpoint) {
 function pushRequest_(sub, text, privateKey, publicKey, now) {
   const part = o => toUrl64_(utf8_(JSON.stringify(o)));
   const origin = sub.endpoint.match(/^https:\/\/[^/]+/)[0];
-  const unsigned = part({ typ: 'JWT', alg: 'ES256' }) + '.' + part({ aud: origin, exp: Math.floor(now / 1000) + 43200, sub: SITE });
+  const unsigned =
+    part({ typ: 'JWT', alg: 'ES256' }) + '.' + part({ aud: origin, exp: Math.floor(now / 1000) + 43200, sub: SITE });
   const token = unsigned + '.' + toUrl64_(ecSign_(bytesToBig_(fromUrl64_(privateKey)), sha256_(utf8_(unsigned))));
   return {
-    url: sub.endpoint, method: 'post', contentType: 'application/octet-stream', muteHttpExceptions: true,
-    headers: { 'TTL': '86400', 'Urgency': 'high', 'Content-Encoding': 'aes128gcm', 'Authorization': 'vapid t=' + token + ', k=' + publicKey },
+    url: sub.endpoint,
+    method: 'post',
+    contentType: 'application/octet-stream',
+    muteHttpExceptions: true,
+    headers: {
+      TTL: '86400',
+      Urgency: 'high',
+      'Content-Encoding': 'aes128gcm',
+      Authorization: 'vapid t=' + token + ', k=' + publicKey
+    },
     payload: signed_(encryptPush_(utf8_(text), fromUrl64_(sub.p256dh), fromUrl64_(sub.auth)))
   };
 }
@@ -91,7 +129,7 @@ function encryptPush_(plain, phonePublic, auth) {
 
 function aesGcm_(key, nonce, plain) {
   const encrypt = aesBlock_(key);
-  const counter = i => nonce.concat([i >>> 24, i >>> 16 & 255, i >>> 8 & 255, i & 255]);
+  const counter = i => nonce.concat([i >>> 24, (i >>> 16) & 255, (i >>> 8) & 255, i & 255]);
   const out = [];
   for (let i = 0; i < plain.length; i += 16) {
     const stream = encrypt(counter(2 + i / 16));
@@ -100,10 +138,11 @@ function aesGcm_(key, nonce, plain) {
   const h = bytesToBig_(encrypt(new Array(16).fill(0)));
   const R = BigInt(0xe1) << BigInt(120);
   const times = x => {
-    let z = N0, v = h;
+    let z = N0,
+      v = h;
     for (let i = N127; i >= N0; i--) {
-      if (x >> i & N1) z ^= v;
-      v = v & N1 ? v >> N1 ^ R : v >> N1;
+      if ((x >> i) & N1) z ^= v;
+      v = v & N1 ? (v >> N1) ^ R : v >> N1;
     }
     return z;
   };
@@ -119,13 +158,16 @@ function aesGcm_(key, nonce, plain) {
 }
 
 function aesBlock_(key) {
-  const double = b => (b << 1 ^ (b & 128 ? 0x11b : 0)) & 255;
+  const double = b => ((b << 1) ^ (b & 128 ? 0x11b : 0)) & 255;
   const box = [];
   for (let p = 1, q = 1, first = true; first || p !== 1; first = false) {
     p = p ^ double(p);
-    q ^= q << 1; q ^= q << 2; q ^= q << 4; q &= 255;
+    q ^= q << 1;
+    q ^= q << 2;
+    q ^= q << 4;
+    q &= 255;
     if (q & 128) q ^= 9;
-    const r = n => (q << n | q >> 8 - n) & 255;
+    const r = n => ((q << n) | (q >> (8 - n))) & 255;
     box[p] = q ^ r(1) ^ r(2) ^ r(3) ^ r(4) ^ 0x63;
   }
   box[0] = 0x63;
@@ -144,7 +186,8 @@ function aesBlock_(key) {
       s = s.map((b, i) => box[s[(i + 4 * (i % 4)) % 16]]);
       if (round < 10) {
         s = s.map((b, i) => {
-          const c = i - i % 4, at = n => s[c + (i + n) % 4];
+          const c = i - (i % 4),
+            at = n => s[c + ((i + n) % 4)];
           return double(at(0)) ^ double(at(1)) ^ at(1) ^ at(2) ^ at(3);
         });
       }
@@ -160,8 +203,10 @@ const EC = {
   p: BigInt('0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff'),
   n: BigInt('0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551'),
   b: BigInt('0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b'),
-  G: [BigInt('0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296'),
-    BigInt('0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5')]
+  G: [
+    BigInt('0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296'),
+    BigInt('0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5')
+  ]
 };
 
 function mod_(a, m) {
@@ -181,23 +226,35 @@ function inverse_(a, m) {
 function ecMul_(k, point) {
   const p = EC.p;
   const [x2, y2] = point;
-  let X = N0, Y = N1, Z = N0;
+  let X = N0,
+    Y = N1,
+    Z = N0;
   for (const bit of k.toString(2)) {
     if (Z) {
-      const yy = mod_(Y * Y, p), s = mod_(N4 * X * yy, p), zz = mod_(Z * Z, p);
+      const yy = mod_(Y * Y, p),
+        s = mod_(N4 * X * yy, p),
+        zz = mod_(Z * Z, p);
       const m = mod_(N3 * (X - zz) * (X + zz), p);
       const x = mod_(m * m - N2 * s, p);
       [X, Y, Z] = [x, mod_(m * (s - x) - N8 * yy * yy, p), mod_(N2 * Y * Z, p)];
     }
     if (bit !== '1') continue;
-    if (!Z) { [X, Y, Z] = [x2, y2, N1]; continue; }
-    const zz = mod_(Z * Z, p), h = mod_(x2 * zz - X, p), r = mod_(y2 * zz * Z - Y, p);
+    if (!Z) {
+      [X, Y, Z] = [x2, y2, N1];
+      continue;
+    }
+    const zz = mod_(Z * Z, p),
+      h = mod_(x2 * zz - X, p),
+      r = mod_(y2 * zz * Z - Y, p);
     if (!h) throw new Error('橢圓曲線計算失敗');
-    const hh = mod_(h * h, p), hhh = mod_(h * hh, p), v = mod_(X * hh, p);
+    const hh = mod_(h * h, p),
+      hhh = mod_(h * hh, p),
+      v = mod_(X * hh, p);
     const x = mod_(r * r - hhh - N2 * v, p);
     [X, Y, Z] = [x, mod_(r * (v - x) - Y * hhh, p), mod_(Z * h, p)];
   }
-  const i = inverse_(Z, p), ii = mod_(i * i, p);
+  const i = inverse_(Z, p),
+    ii = mod_(i * i, p);
   return [mod_(X * ii, p), mod_(Y * ii * i, p)];
 }
 
@@ -216,27 +273,51 @@ function pointToBytes_(point) {
 }
 
 function bytesToPoint_(bytes) {
-  const x = bytesToBig_(bytes.slice(1, 33)), y = bytesToBig_(bytes.slice(33));
-  if (bytes[0] !== 4 || x >= EC.p || y >= EC.p || mod_(y * y - (x * x * x - N3 * x + EC.b), EC.p)) throw new Error('通知的資料不正確');
+  const x = bytesToBig_(bytes.slice(1, 33)),
+    y = bytesToBig_(bytes.slice(33));
+  if (bytes[0] !== 4 || x >= EC.p || y >= EC.p || mod_(y * y - (x * x * x - N3 * x + EC.b), EC.p))
+    throw new Error('通知的資料不正確');
   return [x, y];
 }
 
 // ----- 位元組。Apps Script 的位元組是 -128 到 127，這裡一律用 0 到 255 -----
 
-function signed_(bytes) { return bytes.map(b => b > 127 ? b - 256 : b); }
-function unsigned_(bytes) { return Array.from(bytes, b => b & 255); }
-function utf8_(text) { return unsigned_(Utilities.newBlob(text).getBytes()); }
-function sha256_(bytes) { return unsigned_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, signed_(bytes))); }
-function hmac_(key, bytes) { return unsigned_(Utilities.computeHmacSha256Signature(signed_(bytes), signed_(key))); }
-function toUrl64_(bytes) { return Utilities.base64EncodeWebSafe(signed_(bytes)).replace(/=+$/, ''); }
+function signed_(bytes) {
+  return bytes.map(b => (b > 127 ? b - 256 : b));
+}
+function unsigned_(bytes) {
+  return Array.from(bytes, b => b & 255);
+}
+function utf8_(text) {
+  return unsigned_(Utilities.newBlob(text).getBytes());
+}
+function sha256_(bytes) {
+  return unsigned_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, signed_(bytes)));
+}
+function hmac_(key, bytes) {
+  return unsigned_(Utilities.computeHmacSha256Signature(signed_(bytes), signed_(key)));
+}
+function toUrl64_(bytes) {
+  return Utilities.base64EncodeWebSafe(signed_(bytes)).replace(/=+$/, '');
+}
 function fromUrl64_(text) {
   const t = String(text || '');
   if (!/^[\w-]+$/.test(t)) return [];
   return unsigned_(Utilities.base64DecodeWebSafe(t + '==='.slice((t.length + 3) % 4)));
 }
-function bytesToBig_(bytes) { return BigInt('0x' + bytes.map(b => b.toString(16).padStart(2, '0')).join('')); }
-function bigToBytes_(n, length) { return n.toString(16).padStart(length * 2, '0').match(/../g).map(h => parseInt(h, 16)); }
-function randomBytes_(length) { return sha256_(utf8_([1, 2, 3, 4].map(() => Utilities.getUuid()).join(''))).slice(0, length); }
+function bytesToBig_(bytes) {
+  return BigInt('0x' + bytes.map(b => b.toString(16).padStart(2, '0')).join(''));
+}
+function bigToBytes_(n, length) {
+  return n
+    .toString(16)
+    .padStart(length * 2, '0')
+    .match(/../g)
+    .map(h => parseInt(h, 16));
+}
+function randomBytes_(length) {
+  return sha256_(utf8_([1, 2, 3, 4].map(() => Utilities.getUuid()).join(''))).slice(0, length);
+}
 function randomScalar_() {
   while (true) {
     const k = bytesToBig_(randomBytes_(32));

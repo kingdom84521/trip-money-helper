@@ -1,8 +1,7 @@
+import { TABLE_ROW } from '../../domain/overview-position.js';
 import { FONT, INK, paint, resize, rgb, when, words } from './sheet-styles.js';
 
 /** 總覽：最上面三個數字，中間兩張圖，下面是一列一天、一欄一個類別的表。表的長度會變，所以放最下面。 */
-export const TABLE_ROW = 24;
-
 const COLUMNS = 26;
 const LAST_ROW = 120;
 const TITLE_WIDTH = 9;
@@ -101,11 +100,17 @@ function tableRequests(sheetId, { local }) {
     maxpoint: { colorStyle: { rgbColor: rgb('#a9c1e2') }, type: 'MAX' }
   };
   return [
-    paint({ ...table, startColumnIndex: 1 }, { numberFormat: { type: 'NUMBER', pattern: local.pattern }, horizontalAlignment: 'RIGHT' }),
+    paint(
+      { ...table, startColumnIndex: 1 },
+      { numberFormat: { type: 'NUMBER', pattern: local.pattern }, horizontalAlignment: 'RIGHT' }
+    ),
     paint(days, { numberFormat: { type: 'NUMBER', pattern: `${local.pattern};-${local.pattern};"–"` } }),
     paint(row(TABLE_ROW), { textFormat: words(10, INK.soft, true) }),
     paint(row(TABLE_ROW + 1), { textFormat: words(10, INK.navy, true) }),
-    paint({ ...table, startRowIndex: TABLE_ROW, startColumnIndex: 1, endColumnIndex: 2 }, { textFormat: words(10, INK.navy, true) }),
+    paint(
+      { ...table, startRowIndex: TABLE_ROW, startColumnIndex: 1, endColumnIndex: 2 },
+      { textFormat: words(10, INK.navy, true) }
+    ),
     { addConditionalFormatRule: { index: 0, rule: { ranges: [days], gradientRule: heat } } }, // 花越多的格子顏色越深
     when(row(TABLE_ROW + 1), `=A$${TABLE_ROW}<>""`, { backgroundColor: rgb(INK.pale) })
   ];
@@ -137,7 +142,9 @@ export function overviewRequests(sheetId, content) {
     merge(title),
     paint(title, { textFormat: words(18, INK.navy, true) }),
     putCell(sheetId, [1, 0], content.title),
-    ...content.cards.flatMap((lines, index) => cardRequests(sheetId, index, { lines, local: content.local, home: content.home, count })),
+    ...content.cards.flatMap((lines, index) =>
+      cardRequests(sheetId, index, { lines, local: content.local, home: content.home, count })
+    ),
     putCell(sheetId, [TABLE_ROW, 0], content.table),
     ...tableRequests(sheetId, content),
     ...sizeRequests(sheetId)
@@ -149,8 +156,22 @@ export function overviewCharts(sheetId, { local }) {
   const categories = [2, 2 + CHART.categories];
   const days = [TABLE_ROW + 2, TABLE_ROW + 2 + CHART.days];
   return [
-    chart({ sheetId, type: 'BAR', title: `花在哪裡（${local.name}）`, position: 0, domain: range([TABLE_ROW, TABLE_ROW], categories), series: range([TABLE_ROW + 1, TABLE_ROW + 1], categories) }),
-    chart({ sheetId, type: 'COLUMN', title: `每天花多少（${local.name}）`, position: 1, domain: range(days, [0, 1]), series: range(days, [1, 2]) })
+    chart({
+      sheetId,
+      type: 'BAR',
+      title: `花在哪裡（${local.name}）`,
+      position: 0,
+      domain: range([TABLE_ROW, TABLE_ROW], categories),
+      series: range([TABLE_ROW + 1, TABLE_ROW + 1], categories)
+    }),
+    chart({
+      sheetId,
+      type: 'COLUMN',
+      title: `每天花多少（${local.name}）`,
+      position: 1,
+      domain: range(days, [0, 1]),
+      series: range(days, [1, 2])
+    })
   ];
 }
 

@@ -1,5 +1,6 @@
 // 安裝到主畫面，以及手機通知：允許、關掉、檢查現在的狀態。收到通知時的動作在 sw.js
-const isIPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isIPhone =
+  /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const fromHome = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {}); // 讓網站在網路不好時也打得開
 
@@ -7,8 +8,15 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 // 其他手機和電腦會共用資料，打開時到「我的團」，長按圖示也有捷徑
 if (!isIPhone) document.querySelector('link[rel=manifest]').href = 'manifest.webmanifest';
 let installer = null; // 瀏覽器說可以安裝時才有
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; if (['groups', 'mine'].includes(view) && !busy) draw(true); });
-addEventListener('appinstalled', () => { installer = null; if (['groups', 'mine'].includes(view) && !busy) draw(true); });
+addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  installer = e;
+  if (['groups', 'mine'].includes(view) && !busy) draw(true);
+});
+addEventListener('appinstalled', () => {
+  installer = null;
+  if (['groups', 'mine'].includes(view) && !busy) draw(true);
+});
 async function install() {
   const asked = installer;
   installer = null;
@@ -24,11 +32,19 @@ function tripWorker() {
   if (!('serviceWorker' in navigator)) return Promise.resolve(null);
   const id = trip.id;
   if (!workers[id]) {
-    workers[id] = navigator.serviceWorker.register('sw.js', { scope: './trip/' + id + '/' }).then(async found => {
-      const starting = found.installing || found.waiting;
-      if (!found.active && starting) await new Promise(ok => starting.addEventListener('statechange', () => { if (starting.state === 'activated') ok(); }));
-      return found;
-    }).catch(() => null);
+    workers[id] = navigator.serviceWorker
+      .register('sw.js', { scope: './trip/' + id + '/' })
+      .then(async found => {
+        const starting = found.installing || found.waiting;
+        if (!found.active && starting)
+          await new Promise(ok =>
+            starting.addEventListener('statechange', () => {
+              if (starting.state === 'activated') ok();
+            })
+          );
+        return found;
+      })
+      .catch(() => null);
   }
   return workers[id];
 }
@@ -79,5 +95,11 @@ async function turnOffPhone() {
 
 // 記下這趟旅行的網址，按下通知時要打開。含通行碼，只存在這支手機
 async function rememberUrl() {
-  try { await (await caches.open('split-url')).put(new URL('./trip/' + trip.id + '/', location.href).href, new Response(location.href.split('#')[0])); } catch (e) { /* 存不了就打開首頁 */ }
+  try {
+    await (
+      await caches.open('split-url')
+    ).put(new URL('./trip/' + trip.id + '/', location.href).href, new Response(location.href.split('#')[0]));
+  } catch (e) {
+    /* 存不了就打開首頁 */
+  }
 }

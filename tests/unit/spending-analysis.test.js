@@ -10,7 +10,16 @@ const money = new CurrencyBook({
   ],
   rates: { 現金: 0.21 }
 });
-const spent = (type, amount, extra = {}) => ({ date: '2027-02-23', type, currency: '日圓', rate: 0.21, paid: amount, share: amount, proxy: 0, ...extra });
+const spent = (type, amount, extra = {}) => ({
+  date: '2027-02-23',
+  type,
+  currency: '日圓',
+  rate: 0.21,
+  paid: amount,
+  share: amount,
+  proxy: 0,
+  ...extra
+});
 
 describe('花費分析', () => {
   it('代購自己是一類，不會算進原本的類別', () => {

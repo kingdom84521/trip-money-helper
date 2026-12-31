@@ -48,7 +48,10 @@ export class OverviewWriter {
 
   /** 剛有退稅的分頁，只換那一個數字的公式。 */
   async #updateRefundCard(file, tab, { about, content }) {
-    await this.#sheets.change(file, [...cardCells(tab.sheet, REFUND_CARD, content.cards[REFUND_CARD]), updateMark(tab.sheet, about)]);
+    await this.#sheets.change(file, [
+      ...cardCells(tab.sheet, REFUND_CARD, content.cards[REFUND_CARD]),
+      updateMark(tab.sheet, about)
+    ]);
     return tab.sheet;
   }
 
@@ -64,7 +67,10 @@ export class OverviewWriter {
       ...charts.map(chart => ({ addChart: { chart } }))
     ]);
     // 建立的時候圖表的顏色和標籤會不見，要再給一次
-    await this.#sheets.change(file, charts.map(({ chartId, spec }) => ({ updateChartSpec: { chartId, spec } })));
+    await this.#sheets.change(
+      file,
+      charts.map(({ chartId, spec }) => ({ updateChartSpec: { chartId, spec } }))
+    );
     return sheetId;
   }
 }

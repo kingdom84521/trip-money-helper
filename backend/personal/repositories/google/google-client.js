@@ -3,7 +3,8 @@ import { ApiError, ErrorKind } from '../../../common/api-error.js';
 const UNAUTHORIZED = 401;
 const NOT_FOUND = 404;
 
-const kindOf = status => ({ [UNAUTHORIZED]: ErrorKind.UNAUTHORIZED, [NOT_FOUND]: ErrorKind.NOT_FOUND })[status] || ErrorKind.UNAVAILABLE;
+const kindOf = status =>
+  ({ [UNAUTHORIZED]: ErrorKind.UNAUTHORIZED, [NOT_FOUND]: ErrorKind.NOT_FOUND })[status] || ErrorKind.UNAVAILABLE;
 
 /** 帶著使用者的權限呼叫 Google 的 API。 */
 export class GoogleClient {
@@ -16,12 +17,19 @@ export class GoogleClient {
   }
 
   async json(url, { method = 'GET', body } = {}) {
-    const response = await this.send(url, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+    const response = await this.send(url, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: body && JSON.stringify(body)
+    });
     return response.json();
   }
 
   async send(url, { headers, ...options } = {}) {
-    const response = await this.#request(url, { ...options, headers: { ...headers, Authorization: `Bearer ${this.#account.get().token}` } });
+    const response = await this.#request(url, {
+      ...options,
+      headers: { ...headers, Authorization: `Bearer ${this.#account.get().token}` }
+    });
     if (response.ok) return response;
     const kind = kindOf(response.status);
     if (kind === ErrorKind.UNAUTHORIZED) this.#account.update({ until: 0 });

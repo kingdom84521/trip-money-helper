@@ -70,7 +70,10 @@ class Rescheduler {
     const stay = (step.stay || 0) * 60;
     const at = this.#arriveAt(plan, index);
     const leave = at === null || step.end ? null : this.#leaveAt(step, index, { at, plan, stay });
-    const ride = step.to && leave !== null ? chooseRide(trainsBetween(this.rides, this.date, step.name, step.to), leave, step.min || 0) : null;
+    const ride =
+      step.to && leave !== null
+        ? chooseRide(trainsBetween(this.rides, this.date, step.name, step.to), leave, step.min || 0)
+        : null;
     if (ride?.none) this.stranded = true;
     this.arrival = this.#nextArrival(step, leave, ride);
     if (leave !== null && plan !== null) this.delay = leave - plan - stay;

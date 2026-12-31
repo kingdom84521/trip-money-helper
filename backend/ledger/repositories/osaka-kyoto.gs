@@ -15,7 +15,10 @@ const LEDGER = {
   NOBODY: '當場結清',
   TYPES: ['餐飲', '交通', '門票活動', '購物', '住宿', '機票', '其他'],
   METHODS: ['現金', '銀行轉帳', 'LINE Pay', '街口支付'],
-  CURRENCIES: [{ name: '日圓', unit: '日圓', digits: 0 }, { name: '台幣', unit: '元', digits: 0 }]
+  CURRENCIES: [
+    { name: '日圓', unit: '日圓', digits: 0 },
+    { name: '台幣', unit: '元', digits: 0 }
+  ]
 };
 
 function ledgerSetUp_() {}
@@ -23,7 +26,10 @@ function ledgerSetUp_() {}
 function ledgerRefresh_() {}
 
 function ledgerMembers_() {
-  return settleSheet_().getRange(SETTLE.FIRST_ROW, SETTLE.NAME, MEMBER_COUNT, 1).getValues().map(v => String(v[0]));
+  return settleSheet_()
+    .getRange(SETTLE.FIRST_ROW, SETTLE.NAME, MEMBER_COUNT, 1)
+    .getValues()
+    .map(v => String(v[0]));
 }
 
 function ledgerOptions_() {
@@ -32,31 +38,50 @@ function ledgerOptions_() {
 
 function ledgerRates_() {
   const [[cash], [card]] = settleSheet_().getRange('Q1:Q2').getValues();
-  return { rates: { '現金': Number(cash) || 0, '刷卡': Number(card) || 0 }, rateNames: { '現金': '台銀現金賣出', '刷卡': '台銀即期賣出' } };
+  return {
+    rates: { 現金: Number(cash) || 0, 刷卡: Number(card) || 0 },
+    rateNames: { 現金: '台銀現金賣出', 刷卡: '台銀即期賣出' }
+  };
 }
 
 function ledgerRate_(x) {
   const book = SpreadsheetApp.getActive();
-  const found = findRate_(book, Utilities.parseDate(x.date, book.getSpreadsheetTimeZone(), 'yyyy/M/d'), x.currency === '日圓' && x.pay === '刷卡');
+  const found = findRate_(
+    book,
+    Utilities.parseDate(x.date, book.getSpreadsheetTimeZone(), 'yyyy/M/d'),
+    x.currency === '日圓' && x.pay === '刷卡'
+  );
   return found ? found.rate : 0;
 }
 
 function ledgerDebts_() {
-  return settleSheet_().getRange(SETTLE.FIRST_ROW, SETTLE.FROM, SETTLE.LAST_ROW - SETTLE.FIRST_ROW + 1, 4).getValues()
+  return settleSheet_()
+    .getRange(SETTLE.FIRST_ROW, SETTLE.FROM, SETTLE.LAST_ROW - SETTLE.FIRST_ROW + 1, 4)
+    .getValues()
     .filter(v => v[0] && v[1] && typeof v[2] === 'number')
-    .map(v => ({ from: String(v[0]), to: String(v[1]), amounts: { '日圓': Number(v[3]) || 0, '台幣': v[2] } }));
+    .map(v => ({ from: String(v[0]), to: String(v[1]), amounts: { 日圓: Number(v[3]) || 0, 台幣: v[2] } }));
 }
 
 function expenseRow_(sheet, x) {
-  return lastMatch_(sheet, EXPENSE.FIRST_ROW, EXPENSE.EXTRA + MEMBER_COUNT * 2 - 1, x.date, [
-    [EXPENSE.ITEM, x.item], [EXPENSE.TYPE, x.type], [EXPENSE.AMOUNT, x.amount],
-    [EXPENSE.CURRENCY, x.currency], [EXPENSE.PAY, x.pay], [EXPENSE.PAYER, x.payer || LEDGER.NOBODY]]
-    .concat(extraCells_(x).map((v, i) => [EXPENSE.EXTRA + i, v])));
+  return lastMatch_(
+    sheet,
+    EXPENSE.FIRST_ROW,
+    EXPENSE.EXTRA + MEMBER_COUNT * 2 - 1,
+    x.date,
+    [
+      [EXPENSE.ITEM, x.item],
+      [EXPENSE.TYPE, x.type],
+      [EXPENSE.AMOUNT, x.amount],
+      [EXPENSE.CURRENCY, x.currency],
+      [EXPENSE.PAY, x.pay],
+      [EXPENSE.PAYER, x.payer || LEDGER.NOBODY]
+    ].concat(extraCells_(x).map((v, i) => [EXPENSE.EXTRA + i, v]))
+  );
 }
 
 // 每個人兩格：多出多少、哪一種錢
 function extraCells_(x) {
-  return ledgerMembers_().flatMap(n => x.extra[n] ? [x.extra[n].amount, x.extra[n].currency] : ['', '']);
+  return ledgerMembers_().flatMap(n => (x.extra[n] ? [x.extra[n].amount, x.extra[n].currency] : ['', '']));
 }
 
 function ledgerAddExpense_(x) {
@@ -65,7 +90,9 @@ function ledgerAddExpense_(x) {
   const row = emptyRow_(sheet, EXPENSE.FIRST_ROW, [EXPENSE.DATE, EXPENSE.ITEM, EXPENSE.AMOUNT, EXPENSE.PAYER]);
   // 項目前面加單引號，試算表才不會把文字當成公式或日期
   sheet.getRange(row, EXPENSE.DATE, 1, 6).setValues([[x.date, "'" + x.item, x.type, x.amount, x.currency, x.pay]]);
-  sheet.getRange(row, EXPENSE.PAYER, 1, 1 + MEMBER_COUNT).setValues([[x.payer || LEDGER.NOBODY].concat(ledgerMembers_().map(n => x.share.includes(n)))]);
+  sheet
+    .getRange(row, EXPENSE.PAYER, 1, 1 + MEMBER_COUNT)
+    .setValues([[x.payer || LEDGER.NOBODY].concat(ledgerMembers_().map(n => x.share.includes(n)))]);
   sheet.getRange(row, EXPENSE.EXTRA, 1, MEMBER_COUNT * 2).setValues([extraCells_(x)]);
   sheet.getRange(row, LEDGER.FLAG).setValue(x.flag);
   sheet.getRange(row, LEDGER.STOP).setValue(x.stop && "'" + x.stop);
@@ -81,24 +108,52 @@ function ledgerOrders_(all) {
 }
 
 function ledgerExpenses_() {
-  const names = ledgerMembers_(), book = SpreadsheetApp.getActive();
-  const day = d => isDate_(d) ? Utilities.formatDate(d, book.getSpreadsheetTimeZone(), 'yyyy-MM-dd') : '';
+  const names = ledgerMembers_(),
+    book = SpreadsheetApp.getActive();
+  const day = d => (isDate_(d) ? Utilities.formatDate(d, book.getSpreadsheetTimeZone(), 'yyyy-MM-dd') : '');
   const read = (name, firstRow, width) => {
     const sheet = book.getSheetByName(name);
-    return sheet.getRange(firstRow, 1, sheet.getMaxRows() - firstRow + 1, width).getValues().map((v, i) => ({ row: firstRow + i, at: c => v[c - 1] }));
+    return sheet
+      .getRange(firstRow, 1, sheet.getMaxRows() - firstRow + 1, width)
+      .getValues()
+      .map((v, i) => ({ row: firstRow + i, at: c => v[c - 1] }));
   };
-  const payments = read(PAID.SHEET, PAID.FIRST_ROW, PAID.PAY).filter(r => r.at(PAID.AMOUNT) > 0 && names.includes(String(r.at(PAID.NAME)))).map(r => ({
-    row: r.row, order: String(r.at(PAID.ORDER)), date: day(r.at(PAID.DATE)), name: String(r.at(PAID.NAME)), amount: r.at(PAID.AMOUNT), currency: r.at(PAID.CURRENCY), pay: r.at(PAID.PAY) }));
-  return read(EXPENSE.SHEET, EXPENSE.FIRST_ROW, LEDGER.STOP).filter(r => typeof r.at(EXPENSE.AMOUNT) === 'number' && r.at(EXPENSE.AMOUNT) > 0).map(r => {
-    const item = String(r.at(EXPENSE.ITEM)), payer = String(r.at(EXPENSE.PAYER));
-    const extra = names.map((n, i) => [n, { amount: r.at(EXPENSE.EXTRA + i * 2), currency: r.at(EXPENSE.EXTRA + i * 2 + 1) }]).filter(([, e]) => e.amount > 0 && e.currency);
-    return {
-      row: r.row, date: day(r.at(EXPENSE.DATE)), item: item, type: r.at(EXPENSE.TYPE), amount: r.at(EXPENSE.AMOUNT), currency: r.at(EXPENSE.CURRENCY),
-      pay: r.at(EXPENSE.PAY), rate: Number(r.at(EXPENSE.RATE)) || 0, payer: payer, share: names.filter((n, i) => n && r.at(EXPENSE.MEMBER + i) === true),
-      extra: Object.fromEntries(extra), flag: r.at(LEDGER.FLAG) === true, stop: String(r.at(LEDGER.STOP)),
-      payments: payer === EVERYONE ? payments.filter(p => p.order === item).map(({ order, ...p }) => p) : []
-    };
-  });
+  const payments = read(PAID.SHEET, PAID.FIRST_ROW, PAID.PAY)
+    .filter(r => r.at(PAID.AMOUNT) > 0 && names.includes(String(r.at(PAID.NAME))))
+    .map(r => ({
+      row: r.row,
+      order: String(r.at(PAID.ORDER)),
+      date: day(r.at(PAID.DATE)),
+      name: String(r.at(PAID.NAME)),
+      amount: r.at(PAID.AMOUNT),
+      currency: r.at(PAID.CURRENCY),
+      pay: r.at(PAID.PAY)
+    }));
+  return read(EXPENSE.SHEET, EXPENSE.FIRST_ROW, LEDGER.STOP)
+    .filter(r => typeof r.at(EXPENSE.AMOUNT) === 'number' && r.at(EXPENSE.AMOUNT) > 0)
+    .map(r => {
+      const item = String(r.at(EXPENSE.ITEM)),
+        payer = String(r.at(EXPENSE.PAYER));
+      const extra = names
+        .map((n, i) => [n, { amount: r.at(EXPENSE.EXTRA + i * 2), currency: r.at(EXPENSE.EXTRA + i * 2 + 1) }])
+        .filter(([, e]) => e.amount > 0 && e.currency);
+      return {
+        row: r.row,
+        date: day(r.at(EXPENSE.DATE)),
+        item: item,
+        type: r.at(EXPENSE.TYPE),
+        amount: r.at(EXPENSE.AMOUNT),
+        currency: r.at(EXPENSE.CURRENCY),
+        pay: r.at(EXPENSE.PAY),
+        rate: Number(r.at(EXPENSE.RATE)) || 0,
+        payer: payer,
+        share: names.filter((n, i) => n && r.at(EXPENSE.MEMBER + i) === true),
+        extra: Object.fromEntries(extra),
+        flag: r.at(LEDGER.FLAG) === true,
+        stop: String(r.at(LEDGER.STOP)),
+        payments: payer === EVERYONE ? payments.filter(p => p.order === item).map(({ order, ...p }) => p) : []
+      };
+    });
 }
 
 function addPayment_(item, p) {
@@ -117,12 +172,18 @@ function ledgerRemovePayment_(o, p) {
 
 function ledgerSetExtra_(o, name, extra, flag) {
   const sheet = SpreadsheetApp.getActive().getSheetByName(EXPENSE.SHEET);
-  if (name) sheet.getRange(o.row, EXPENSE.EXTRA + ledgerMembers_().indexOf(name) * 2, 1, 2).setValues([extra ? [extra.amount, extra.currency] : ['', '']]);
+  if (name)
+    sheet
+      .getRange(o.row, EXPENSE.EXTRA + ledgerMembers_().indexOf(name) * 2, 1, 2)
+      .setValues([extra ? [extra.amount, extra.currency] : ['', '']]);
   sheet.getRange(o.row, LEDGER.FLAG).setValue(flag);
 }
 
 function ledgerSetStop_(o, stop) {
-  SpreadsheetApp.getActive().getSheetByName(EXPENSE.SHEET).getRange(o.row, LEDGER.STOP).setValue(stop && "'" + stop);
+  SpreadsheetApp.getActive()
+    .getSheetByName(EXPENSE.SHEET)
+    .getRange(o.row, LEDGER.STOP)
+    .setValue(stop && "'" + stop);
 }
 
 function ledgerRemoveOrder_(o) {
@@ -177,7 +238,10 @@ function ledgerAddRepayment_(x) {
   sheet.getRange(row, LEDGER.METHOD).setValue("'" + x.method);
   if (x.items && x.items.length) sheet.getRange(row, LEDGER.ITEMS).setValue("'" + itemsText_(x.items));
   if (x.settles && x.settles.amounts['日圓'] > 0) {
-    sheet.getRange(row, REPAY.RATE).setValue(x.settles.amounts['台幣'] / x.settles.amounts['日圓']).setNote('結算用的匯率（每一筆消費匯率的平均）');
+    sheet
+      .getRange(row, REPAY.RATE)
+      .setValue(x.settles.amounts['台幣'] / x.settles.amounts['日圓'])
+      .setNote('結算用的匯率（每一筆消費匯率的平均）');
   } else if (x.rate) {
     sheet.getRange(row, REPAY.RATE).setValue(x.rate).setNote('結清的那幾筆消費的匯率');
   } else {
@@ -189,18 +253,33 @@ function ledgerAddRepayment_(x) {
 function ledgerRemoveRepayment_(x) {
   const sheet = settleSheet_();
   const row = lastMatch_(sheet, REPAY.FIRST_ROW, LEDGER.ITEMS, x.date, [
-    [REPAY.FROM, x.from], [REPAY.TO, x.to], [REPAY.AMOUNT, x.amount], [REPAY.CURRENCY, x.currency], [LEDGER.ITEMS, itemsText_(x.items)]]);
+    [REPAY.FROM, x.from],
+    [REPAY.TO, x.to],
+    [REPAY.AMOUNT, x.amount],
+    [REPAY.CURRENCY, x.currency],
+    [LEDGER.ITEMS, itemsText_(x.items)]
+  ]);
   sheet.getRange(row, REPAY.DATE, 1, REPAY.RATE).clearContent();
   sheet.getRange(row, REPAY.RATE).clearNote();
   sheet.getRange(row, LEDGER.METHOD, 1, 2).clearContent(); // 怎麼給和結哪幾筆
 }
 
 function ledgerRepayments_() {
-  const sheet = settleSheet_(), zone = SpreadsheetApp.getActive().getSpreadsheetTimeZone();
-  return sheet.getRange(REPAY.FIRST_ROW, 1, sheet.getMaxRows() - REPAY.FIRST_ROW + 1, LEDGER.ITEMS).getValues()
-    .filter(v => typeof v[REPAY.AMOUNT - 1] === 'number' && v[REPAY.AMOUNT - 1] > 0).map(v => ({
-      date: isDate_(v[REPAY.DATE - 1]) ? Utilities.formatDate(v[REPAY.DATE - 1], zone, 'yyyy-MM-dd') : '', from: String(v[REPAY.FROM - 1]), to: String(v[REPAY.TO - 1]),
-      amount: v[REPAY.AMOUNT - 1], currency: v[REPAY.CURRENCY - 1], method: String(v[LEDGER.METHOD - 1]), items: readItems_(v[LEDGER.ITEMS - 1]) }));
+  const sheet = settleSheet_(),
+    zone = SpreadsheetApp.getActive().getSpreadsheetTimeZone();
+  return sheet
+    .getRange(REPAY.FIRST_ROW, 1, sheet.getMaxRows() - REPAY.FIRST_ROW + 1, LEDGER.ITEMS)
+    .getValues()
+    .filter(v => typeof v[REPAY.AMOUNT - 1] === 'number' && v[REPAY.AMOUNT - 1] > 0)
+    .map(v => ({
+      date: isDate_(v[REPAY.DATE - 1]) ? Utilities.formatDate(v[REPAY.DATE - 1], zone, 'yyyy-MM-dd') : '',
+      from: String(v[REPAY.FROM - 1]),
+      to: String(v[REPAY.TO - 1]),
+      amount: v[REPAY.AMOUNT - 1],
+      currency: v[REPAY.CURRENCY - 1],
+      method: String(v[LEDGER.METHOD - 1]),
+      items: readItems_(v[LEDGER.ITEMS - 1])
+    }));
 }
 
 // ----- 每天的行程 -----
@@ -208,20 +287,48 @@ function ledgerRepayments_() {
 // 讀「行程」分頁，一天一個區塊。飯店是 home，車站和停車場是 via（路過，不用打勾也不用填花費），其他是 stop。
 // 車票寫在搭車那一列的備註，例如「御堂筋線, 2號月台, 箕面萱野方面, OsakaMetro, 190円」
 function ledgerPlan_() {
-  const sheet = SpreadsheetApp.getActive().getSheetByName(PLAN.SHEET), days = [];
+  const sheet = SpreadsheetApp.getActive().getSheetByName(PLAN.SHEET),
+    days = [];
   if (!sheet) return [];
-  const range = sheet.getRange(1, 1, sheet.getLastRow(), PLAN.WIDTH), links = range.getRichTextValues();
-  const rows = range.getDisplayValues().map((v, i) => ({ time: v[0], label: v[1].trim(), stay: v[2], way: v[3], hours: v[4], minutes: v[5], info: link_(v[6], links[i][6]), map: link_(v[7], links[i][7]), note: v[8].trim(), rain: v[9].trim() }));
-  const bare = name => name.replace(/（[^（]*）$/, ''), hotels = rows.filter(r => r.stay === '逗留至該天結束').map(r => bare(r.label));
+  const range = sheet.getRange(1, 1, sheet.getLastRow(), PLAN.WIDTH),
+    links = range.getRichTextValues();
+  const rows = range
+    .getDisplayValues()
+    .map((v, i) => ({
+      time: v[0],
+      label: v[1].trim(),
+      stay: v[2],
+      way: v[3],
+      hours: v[4],
+      minutes: v[5],
+      info: link_(v[6], links[i][6]),
+      map: link_(v[7], links[i][7]),
+      note: v[8].trim(),
+      rain: v[9].trim()
+    }));
+  const bare = name => name.replace(/（[^（]*）$/, ''),
+    hotels = rows.filter(r => r.stay === '逗留至該天結束').map(r => bare(r.label));
   const place = /^(.+) \((?:[^)]*(?:站|場))\)$/;
   rows.forEach((r, i) => {
     const day = /^第\d+天 \((\d{2})\/(\d{2})/.exec(r.time);
     if (day) return days.push({ date: PLAN.YEAR + '-' + day[1] + '-' + day[2], steps: [] });
     if (!days.length || !r.label || r.label === '地點') return;
-    const at = place.exec(r.label), next = place.exec((rows[i + 1] || {}).label || '');
-    const step = { time: clock_(r.time), label: r.label, name: at ? at[1] : r.label, kind: hotels.includes(bare(r.label)) ? 'home' : at ? 'via' : 'stop',
-      stay: parseFloat(r.stay) || 0, end: r.stay === '逗留至該天結束', way: r.way, min: r.hours || r.minutes ? (Number(r.hours) || 0) * 60 + (Number(r.minutes) || 0) : null,
-      note: r.note, rain: r.rain, map: r.map, info: r.info };
+    const at = place.exec(r.label),
+      next = place.exec((rows[i + 1] || {}).label || '');
+    const step = {
+      time: clock_(r.time),
+      label: r.label,
+      name: at ? at[1] : r.label,
+      kind: hotels.includes(bare(r.label)) ? 'home' : at ? 'via' : 'stop',
+      stay: parseFloat(r.stay) || 0,
+      end: r.stay === '逗留至該天結束',
+      way: r.way,
+      min: r.hours || r.minutes ? (Number(r.hours) || 0) * 60 + (Number(r.minutes) || 0) : null,
+      note: r.note,
+      rain: r.rain,
+      map: r.map,
+      info: r.info
+    };
     if (/休息/.test(r.label)) step.rest = true; // 趕時間的時候可以縮短
     if (/^(地鐵|電車|公車)/.test(r.way) && next) step.to = next[1];
     days[days.length - 1].steps.push(step);
@@ -238,14 +345,17 @@ function link_(text, rich) {
 function ledgerRides_() {
   const sheet = SpreadsheetApp.getActive().getSheetByName(PLAN.TIMES);
   if (!sheet || sheet.getLastRow() < 2) return [];
-  return sheet.getRange(2, 1, sheet.getLastRow() - 1, 7).getDisplayValues().filter(v => v[0] && v[6])
+  return sheet
+    .getRange(2, 1, sheet.getLastRow() - 1, 7)
+    .getDisplayValues()
+    .filter(v => v[0] && v[6])
     .map(v => ({ date: v[0], from: v[1], to: v[2], line: v[3], type: v[4], min: Number(v[5]) || 0, times: v[6] }));
 }
 
 // 「下午 05:27」變成「17:27」
 function clock_(text) {
   const m = /^(上午|下午) (\d{1,2}):(\d{2})$/.exec(text.trim());
-  return m ? String(Number(m[2]) % 12 + (m[1] === '下午' ? 12 : 0)).padStart(2, '0') + ':' + m[3] : '';
+  return m ? String((Number(m[2]) % 12) + (m[1] === '下午' ? 12 : 0)).padStart(2, '0') + ':' + m[3] : '';
 }
 
 function settleSheet_() {
@@ -261,7 +371,7 @@ function emptyRow_(sheet, firstRow, columns) {
 
 function lastMatch_(sheet, firstRow, width, day, conditions) {
   const rows = sheet.getRange(firstRow, 1, sheet.getMaxRows() - firstRow + 1, width).getValues();
-  const same = (value, want) => typeof want === 'number' ? Math.abs(value - want) < 0.01 : String(value) === want;
+  const same = (value, want) => (typeof want === 'number' ? Math.abs(value - want) < 0.01 : String(value) === want);
   for (let i = rows.length - 1; i >= 0; i--) {
     if (sameDay_(rows[i][0], day) && conditions.every(([c, want]) => same(rows[i][c - 1], want))) return firstRow + i;
   }

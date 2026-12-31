@@ -34,7 +34,9 @@ export class ExpenseService {
   }
 
   list(tripId) {
-    return this.#contexts.of(tripId).entries.map(entry => ({ ...entry, missing: entry.record ? missingDetails(entry.record) : [] }));
+    return this.#contexts
+      .of(tripId)
+      .entries.map(entry => ({ ...entry, missing: entry.record ? missingDetails(entry.record) : [] }));
   }
 
   /** 總共花了多少，照付錢時的幣別分開。 */
@@ -125,7 +127,10 @@ export class ExpenseService {
     const byEveryone = isPaidByEveryone(order);
     const inOrder = payment => money.convertAt(payment.amount, payment.currency, order.currency, order.rate);
     const [only] = order.payments;
-    const paid = order.payments.length === 1 ? only : { amount: money.format(sumBy(order.payments, inOrder), order.currency), currency: order.currency };
+    const paid =
+      order.payments.length === 1
+        ? only
+        : { amount: money.format(sumBy(order.payments, inOrder), order.currency), currency: order.currency };
     const hasPaid = order.payments.length > 0;
     return {
       ...this.draft(tripId, { date: order.date, stop: order.stop || '' }),
@@ -148,12 +153,16 @@ export class ExpenseService {
 
   #store(record) {
     const saved = this.#records.save(record);
-    purchasesAfterRecord(this.#purchases.forTrip(saved.trip), saved.id, saved).forEach(purchase => this.#purchases.save(purchase));
+    purchasesAfterRecord(this.#purchases.forTrip(saved.trip), saved.id, saved).forEach(purchase =>
+      this.#purchases.save(purchase)
+    );
     return saved;
   }
 
   #forget(record) {
-    purchasesAfterRecord(this.#purchases.forTrip(record.trip), record.id, null).forEach(purchase => this.#purchases.save(purchase));
+    purchasesAfterRecord(this.#purchases.forTrip(record.trip), record.id, null).forEach(purchase =>
+      this.#purchases.save(purchase)
+    );
     this.#records.remove(record.id);
     this.#account.update(account => ({ removed: [...account.removed, record.id] }));
   }
@@ -173,7 +182,10 @@ export class ExpenseService {
       payer: isOpen || record.settled ? '' : me,
       share: record.share,
       open: isOpen,
-      paid: record.paid === PaidState.PART ? { amount: toNumber(record.mine), currency: record.mineCurrency || record.currency } : null,
+      paid:
+        record.paid === PaidState.PART
+          ? { amount: toNumber(record.mine), currency: record.mineCurrency || record.currency }
+          : null,
       by: me,
       flag: record.flag,
       stop: record.stop || '',
@@ -183,7 +195,10 @@ export class ExpenseService {
     const result = await this.#ledger.saveExpense(trip.id, sending.sendId, expense);
     const sent = !result.open && isOpen ? { ...expense, payer: me } : expense; // 填一部分，但其實付滿了
     const { sendId, ...done } = sending;
-    this.#records.save({ ...done, opened: { trip: trip.id, item: record.item, date: record.date, amount, payer: sent.payer, open: result.open, sent } });
+    this.#records.save({
+      ...done,
+      opened: { trip: trip.id, item: record.item, date: record.date, amount, payer: sent.payer, open: result.open, sent }
+    });
   }
 
   #receivedRefund(record, money) {
@@ -204,6 +219,11 @@ export class ExpenseService {
   /** 只改在哪一站花的，不用重新分攤。 */
   async #moveStop({ opened, stop }) {
     const context = this.#contexts.of(opened.trip);
-    if (context) await this.#ledger.setStop(opened.trip, { item: opened.item, date: opened.date, amount: opened.amount }, { stop: stop || '', me: context.me });
+    if (context)
+      await this.#ledger.setStop(
+        opened.trip,
+        { item: opened.item, date: opened.date, amount: opened.amount },
+        { stop: stop || '', me: context.me }
+      );
   }
 }

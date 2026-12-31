@@ -3,7 +3,21 @@ export const CARD = '刷卡';
 export const PAY_METHODS = [CASH, CARD];
 
 /** 一起的團只給幣別的名稱，沒有給代碼。名稱跟 templates/new-trip.json 的一樣。 */
-const CODES = { 日圓: 'JPY', 韓元: 'KRW', 美金: 'USD', 歐元: 'EUR', 英鎊: 'GBP', 泰銖: 'THB', 馬來幣: 'MYR', 新加坡幣: 'SGD', 越南盾: 'VND', 港幣: 'HKD', 人民幣: 'CNY', 澳幣: 'AUD', 台幣: 'TWD' };
+const CODES = {
+  日圓: 'JPY',
+  韓元: 'KRW',
+  美金: 'USD',
+  歐元: 'EUR',
+  英鎊: 'GBP',
+  泰銖: 'THB',
+  馬來幣: 'MYR',
+  新加坡幣: 'SGD',
+  越南盾: 'VND',
+  港幣: 'HKD',
+  人民幣: 'CNY',
+  澳幣: 'AUD',
+  台幣: 'TWD'
+};
 
 /** 一團用到的幣別和匯率。第一個幣別是當地的錢，最後一個是本國的錢；匯率是 1 塊當地的錢換多少本國的錢。 */
 export class CurrencyBook {
@@ -43,6 +57,12 @@ export class CurrencyBook {
 
   unitOf(name) {
     return this.#find(name)?.unit || name;
+  }
+
+  /** 試算表用的數字格式。 */
+  patternOf(name) {
+    const digits = this.digitsOf(name);
+    return digits ? `#,##0.${'0'.repeat(digits)}` : '#,##0';
   }
 
   /** 比這個還小就當作沒有差。 */

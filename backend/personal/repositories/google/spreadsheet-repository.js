@@ -1,8 +1,9 @@
 import { ApiError, ErrorKind } from '../../../common/api-error.js';
-import { MARK_KEY, tabRange } from './sheet-cells.js';
+import { BACKUP_COLUMN, ID_COLUMN, MARK_KEY, markTab, removeMark, tabRange } from './sheet-cells.js';
 
 const SPREADSHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
-const TAB_FIELDS = 'sheets(properties(sheetId,title,gridProperties.rowCount),developerMetadata(metadataId,metadataKey,metadataValue))';
+const TAB_FIELDS =
+  'sheets(properties(sheetId,title,gridProperties.rowCount),developerMetadata(metadataId,metadataKey,metadataValue))';
 
 /**
  * 試算表裡的一個分頁。about 是網站寫在分頁上看不見的標記，沒有就不是網站的。
@@ -15,6 +16,14 @@ function readMark(metadata = []) {
     return { about: JSON.parse(mark.metadataValue), mark: mark.metadataId };
   } catch {
     return { about: null }; // 沒有標記，或是看不懂，就當作不是我們的
+  }
+}
+
+export function parseBackup(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null; // 自己改壞的那一格，不影響其他筆
   }
 }
 
@@ -65,7 +74,35 @@ export class SpreadsheetRepository {
   }
 
   write(file, data) {
-    return this.#client.json(`${SPREADSHEETS}/${file}/values:batchUpdate`, { method: 'POST', body: { valueInputOption: 'USER_ENTERED', data } });
+    return this.#client.json(`${SPREADSHEETS}/${file}/values:batchUpdate`, {
+      method: 'POST',
+      body: { valueInputOption: 'USER_ENTERED', data }
+    });
+  }
+
+  /** 換掉分頁上的標記。idFor 回傳新的代號，null 就是不要標記了。 */
+  async renameTabs(file, tabs, idFor) {
+    this.forget(file);
+    const renamed = tabs.map(tab => {
+      const id = idFor(String(tab.about.id).split(':')[1] || '');
+      return { tab, about: id && { id, ...(tab.about.look && { look: tab.about.look }) } };
+    });
+    const requests = renamed.flatMap(({ tab, about }) => [removeMark(tab.mark), ...(about ? [markTab(tab.sheet, about)] : [])]);
+    if (requests.length) await this.change(file, requests);
+    renamed.forEach(({ tab, about }) => Object.assign(tab, { about }));
+  }
+
+  /** 一個分頁裡每一列的備份，也就是那一筆的完整內容。 */
+  backupsIn({ rows }, isRemoved) {
+    const names = (rows[0] || []).map(String);
+    const backup = names.indexOf(BACKUP_COLUMN);
+    const id = names.indexOf(ID_COLUMN);
+    if (backup < 0) return [];
+    return rows
+      .slice(1)
+      .filter(row => row[backup] && !isRemoved(row[id]))
+      .map(row => parseBackup(row[backup]))
+      .filter(Boolean);
   }
 
   async #readFresh(file) {
@@ -90,7 +127,10 @@ export class SpreadsheetRepository {
       const place = /^(.*)!A1:[A-Z]+(\d+)$/.exec(valueRange.range);
       return { tab: ours.find(tab => marks.includes(tab.mark)), place, rows: valueRange.values || [] };
     });
-    const matches = found.length === ours.length && found.every(item => item.tab && item.place) && new Set(found.map(item => item.tab)).size === ours.length;
+    const matches =
+      found.length === ours.length &&
+      found.every(item => item.tab && item.place) &&
+      new Set(found.map(item => item.tab)).size === ours.length;
     if (!matches) return null;
     return tabs.map(tab => {
       const item = found.find(other => other.tab === tab);

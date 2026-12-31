@@ -69,21 +69,27 @@ export const isOnlyMine = (record, me) => !me || (record.share.length === 1 && r
 /** 這一筆裡有多少是自己的（扣掉幫別人買的）。 */
 export const ownAmount = record => toNumber(record.amount) - proxyTotal(record);
 
-/** 存之前整理。只有自己分、自己也付清了，就跟別人沒有關係，不用送到團裡。 */
+/** 只有自己分、自己也付清了，就跟別人沒有關係，不用送到團裡。 */
+function isPrivateRecord(record, { me, members, money }) {
+  if (!record.split || !members.length) return true;
+  return isOnlyMine(record, me) && paidState(record, money) === PaidState.FULL;
+}
+
+const tidyBought = record => (record.bought || []).map(({ id, amount }) => ({ id, amount: formatTyped(amount) }));
+
+const keepToMyself = (record, me) => ({ split: false, paid: PaidState.FULL, share: me ? [me] : record.share, bought: tidyBought(record) });
+const shareWithOthers = (record, money) => ({ split: true, paid: paidState(record, money), bought: [] });
+
+/** 存之前整理。 */
 export function tidyRecord(record, { me, members, money }) {
   const { auto, ...rest } = record;
-  const paid = paidState(rest, money);
   const alone = isOnlyMine(rest, me);
-  const isPrivate = !rest.split || !members.length || (alone && paid === PaidState.FULL);
   return {
     ...rest,
+    ...(isPrivateRecord(rest, { me, members, money }) ? keepToMyself(rest, me) : shareWithOthers(rest, money)),
     item: tidy(rest.item),
-    paid: isPrivate ? PaidState.FULL : paid,
-    split: !isPrivate,
-    share: isPrivate && me ? [me] : rest.share,
     flag: !alone && rest.flag,
     settled: !alone && rest.settled,
-    bought: isPrivate ? (rest.bought || []).map(({ id, amount }) => ({ id, amount: formatTyped(amount) })) : [],
     rate: rest.rate || money.rates[rest.pay] || 0,
     ...(!rest.refund && { customs: false, got: undefined })
   };
@@ -111,5 +117,18 @@ export function splitFingerprint(record) {
   if (!record.split) return '';
   const { amount, currency, item, type, pay, date, trip, paid, mine, mineCurrency, share, flag, settled } = record;
   const part = paid === PaidState.PART ? [toNumber(mine), mineCurrency] : 0;
-  return JSON.stringify([toNumber(amount), currency, item.trim(), type, pay, date, trip, paid, part, share, flag, Boolean(settled)]);
+  return JSON.stringify([
+    toNumber(amount),
+    currency,
+    item.trim(),
+    type,
+    pay,
+    date,
+    trip,
+    paid,
+    part,
+    share,
+    flag,
+    Boolean(settled)
+  ]);
 }

@@ -16,6 +16,8 @@ export function costOf(purchase, money) {
 }
 
 const amountOf = (entry, money) => money.toLocal(toNumber(entry.amount), entry.currency, entry.rate);
+/** isRefund 是收太多、退回去的錢。 */
+const receivedOf = (entry, money) => (entry.isRefund ? -1 : 1) * amountOf(entry, money);
 
 /** 每一件收多少代購費。沒有賣的不收，運費不算在內。 */
 export function feePerPiece(rule, purchase, money) {
@@ -29,7 +31,9 @@ export const totalFee = (rule, items, money) => sumBy(items, item => feePerPiece
 
 export function describeFeeRule(rule, money) {
   if (!rule || rule.how === FeeRule.NONE) return '不收';
-  return rule.how === FeeRule.EACH ? `每件 ${money.withUnit(toNumber(rule.each), rule.eachCurrency)}` : `東西的 ${toNumber(rule.pct)}%`;
+  return rule.how === FeeRule.EACH
+    ? `每件 ${money.withUnit(toNumber(rule.each), rule.eachCurrency)}`
+    : `東西的 ${toNumber(rule.pct)}%`;
 }
 
 export const findFeeRule = (purchases, who) => ofKind(purchases, PurchaseKind.RULE).find(rule => rule.who === who);
@@ -59,7 +63,7 @@ export function buyerAccounts(purchases, money) {
     const charge = totalFee(rule, own, money);
     const got = received.filter(entry => entry.who === who);
     const total = goods + charge + sumBy(shipping, share => share.cost);
-    return { who, own, goods, rule, charge, shipping, total, got, left: total - sumBy(got, entry => amountOf(entry, money)) };
+    return { who, own, goods, rule, charge, shipping, total, got, left: total - sumBy(got, entry => receivedOf(entry, money)) };
   });
 }
 
@@ -71,7 +75,7 @@ export function purchaseTotals(purchases, money) {
     shipping: sumBy(ofKind(purchases, PurchaseKind.FEE), fee => amountOf(fee, money)),
     charge: sumBy(accounts, account => account.charge),
     left: sumBy(accounts, account => Math.max(0, account.left)),
-    received: sumBy(ofKind(purchases, PurchaseKind.RECEIVED), entry => amountOf(entry, money))
+    received: sumBy(ofKind(purchases, PurchaseKind.RECEIVED), entry => receivedOf(entry, money))
   };
 }
 

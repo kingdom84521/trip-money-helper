@@ -2,21 +2,43 @@
 
 function cleanExpense_(data) {
   return {
-    date: cleanDate_(data.date), item: cleanText_(data.item, 40), type: cleanText_(data.type, 20), amount: cleanAmount_(data.amount),
-    currency: cleanText_(data.currency, 20), pay: cleanText_(data.pay, 20), payer: cleanText_(data.payer, 40),
-    extra: cleanExtra_(data.extra), flag: data.flag === true, stop: cleanText_(data.stop, 80)
+    date: cleanDate_(data.date),
+    item: cleanText_(data.item, 40),
+    type: cleanText_(data.type, 20),
+    amount: cleanAmount_(data.amount),
+    currency: cleanText_(data.currency, 20),
+    pay: cleanText_(data.pay, 20),
+    payer: cleanText_(data.payer, 40),
+    extra: cleanExtra_(data.extra),
+    flag: data.flag === true,
+    stop: cleanText_(data.stop, 80)
   };
 }
 
 function cleanExtra_(extra) {
-  if (Object.values(Object(extra)).concat(extra || {}).some(v => typeof v !== 'object') || extra === 0) throw new Error('網站的版本太舊了，請重新整理。');
-  return Object.fromEntries(Object.entries(extra || {}).map(([name, e]) => [cleanText_(name, 40), { amount: cleanAmount_(e.amount), currency: cleanText_(e.currency, 20) }]));
+  if (
+    Object.values(Object(extra))
+      .concat(extra || {})
+      .some(v => typeof v !== 'object') ||
+    extra === 0
+  )
+    throw new Error('網站的版本太舊了，請重新整理。');
+  return Object.fromEntries(
+    Object.entries(extra || {}).map(([name, e]) => [
+      cleanText_(name, 40),
+      { amount: cleanAmount_(e.amount), currency: cleanText_(e.currency, 20) }
+    ])
+  );
 }
 
 function cleanRepayment_(data) {
   return {
-    date: cleanDate_(data.date), from: cleanText_(data.from, 40), to: cleanText_(data.to, 40), amount: cleanAmount_(data.amount),
-    currency: cleanText_(data.currency, 20), method: cleanText_(data.method, 20)
+    date: cleanDate_(data.date),
+    from: cleanText_(data.from, 40),
+    to: cleanText_(data.to, 40),
+    amount: cleanAmount_(data.amount),
+    currency: cleanText_(data.currency, 20),
+    method: cleanText_(data.method, 20)
   };
 }
 
@@ -27,7 +49,10 @@ function cleanAmount_(value) {
 }
 
 function cleanText_(value, max) {
-  return String(value || '').replace(/\s+/g, ' ').trim().slice(0, max);
+  return String(value || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max);
 }
 
 function pick_(value, list) {
@@ -42,7 +67,10 @@ function cleanDate_(value) {
 }
 
 function cleanDay_(value) {
-  return String(value).split(/[-/]/).map(n => n.padStart(2, '0')).join('-');
+  return String(value)
+    .split(/[-/]/)
+    .map(n => n.padStart(2, '0'))
+    .join('-');
 }
 
 function isDate_(value) {

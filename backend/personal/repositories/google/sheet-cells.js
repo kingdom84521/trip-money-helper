@@ -8,7 +8,8 @@ export const BACKUP_COLUMN = '網站備份';
 const ALPHABET = 26;
 const letter = index => String.fromCharCode(65 + index);
 
-export const columnLetter = index => (index >= ALPHABET ? letter(Math.floor(index / ALPHABET) - 1) : '') + letter(index % ALPHABET);
+export const columnLetter = index =>
+  (index >= ALPHABET ? letter(Math.floor(index / ALPHABET) - 1) : '') + letter(index % ALPHABET);
 export const tabRange = title => `'${title.replace(/'/g, "''")}'!`;
 
 const isLink = value => Boolean(value?.url);
@@ -37,7 +38,12 @@ export function uniqueTitle(tabs, title) {
 
 export const markTab = (sheetId, about) => ({
   createDeveloperMetadata: {
-    developerMetadata: { metadataKey: MARK_KEY, metadataValue: JSON.stringify(about), location: { sheetId }, visibility: 'DOCUMENT' }
+    developerMetadata: {
+      metadataKey: MARK_KEY,
+      metadataValue: JSON.stringify(about),
+      location: { sheetId },
+      visibility: 'DOCUMENT'
+    }
   }
 });
 
@@ -49,4 +55,6 @@ export const updateMark = (sheetId, about) => ({
   }
 });
 
-export const removeMark = metadataId => ({ deleteDeveloperMetadata: { dataFilter: { developerMetadataLookup: { metadataId } } } });
+export const removeMark = metadataId => ({
+  deleteDeveloperMetadata: { dataFilter: { developerMetadataLookup: { metadataId } } }
+});

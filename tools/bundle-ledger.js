@@ -13,4 +13,5 @@ const readLayer = layer =>
     .map(name => readFileSync(new URL(`${layer}/${name}`, ROOT), 'utf8'));
 
 /** ledger 是要用哪一種試算表，見 backend/ledger/repositories/README.md。 */
-export const bundleLedger = ledger => [...SHARED_LAYERS.flatMap(readLayer), readFileSync(new URL(`repositories/${ledger}.gs`, ROOT), 'utf8')].join('\n');
+export const bundleLedger = ledger =>
+  [...SHARED_LAYERS.flatMap(readLayer), readFileSync(new URL(`repositories/${ledger}.gs`, ROOT), 'utf8')].join('\n');

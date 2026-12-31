@@ -4,16 +4,67 @@ import { BACKUP_COLUMN, columnLetter, ID_COLUMN, updateMark } from './sheet-cell
 export const LOOK_VERSION = 2;
 
 export const FONT = 'Noto Sans TC';
-export const INK = { navy: '#1d3f72', text: '#16233a', soft: '#5b6b84', line: '#dde5ef', pale: '#eef3fa', white: '#ffffff', faded: '#8a96a8' };
+export const INK = {
+  navy: '#1d3f72',
+  text: '#16233a',
+  soft: '#5b6b84',
+  line: '#dde5ef',
+  pale: '#eef3fa',
+  white: '#ffffff',
+  faded: '#8a96a8'
+};
 
-const TAGS = { orange: ['#fbe3dc', '#7d2408'], blue: ['#dfe8f3', '#1d3f72'], green: ['#dcefe3', '#1d5a38'], gray: ['#eceef1', '#5b6472'] };
+const TAGS = {
+  orange: ['#fbe3dc', '#7d2408'],
+  blue: ['#dfe8f3', '#1d3f72'],
+  green: ['#dcefe3', '#1d5a38'],
+  gray: ['#eceef1', '#5b6472']
+};
 const STATES = {
   狀態: { 還沒買: 'orange', 買了: 'green', 備案: 'gray', 沒有賣: 'gray' },
   進度: { 待填: 'gray', 未達門檻: 'gray', 等海關確認: 'orange', 海關已確認: 'blue', 已收到: 'green' }
 };
 const DEFAULT_WIDTH = 110;
-const WIDTH = { 日期: 100, 時間: 72, 買了什麼: 260, 買什麼: 280, 地點: 240, 去哪裡: 240, 哪一站: 220, 在哪裡買: 280, 店名: 180, 名稱: 220, 備註: 280, 雨天備案: 280, 怎麼去下一站: 140, 算在誰身上: 150, 幣別: 72, 數量: 72, 匯率: 88, 稅率: 80, 圖片: 100, 座標: 180 };
-const AMOUNTS = ['金額', '單價', '小計', '實際花費', '匯率', '我付的', '我分擔的', '代購', '商品', '運費', '代購費', '要收多少', '收到多少', '還差多少', '預計退稅', '收到的退稅'];
+const WIDTH = {
+  日期: 100,
+  時間: 72,
+  買了什麼: 260,
+  買什麼: 280,
+  地點: 240,
+  去哪裡: 240,
+  哪一站: 220,
+  在哪裡買: 280,
+  店名: 180,
+  名稱: 220,
+  備註: 280,
+  雨天備案: 280,
+  怎麼去下一站: 140,
+  算在誰身上: 150,
+  幣別: 72,
+  數量: 72,
+  匯率: 88,
+  稅率: 80,
+  圖片: 100,
+  座標: 180
+};
+const AMOUNTS = [
+  '金額',
+  '單價',
+  '小計',
+  '實際花費',
+  '匯率',
+  '我付的',
+  '我分擔的',
+  '代購',
+  '商品',
+  '運費',
+  '代購費',
+  '要收多少',
+  '收到多少',
+  '還差多少',
+  '預計退稅',
+  '收到的退稅'
+];
 const COUNTS = ['數量', '待幾小時', '要幾分鐘'];
 const NUMBERS = [...AMOUNTS, ...COUNTS];
 const LONG = ['買了什麼', '買什麼', '名稱', '地點', '去哪裡', '哪一站', '在哪裡買', '備註', '雨天備案'];
@@ -37,13 +88,20 @@ export const paint = (range, format) => ({
 });
 
 export const resize = (sheetId, dimension, { from, to, size }) => ({
-  updateDimensionProperties: { range: { sheetId, dimension, startIndex: from, endIndex: to }, properties: { pixelSize: size }, fields: 'pixelSize' }
+  updateDimensionProperties: {
+    range: { sheetId, dimension, startIndex: from, endIndex: to },
+    properties: { pixelSize: size },
+    fields: 'pixelSize'
+  }
 });
 
 export const when = (range, formula, format) => ({
   addConditionalFormatRule: {
     index: 0,
-    rule: { ranges: [range], booleanRule: { condition: { type: 'CUSTOM_FORMULA', values: [{ userEnteredValue: formula }] }, format } }
+    rule: {
+      ranges: [range],
+      booleanRule: { condition: { type: 'CUSTOM_FORMULA', values: [{ userEnteredValue: formula }] }, format }
+    }
   }
 });
 
@@ -84,9 +142,11 @@ function columnRequests(name, index, { sheetId, unit }) {
   const whole = { sheetId, startRowIndex: 0, startColumnIndex: index, endColumnIndex: index + 1 };
   const body = { ...whole, startRowIndex: 1 };
   const requests = [resize(sheetId, 'COLUMNS', { from: index, to: index + 1, size: WIDTH[name] || DEFAULT_WIDTH })];
-  if (DATES.includes(name)) requests.push(paint(body, { numberFormat: { type: 'DATE', pattern: 'yyyy/m/d' }, horizontalAlignment: 'LEFT' }));
+  if (DATES.includes(name))
+    requests.push(paint(body, { numberFormat: { type: 'DATE', pattern: 'yyyy/m/d' }, horizontalAlignment: 'LEFT' }));
   if (NUMBERS.includes(name)) requests.push(paint(whole, { horizontalAlignment: 'RIGHT' }));
-  if (AMOUNTS.includes(name)) requests.push(paint(body, { numberFormat: { type: 'NUMBER', pattern: amountPattern(name, unit) } }));
+  if (AMOUNTS.includes(name))
+    requests.push(paint(body, { numberFormat: { type: 'NUMBER', pattern: amountPattern(name, unit) } }));
   if (LONG.includes(name)) requests.push(paint(body, { wrapStrategy: 'WRAP' }));
   if (MAIN.includes(name)) requests.push(paint(body, { textFormat: words(10, INK.text, true) }));
   if (STATES[name]) {
@@ -104,7 +164,11 @@ function placeholderRequests(names, sheetId) {
     if (!NUMBERS.includes(name) && !OFTEN_EMPTY.includes(name)) return [];
     const cell = `${columnLetter(index)}2`;
     const range = { sheetId, startRowIndex: 1, startColumnIndex: index, endColumnIndex: index + 1 };
-    return [when(range, `=OR(LEFT(${cell},1)="沒",LEFT(${cell},2)="還沒")`, { textFormat: { foregroundColor: rgb(INK.faded), bold: false } })];
+    return [
+      when(range, `=OR(LEFT(${cell},1)="沒",LEFT(${cell},2)="還沒")`, {
+        textFormat: { foregroundColor: rgb(INK.faded), bold: false }
+      })
+    ];
   });
 }
 

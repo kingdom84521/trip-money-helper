@@ -10,14 +10,35 @@
 // 欄位是照第一列的名稱找的，所以可以換順序，也可以自己多加欄位，只是不能改名稱。
 
 const BOOK = {
-  SETTING: '分帳設定', EXPENSE: '分帳消費', PAID: '分帳付款', REPAY: '分帳還錢', PLAN: '分帳行程', OWN_PLAN: '行程', RIDES: '時刻表', RESULT: '分帳結果',
+  SETTING: '分帳設定',
+  EXPENSE: '分帳消費',
+  PAID: '分帳付款',
+  REPAY: '分帳還錢',
+  PLAN: '分帳行程',
+  OWN_PLAN: '行程',
+  RIDES: '時刻表',
+  RESULT: '分帳結果',
   NOBODY: '當場結清',
   LISTS: { MEMBER: '成員', TYPE: '消費類別', METHOD: '還錢方式', NAME: '設定', VALUE: '內容', ABOUT: '說明' },
   ROWS: 1000,
   TEMPLATE: 'templates/new-trip.json'
 };
 // 程式會用到的欄位
-const EXPENSE_HEADERS = ['日期', '項目', '類別', '金額', '幣別', '付款方式', '匯率', '匯率來源', '誰先付', '誰要一起分', '誰多出多少', '有人要多出', '哪一站'];
+const EXPENSE_HEADERS = [
+  '日期',
+  '項目',
+  '類別',
+  '金額',
+  '幣別',
+  '付款方式',
+  '匯率',
+  '匯率來源',
+  '誰先付',
+  '誰要一起分',
+  '誰多出多少',
+  '有人要多出',
+  '哪一站'
+];
 const PAID_HEADERS = ['日期', '訂單', '誰付', '金額', '幣別', '付款方式'];
 const REPAY_HEADERS = ['日期', '誰給', '給誰', '金額', '幣別', '匯率', '匯率來源', '怎麼給', '結哪幾筆'];
 const PLAN_HEADERS = ['日期', '時間', '地點', '待幾小時', '怎麼去下一站', '要幾分鐘', '備註', '雨天備案', '地圖', '查班次'];
@@ -27,7 +48,8 @@ const NO_CENTS = ['JPY', 'KRW', 'VND', 'TWD'];
 // ----- 第一次設定 -----
 
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('分帳網站')
+  SpreadsheetApp.getUi()
+    .createMenu('分帳網站')
     .addItem('第一次設定', 'setUpWebsite')
     .addItem('看給大家的網址', 'showSiteUrl')
     .addToUi();
@@ -38,20 +60,42 @@ function showSiteUrl() {
   const answer = ui.prompt('給大家的網址', '請貼上「部署 > 管理部署作業」裡的網頁應用程式網址：', ui.ButtonSet.OK_CANCEL);
   if (answer.getSelectedButton() !== ui.Button.OK) return;
   const found = /\/s\/([\w-]+)\/exec/.exec(answer.getResponseText());
-  ui.alert(found ? '把這個網址傳給一起去的人，不要公開貼出來：\n\n' + siteUrl_(found[1]) : '這不是網頁應用程式的網址，要用結尾是 /exec 的那一個。');
+  ui.alert(
+    found
+      ? '把這個網址傳給一起去的人，不要公開貼出來：\n\n' + siteUrl_(found[1])
+      : '這不是網頁應用程式的網址，要用結尾是 /exec 的那一個。'
+  );
 }
 
 function ledgerSetUp_() {
   const book = SpreadsheetApp.getActive();
-  const all = [[BOOK.SETTING, Object.values(BOOK.LISTS)], [BOOK.EXPENSE, EXPENSE_HEADERS], [BOOK.PAID, PAID_HEADERS], [BOOK.REPAY, REPAY_HEADERS], [planName_(), PLAN_HEADERS], [BOOK.RIDES, RIDE_HEADERS], [BOOK.RESULT, []]];
+  const all = [
+    [BOOK.SETTING, Object.values(BOOK.LISTS)],
+    [BOOK.EXPENSE, EXPENSE_HEADERS],
+    [BOOK.PAID, PAID_HEADERS],
+    [BOOK.REPAY, REPAY_HEADERS],
+    [planName_(), PLAN_HEADERS],
+    [BOOK.RIDES, RIDE_HEADERS],
+    [BOOK.RESULT, []]
+  ];
   if (all.some(([n]) => !book.getSheetByName(n))) {
     const template = readTemplate_();
-    template.sheets.filter(t => !book.getSheetByName(t.name === BOOK.PLAN ? planName_() : t.name)).forEach(t => makeSheet_(book, t, template)); // 已經有的分頁不會動
+    template.sheets
+      .filter(t => !book.getSheetByName(t.name === BOOK.PLAN ? planName_() : t.name))
+      .forEach(t => makeSheet_(book, t, template)); // 已經有的分頁不會動
   }
   // 程式更新後多出來的欄位，加在最右邊
   all.forEach(([name, headers]) => {
-    const sheet = book.getSheetByName(name), now = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
-    headers.filter(h => !now.includes(h)).forEach(h => sheet.getRange(1, sheet.getLastColumn() + 1).setValue(h).setFontWeight('bold'));
+    const sheet = book.getSheetByName(name),
+      now = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
+    headers
+      .filter(h => !now.includes(h))
+      .forEach(h =>
+        sheet
+          .getRange(1, sheet.getLastColumn() + 1)
+          .setValue(h)
+          .setFontWeight('bold')
+      );
   });
   SpreadsheetApp.flush();
   writeResult_();
@@ -59,7 +103,8 @@ function ledgerSetUp_() {
 
 // 行程的分頁。原本是「只有我」的團，就沿用裡面的「行程」分頁，欄位是一樣的
 function planName_() {
-  const book = SpreadsheetApp.getActive(), own = book.getSheetByName(BOOK.OWN_PLAN);
+  const book = SpreadsheetApp.getActive(),
+    own = book.getSheetByName(BOOK.OWN_PLAN);
   if (book.getSheetByName(BOOK.PLAN) || !own || !own.getLastRow()) return BOOK.PLAN;
   const now = own.getRange(1, 1, 1, own.getLastColumn()).getValues()[0].map(String);
   return PLAN_HEADERS.every(h => now.includes(h)) ? BOOK.OWN_PLAN : BOOK.PLAN;
@@ -79,7 +124,12 @@ function readTemplate_() {
 function makeSheet_(book, sheetTemplate, { style, lists }) {
   const columns = sheetTemplate.columns;
   const sheet = book.insertSheet(sheetTemplate.name, book.getNumSheets());
-  sheet.getRange(1, 1, 1, columns.length).setValues([columns.map(c => c.name)]).setFontWeight('bold').setBackground(style.header).setFontColor(style.headerText);
+  sheet
+    .getRange(1, 1, 1, columns.length)
+    .setValues([columns.map(c => c.name)])
+    .setFontWeight('bold')
+    .setBackground(style.header)
+    .setFontColor(style.headerText);
   sheet.setFrozenRows(1);
   if (sheetTemplate.hidden) sheet.hideSheet();
   columns.forEach((c, i) => {
@@ -87,12 +137,16 @@ function makeSheet_(book, sheetTemplate, { style, lists }) {
     if (c.width) sheet.setColumnWidth(at, c.width);
     if (c.note) sheet.getRange(1, at).setNote(c.note);
     if (c.input) sheet.getRange(2, at, c.input, 1).setBackground(style.input);
-    if (c.check) sheet.getRange(2, at, BOOK.ROWS - 1, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
+    if (c.check)
+      sheet.getRange(2, at, BOOK.ROWS - 1, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
     if (typeof c.choices === 'string') choose_(sheet.getRange(2, at, BOOK.ROWS - 1, 1), lists[c.choices]);
-    else if (c.choices) chooseFrom_(sheet.getRange(2, at, BOOK.ROWS - 1, 1), column_(book.getSheetByName(c.choices.sheet), c.choices.column));
+    else if (c.choices)
+      chooseFrom_(sheet.getRange(2, at, BOOK.ROWS - 1, 1), column_(book.getSheetByName(c.choices.sheet), c.choices.column));
     (c.rows || []).forEach((row, j) => {
-      const cell = sheet.getRange(j + 2, at), { value, formula, choices } = Object(row) === row ? row : { value: row };
-      if (formula) cell.setFormula(formula); else cell.setValue(value);
+      const cell = sheet.getRange(j + 2, at),
+        { value, formula, choices } = Object(row) === row ? row : { value: row };
+      if (formula) cell.setFormula(formula);
+      else cell.setValue(value);
       if (choices) choose_(cell, lists[choices]);
     });
   });
@@ -137,13 +191,16 @@ function readRows_(name, headers) {
 function setting_() {
   const rows = readRows_(BOOK.SETTING, Object.values(BOOK.LISTS));
   const list = title => rows.map(r => String(r[title]).trim());
-  const value = Object.fromEntries(rows.filter(r => r[BOOK.LISTS.NAME] !== '').map(r => [r[BOOK.LISTS.NAME], r[BOOK.LISTS.VALUE]]));
+  const value = Object.fromEntries(
+    rows.filter(r => r[BOOK.LISTS.NAME] !== '').map(r => [r[BOOK.LISTS.NAME], r[BOOK.LISTS.VALUE]])
+  );
   const money = text => {
     const m = /^(.+)（([A-Z]{3})）$/.exec(String(text));
     if (!m) throw new Error('「' + BOOK.SETTING + '」的幣別要從選單裡選。');
     return { name: m[1], unit: m[2] === 'TWD' ? '元' : m[1], digits: NO_CENTS.includes(m[2]) ? 0 : 2, code: m[2] };
   };
-  const there = money(value['旅行當地的錢']), home = money(value['自己國家的錢']);
+  const there = money(value['旅行當地的錢']),
+    home = money(value['自己國家的錢']);
   const members = list(BOOK.LISTS.MEMBER);
   while (members.length && !members[members.length - 1]) members.pop();
   members.filter(Boolean).forEach((n, i, all) => {
@@ -151,9 +208,14 @@ function setting_() {
     if (all.indexOf(n) !== i) throw new Error('有兩個人都叫「' + n + '」，請改成分得出來的名字。');
   });
   return {
-    members: members, types: list(BOOK.LISTS.TYPE).filter(Boolean), methods: list(BOOK.LISTS.METHOD).filter(Boolean),
-    there: there, home: home, single: there.code === home.code, from: value['匯率來源'],
-    own: { '現金': Number(value['自己填的現金匯率']), '刷卡': Number(value['自己填的刷卡匯率']) },
+    members: members,
+    types: list(BOOK.LISTS.TYPE).filter(Boolean),
+    methods: list(BOOK.LISTS.METHOD).filter(Boolean),
+    there: there,
+    home: home,
+    single: there.code === home.code,
+    from: value['匯率來源'],
+    own: { 現金: Number(value['自己填的現金匯率']), 刷卡: Number(value['自己填的刷卡匯率']) },
     google: Number(value['Google 財經現在的匯率']) || 0
   };
 }
@@ -202,8 +264,15 @@ function bankRate_(code, day, pay) {
     const [y, m, d] = day.split('/').map(Number);
     const iso = back => new Date(Date.UTC(y, m - 1, d - back)).toISOString().slice(0, 10);
     try {
-      const res = UrlFetchApp.fetch('https://api.finmindtrade.com/api/v4/data?dataset=TaiwanExchangeRate&data_id=' + code +
-        '&start_date=' + iso(14) + '&end_date=' + iso(0), { muteHttpExceptions: true });
+      const res = UrlFetchApp.fetch(
+        'https://api.finmindtrade.com/api/v4/data?dataset=TaiwanExchangeRate&data_id=' +
+          code +
+          '&start_date=' +
+          iso(14) +
+          '&end_date=' +
+          iso(0),
+        { muteHttpExceptions: true }
+      );
       rows = JSON.parse(res.getContentText()).data.slice(-3);
       cache.put(name, JSON.stringify(rows), 3600);
     } catch (err) {
@@ -214,7 +283,16 @@ function bankRate_(code, day, pay) {
   if (!rows.length) return null;
   const last = rows[rows.length - 1];
   // 有些幣別只有現金或只有即期，沒有的會寫 0
-  const order = pay === '刷卡' ? [['spot_sell', '即期賣出'], ['cash_sell', '現金賣出']] : [['cash_sell', '現金賣出'], ['spot_sell', '即期賣出']];
+  const order =
+    pay === '刷卡'
+      ? [
+          ['spot_sell', '即期賣出'],
+          ['cash_sell', '現金賣出']
+        ]
+      : [
+          ['cash_sell', '現金賣出'],
+          ['spot_sell', '即期賣出']
+        ];
   const found = order.find(([field]) => last[field] > 0);
   return found ? { rate: last[found[0]], name: '台銀' + found[1], source: last.date + ' 台銀' + found[1] } : null;
 }
@@ -223,15 +301,20 @@ function bankRate_(code, day, pay) {
 function fillRates_() {
   const s = setting_();
   const zone = SpreadsheetApp.getActive().getSpreadsheetTimeZone();
-  [[BOOK.EXPENSE, EXPENSE_HEADERS], [BOOK.REPAY, REPAY_HEADERS]].forEach(([name, headers]) => {
+  [
+    [BOOK.EXPENSE, EXPENSE_HEADERS],
+    [BOOK.REPAY, REPAY_HEADERS]
+  ].forEach(([name, headers]) => {
     const sheet = sheet_(name);
-    readRows_(name, headers).filter(r => typeof r['金額'] === 'number' && r['匯率'] === '').forEach(r => {
-      const day = Utilities.formatDate(isDate_(r['日期']) ? r['日期'] : new Date(), zone, 'yyyy/M/d');
-      const found = findRate_(s, day, r['付款方式'] === '刷卡' ? '刷卡' : '現金');
-      if (!found) return;
-      sheet.getRange(r.row, position_(sheet, '匯率')).setValue(found.rate);
-      sheet.getRange(r.row, position_(sheet, '匯率來源')).setValue(found.source);
-    });
+    readRows_(name, headers)
+      .filter(r => typeof r['金額'] === 'number' && r['匯率'] === '')
+      .forEach(r => {
+        const day = Utilities.formatDate(isDate_(r['日期']) ? r['日期'] : new Date(), zone, 'yyyy/M/d');
+        const found = findRate_(s, day, r['付款方式'] === '刷卡' ? '刷卡' : '現金');
+        if (!found) return;
+        sheet.getRange(r.row, position_(sheet, '匯率')).setValue(found.rate);
+        sheet.getRange(r.row, position_(sheet, '匯率來源')).setValue(found.source);
+      });
   });
 }
 
@@ -241,7 +324,8 @@ function fillRates_() {
 function balance_() {
   const s = setting_();
   const people = Object.fromEntries(s.members.filter(Boolean).map(n => [n, { paid: 0, share: 0, back: 0, home: 0, there: 0 }]));
-  const skipped = [], waiting = [];
+  const skipped = [],
+    waiting = [];
   const orders = Object.fromEntries(ledgerOrders_().map(o => [o.row, o]));
   let total = 0;
   const both = r => {
@@ -251,39 +335,82 @@ function balance_() {
     return r['幣別'] === s.there.name ? { home: r['金額'] * rate, there: r['金額'] } : null;
   };
   const used = r => ['日期', '項目', '誰給', '金額'].some(h => r[h] !== undefined && r[h] !== '');
-  readRows_(BOOK.EXPENSE, EXPENSE_HEADERS).filter(used).forEach(r => {
-    const m = both(r), payer = String(r['誰先付']).trim(), share = splitNames_(r['誰要一起分']);
-    const extra = readExtra_(r['誰多出多少']) || { 看不懂: {} }, rate = s.single ? 1 : r['匯率'];
-    // 多出的錢換成跟「金額」一樣的幣別
-    const more = n => !extra[n] ? 0 : extra[n].currency === r['幣別'] ? extra[n].amount : extra[n].currency === s.there.name ? extra[n].amount * rate : extra[n].amount / rate;
-    const each = (r['金額'] - Object.keys(extra).reduce((sum, n) => sum + more(n), 0)) / share.length; // 沒有多出的人要分擔多少
-    const agreed = Object.keys(extra).every(n => share.includes(n) && [s.there.name, s.home.name].includes(extra[n].currency)) && each >= 0;
-    if (!m || !agreed || !share.length || share.some(n => !people[n]) || (payer !== BOOK.NOBODY && payer !== EVERYONE && !people[payer])) return skipped.push(BOOK.EXPENSE + ' 第 ' + r.row + ' 列');
-    const o = orders[r.row], left = o ? left_(o) : 0;
-    if (o && left < -tiny_(o)) return skipped.push(BOOK.EXPENSE + ' 第 ' + r.row + ' 列（付的錢超過總金額）');
-    if (o && isOpen_(o)) return waiting.push(o.item + '（' + [left > tiny_(o) ? '還差 ' + show_(left, o.currency === s.home.name ? s.home : s.there) : '', o.flag ? '多出待認領' : ''].filter(Boolean).join('，') + '）');
-    const part = n => (each + more(n)) / r['金額'];
-    total += m.home;
-    share.forEach(n => {
-      const p = people[n];
-      p.share += m.home * part(n);
-      if (payer === BOOK.NOBODY) { p.paid += m.home * part(n); return; }
-      p.home -= m.home * part(n);
-      p.there -= m.there * part(n);
+  readRows_(BOOK.EXPENSE, EXPENSE_HEADERS)
+    .filter(used)
+    .forEach(r => {
+      const m = both(r),
+        payer = String(r['誰先付']).trim(),
+        share = splitNames_(r['誰要一起分']);
+      const extra = readExtra_(r['誰多出多少']) || { 看不懂: {} },
+        rate = s.single ? 1 : r['匯率'];
+      // 多出的錢換成跟「金額」一樣的幣別
+      const more = n =>
+        !extra[n]
+          ? 0
+          : extra[n].currency === r['幣別']
+            ? extra[n].amount
+            : extra[n].currency === s.there.name
+              ? extra[n].amount * rate
+              : extra[n].amount / rate;
+      const each = (r['金額'] - Object.keys(extra).reduce((sum, n) => sum + more(n), 0)) / share.length; // 沒有多出的人要分擔多少
+      const agreed =
+        Object.keys(extra).every(n => share.includes(n) && [s.there.name, s.home.name].includes(extra[n].currency)) && each >= 0;
+      if (
+        !m ||
+        !agreed ||
+        !share.length ||
+        share.some(n => !people[n]) ||
+        (payer !== BOOK.NOBODY && payer !== EVERYONE && !people[payer])
+      )
+        return skipped.push(BOOK.EXPENSE + ' 第 ' + r.row + ' 列');
+      const o = orders[r.row],
+        left = o ? left_(o) : 0;
+      if (o && left < -tiny_(o)) return skipped.push(BOOK.EXPENSE + ' 第 ' + r.row + ' 列（付的錢超過總金額）');
+      if (o && isOpen_(o))
+        return waiting.push(
+          o.item +
+            '（' +
+            [
+              left > tiny_(o) ? '還差 ' + show_(left, o.currency === s.home.name ? s.home : s.there) : '',
+              o.flag ? '多出待認領' : ''
+            ]
+              .filter(Boolean)
+              .join('，') +
+            '）'
+        );
+      const part = n => (each + more(n)) / r['金額'];
+      total += m.home;
+      share.forEach(n => {
+        const p = people[n];
+        p.share += m.home * part(n);
+        if (payer === BOOK.NOBODY) {
+          p.paid += m.home * part(n);
+          return;
+        }
+        p.home -= m.home * part(n);
+        p.there -= m.there * part(n);
+      });
+      if (payer === BOOK.NOBODY) return;
+      (payer === EVERYONE ? o.payments.map(p => [p.name, inOrder_(o, p) / o.amount]) : [[payer, 1]]).forEach(([n, part]) => {
+        people[n].paid += m.home * part;
+        people[n].home += m.home * part;
+        people[n].there += m.there * part;
+      });
     });
-    if (payer === BOOK.NOBODY) return;
-    (payer === EVERYONE ? o.payments.map(p => [p.name, inOrder_(o, p) / o.amount]) : [[payer, 1]]).forEach(([n, part]) => {
-      people[n].paid += m.home * part;
-      people[n].home += m.home * part;
-      people[n].there += m.there * part;
+  readRows_(BOOK.REPAY, REPAY_HEADERS)
+    .filter(used)
+    .forEach(r => {
+      const m = both(r),
+        from = people[String(r['誰給']).trim()],
+        to = people[String(r['給誰']).trim()];
+      if (!m || !from || !to || from === to) return skipped.push(BOOK.REPAY + ' 第 ' + r.row + ' 列');
+      from.back += m.home;
+      from.home += m.home;
+      from.there += m.there;
+      to.back -= m.home;
+      to.home -= m.home;
+      to.there -= m.there;
     });
-  });
-  readRows_(BOOK.REPAY, REPAY_HEADERS).filter(used).forEach(r => {
-    const m = both(r), from = people[String(r['誰給']).trim()], to = people[String(r['給誰']).trim()];
-    if (!m || !from || !to || from === to) return skipped.push(BOOK.REPAY + ' 第 ' + r.row + ' 列');
-    from.back += m.home; from.home += m.home; from.there += m.there;
-    to.back -= m.home; to.home -= m.home; to.there -= m.there;
-  });
   return { setting: s, people: people, total: total, skipped: skipped, waiting: waiting };
 }
 
@@ -294,16 +421,32 @@ function show_(n, c) {
 
 // 「小明 3000 日圓、小華 500 台幣」變成 { 小明: { amount: 3000, currency: '日圓' }, ... }，看不懂就回傳 null
 function readExtra_(text) {
-  const parts = String(text).split('、').map(p => p.trim()).filter(Boolean).map(p => /^(.+?)\s+([\d,]+(?:\.\d+)?)\s*([^\s\d]+)$/.exec(p));
-  return parts.includes(null) ? null : Object.fromEntries(parts.map(m => [m[1], { amount: Number(m[2].replace(/,/g, '')), currency: m[3] }]));
+  const parts = String(text)
+    .split('、')
+    .map(p => p.trim())
+    .filter(Boolean)
+    .map(p => /^(.+?)\s+([\d,]+(?:\.\d+)?)\s*([^\s\d]+)$/.exec(p));
+  return parts.includes(null)
+    ? null
+    : Object.fromEntries(parts.map(m => [m[1], { amount: Number(m[2].replace(/,/g, '')), currency: m[3] }]));
 }
 
 function writeExtra_(x) {
-  return ledgerMembers_().filter(n => x.extra[n]).map(n => n + ' ' + x.extra[n].amount + ' ' + x.extra[n].currency).join('、');
+  return ledgerMembers_()
+    .filter(n => x.extra[n])
+    .map(n => n + ' ' + x.extra[n].amount + ' ' + x.extra[n].currency)
+    .join('、');
 }
 
 function splitNames_(text) {
-  return [...new Set(String(text).split(/[、,，]/).map(n => n.trim()).filter(Boolean))];
+  return [
+    ...new Set(
+      String(text)
+        .split(/[、,，]/)
+        .map(n => n.trim())
+        .filter(Boolean)
+    )
+  ];
 }
 
 function ledgerDebts_() {
@@ -312,10 +455,16 @@ function ledgerDebts_() {
 
 // 欠最多的人先給可以收回最多的人，轉帳次數最少
 function debts_(b) {
-  const s = b.setting, tiny = 0.5 / 10 ** s.home.digits;
-  const side = sign => Object.entries(b.people).map(([n, p]) => ({ name: n, left: p.home * sign, person: p }))
-    .filter(x => x.left >= tiny).sort((x, y) => y.left - x.left);
-  const give = side(-1), take = side(1), debts = [];
+  const s = b.setting,
+    tiny = 0.5 / 10 ** s.home.digits;
+  const side = sign =>
+    Object.entries(b.people)
+      .map(([n, p]) => ({ name: n, left: p.home * sign, person: p }))
+      .filter(x => x.left >= tiny)
+      .sort((x, y) => y.left - x.left);
+  const give = side(-1),
+    take = side(1),
+    debts = [];
   give.forEach(g => {
     // 用他自己欠款的平均匯率換算，給哪一種錢都能剛好還清
     const mine = g.person.home / g.person.there;
@@ -335,15 +484,28 @@ function debts_(b) {
 
 // 把結果寫到「分帳結果」，讓不開網站的人也看得到
 function writeResult_() {
-  const b = balance_(), s = b.setting, sheet = sheet_(BOOK.RESULT);
+  const b = balance_(),
+    s = b.setting,
+    sheet = sheet_(BOOK.RESULT);
   const show = show_;
   const tiny = 0.5 / 10 ** s.home.digits;
-  const people = Object.entries(b.people).map(([n, p]) => [n, show(p.paid, s.home), show(p.share, s.home), show(p.back, s.home),
-    Math.abs(p.home) < tiny ? '已經打平' : (p.home > 0 ? '可以收回 ' : '還要給 ') + show(Math.abs(p.home), s.home)]);
-  const debts = debts_(b).map(d => [d.from, d.to, show(d.amounts[s.home.name], s.home), s.single ? '' : '或 ' + show(d.amounts[s.there.name], s.there)]);
+  const people = Object.entries(b.people).map(([n, p]) => [
+    n,
+    show(p.paid, s.home),
+    show(p.share, s.home),
+    show(p.back, s.home),
+    Math.abs(p.home) < tiny ? '已經打平' : (p.home > 0 ? '可以收回 ' : '還要給 ') + show(Math.abs(p.home), s.home)
+  ]);
+  const debts = debts_(b).map(d => [
+    d.from,
+    d.to,
+    show(d.amounts[s.home.name], s.home),
+    s.single ? '' : '或 ' + show(d.amounts[s.there.name], s.there)
+  ]);
   const notes = ['總花費 ' + show(b.total, s.home)];
   if (b.waiting.length) notes.push('等大家認領，還沒算進去：' + b.waiting.join('、'));
-  if (b.skipped.length) notes.push('這幾列資料不完整，沒有算進去：' + b.skipped.join('、') + '。只缺匯率的話，打開網站就會補上。');
+  if (b.skipped.length)
+    notes.push('這幾列資料不完整，沒有算進去：' + b.skipped.join('、') + '。只缺匯率的話，打開網站就會補上。');
   const height = Math.max(people.length, debts.length, 1) + 1 + notes.length;
   if (sheet.getMaxRows() < height + 1) sheet.insertRowsAfter(sheet.getMaxRows(), height + 1 - sheet.getMaxRows());
   sheet.getRange(2, 1, sheet.getMaxRows() - 1, 10).clearContent();
@@ -357,7 +519,13 @@ function writeResult_() {
 // 內容前面加單引號，試算表才不會把文字當成公式或日期
 function addRow_(name, headers, values) {
   const sheet = sheet_(name);
-  const row = Math.max(1, ...readRows_(name, headers).filter(r => Object.keys(r).some(h => h !== 'row' && r[h] !== '' && r[h] !== false)).map(r => r.row)) + 1;
+  const row =
+    Math.max(
+      1,
+      ...readRows_(name, headers)
+        .filter(r => Object.keys(r).some(h => h !== 'row' && r[h] !== '' && r[h] !== false))
+        .map(r => r.row)
+    ) + 1;
   if (row > sheet.getMaxRows()) sheet.insertRowAfter(sheet.getMaxRows());
   Object.entries(values).forEach(([header, value]) => {
     sheet.getRange(row, position_(sheet, header)).setValue(typeof value === 'string' && header !== '日期' ? "'" + value : value);
@@ -374,10 +542,19 @@ function ledgerRate_(x) {
 function ledgerAddExpense_(x) {
   const found = findRate_(setting_(), x.date, x.pay);
   const row = addRow_(BOOK.EXPENSE, EXPENSE_HEADERS, {
-    '日期': x.date, '項目': x.item, '類別': x.type, '金額': x.amount, '幣別': x.currency, '付款方式': x.pay,
-    '匯率': found ? found.rate : '', '匯率來源': found ? found.source : '',
-    '誰先付': x.payer || BOOK.NOBODY, '誰要一起分': x.share.join('、'),
-    '誰多出多少': writeExtra_(x), '有人要多出': x.flag, '哪一站': x.stop
+    日期: x.date,
+    項目: x.item,
+    類別: x.type,
+    金額: x.amount,
+    幣別: x.currency,
+    付款方式: x.pay,
+    匯率: found ? found.rate : '',
+    匯率來源: found ? found.source : '',
+    誰先付: x.payer || BOOK.NOBODY,
+    誰要一起分: x.share.join('、'),
+    誰多出多少: writeExtra_(x),
+    有人要多出: x.flag,
+    哪一站: x.stop
   });
   if (x.paid) addPayment_(x.item, x.paid);
   writeResult_();
@@ -387,25 +564,50 @@ function ledgerAddExpense_(x) {
 // ----- 開放訂單 -----
 
 function ledgerOrders_(all) {
-  return (all || ledgerExpenses_()).filter(o => o.payer === EVERYONE || o.flag || Object.keys(o.extra).length)
+  return (all || ledgerExpenses_())
+    .filter(o => o.payer === EVERYONE || o.flag || Object.keys(o.extra).length)
     .filter(o => o.rate || o.payments.every(p => p.currency === o.currency));
 }
 
 function ledgerExpenses_() {
-  const single = setting_().single, zone = SpreadsheetApp.getActive().getSpreadsheetTimeZone();
-  const day = d => isDate_(d) ? Utilities.formatDate(d, zone, 'yyyy-MM-dd') : '';
+  const single = setting_().single,
+    zone = SpreadsheetApp.getActive().getSpreadsheetTimeZone();
+  const day = d => (isDate_(d) ? Utilities.formatDate(d, zone, 'yyyy-MM-dd') : '');
   const text = v => String(v).trim();
-  const payments = readRows_(BOOK.PAID, PAID_HEADERS).filter(r => r['金額'] > 0).map(r => ({
-    row: r.row, order: text(r['訂單']), date: day(r['日期']), name: text(r['誰付']), amount: r['金額'], currency: r['幣別'], pay: r['付款方式'] }));
-  return readRows_(BOOK.EXPENSE, EXPENSE_HEADERS).filter(r => typeof r['金額'] === 'number' && r['金額'] > 0).map(r => ({
-    row: r.row, date: day(r['日期']), item: text(r['項目']), type: r['類別'], amount: r['金額'], currency: r['幣別'], pay: r['付款方式'],
-    rate: single ? 1 : Number(r['匯率']) || 0, payer: text(r['誰先付']), share: splitNames_(r['誰要一起分']), extra: readExtra_(r['誰多出多少']) || {}, flag: r['有人要多出'] === true, stop: text(r['哪一站']),
-    payments: text(r['誰先付']) === EVERYONE ? payments.filter(p => p.order === text(r['項目'])).map(({ order, ...p }) => p) : []
-  }));
+  const payments = readRows_(BOOK.PAID, PAID_HEADERS)
+    .filter(r => r['金額'] > 0)
+    .map(r => ({
+      row: r.row,
+      order: text(r['訂單']),
+      date: day(r['日期']),
+      name: text(r['誰付']),
+      amount: r['金額'],
+      currency: r['幣別'],
+      pay: r['付款方式']
+    }));
+  return readRows_(BOOK.EXPENSE, EXPENSE_HEADERS)
+    .filter(r => typeof r['金額'] === 'number' && r['金額'] > 0)
+    .map(r => ({
+      row: r.row,
+      date: day(r['日期']),
+      item: text(r['項目']),
+      type: r['類別'],
+      amount: r['金額'],
+      currency: r['幣別'],
+      pay: r['付款方式'],
+      rate: single ? 1 : Number(r['匯率']) || 0,
+      payer: text(r['誰先付']),
+      share: splitNames_(r['誰要一起分']),
+      extra: readExtra_(r['誰多出多少']) || {},
+      flag: r['有人要多出'] === true,
+      stop: text(r['哪一站']),
+      payments:
+        text(r['誰先付']) === EVERYONE ? payments.filter(p => p.order === text(r['項目'])).map(({ order, ...p }) => p) : []
+    }));
 }
 
 function addPayment_(item, p) {
-  addRow_(BOOK.PAID, PAID_HEADERS, { '日期': p.date, '訂單': item, '誰付': p.name, '金額': p.amount, '幣別': p.currency, '付款方式': p.pay });
+  addRow_(BOOK.PAID, PAID_HEADERS, { 日期: p.date, 訂單: item, 誰付: p.name, 金額: p.amount, 幣別: p.currency, 付款方式: p.pay });
 }
 
 function ledgerAddPayment_(o, p) {
@@ -424,7 +626,8 @@ function ledgerSetStop_(o, stop) {
 }
 
 function ledgerSetExtra_(o, name, extra, flag) {
-  const sheet = sheet_(BOOK.EXPENSE), all = Object.assign({}, o.extra);
+  const sheet = sheet_(BOOK.EXPENSE),
+    all = Object.assign({}, o.extra);
   if (name) delete all[name];
   if (extra) all[name] = extra;
   const text = writeExtra_({ extra: all });
@@ -434,7 +637,10 @@ function ledgerSetExtra_(o, name, extra, flag) {
 }
 
 function ledgerRemoveOrder_(o) {
-  o.payments.map(p => p.row).sort((a, b) => b - a).forEach(row => sheet_(BOOK.PAID).deleteRow(row));
+  o.payments
+    .map(p => p.row)
+    .sort((a, b) => b - a)
+    .forEach(row => sheet_(BOOK.PAID).deleteRow(row));
   sheet_(BOOK.EXPENSE).deleteRow(o.row);
   writeResult_();
 }
@@ -448,15 +654,27 @@ function ledgerAddRepayment_(x) {
     found = { rate: x.rate, source: '結清的那幾筆消費的匯率' };
   }
   addRow_(BOOK.REPAY, REPAY_HEADERS, {
-    '日期': x.date, '誰給': x.from, '給誰': x.to, '金額': x.amount, '幣別': x.currency,
-    '匯率': found ? found.rate : '', '匯率來源': found ? found.source : '', '怎麼給': x.method, '結哪幾筆': itemsText_(x.items)
+    日期: x.date,
+    誰給: x.from,
+    給誰: x.to,
+    金額: x.amount,
+    幣別: x.currency,
+    匯率: found ? found.rate : '',
+    匯率來源: found ? found.source : '',
+    怎麼給: x.method,
+    結哪幾筆: itemsText_(x.items)
   });
   writeResult_();
 }
 
 function removeRow_(name, headers, day, wanted) {
-  const found = readRows_(name, headers).reverse().find(r => sameDay_(r['日期'], day) &&
-    Object.entries(wanted).every(([h, v]) => typeof v === 'number' ? Math.abs(r[h] - v) < 0.001 : String(r[h]) === v));
+  const found = readRows_(name, headers)
+    .reverse()
+    .find(
+      r =>
+        sameDay_(r['日期'], day) &&
+        Object.entries(wanted).every(([h, v]) => (typeof v === 'number' ? Math.abs(r[h] - v) < 0.001 : String(r[h]) === v))
+    );
   if (!found) throw new Error('找不到這一筆，可能已經有人在試算表改過了。');
   sheet_(name).deleteRow(found.row);
   writeResult_();
@@ -464,50 +682,98 @@ function removeRow_(name, headers, day, wanted) {
 
 function ledgerRemoveExpense_(x) {
   removeRow_(BOOK.EXPENSE, EXPENSE_HEADERS, x.date, {
-    '項目': x.item, '類別': x.type, '金額': x.amount, '幣別': x.currency, '付款方式': x.pay, '誰先付': x.payer || BOOK.NOBODY,
-    '誰多出多少': writeExtra_(x)
+    項目: x.item,
+    類別: x.type,
+    金額: x.amount,
+    幣別: x.currency,
+    付款方式: x.pay,
+    誰先付: x.payer || BOOK.NOBODY,
+    誰多出多少: writeExtra_(x)
   });
 }
 
 function ledgerRemoveRepayment_(x) {
-  removeRow_(BOOK.REPAY, REPAY_HEADERS, x.date, { '誰給': x.from, '給誰': x.to, '金額': x.amount, '幣別': x.currency, '結哪幾筆': itemsText_(x.items) });
+  removeRow_(BOOK.REPAY, REPAY_HEADERS, x.date, {
+    誰給: x.from,
+    給誰: x.to,
+    金額: x.amount,
+    幣別: x.currency,
+    結哪幾筆: itemsText_(x.items)
+  });
 }
 
 function ledgerRepayments_() {
-  const zone = SpreadsheetApp.getActive().getSpreadsheetTimeZone(), text = v => String(v).trim();
-  return readRows_(BOOK.REPAY, REPAY_HEADERS).filter(r => typeof r['金額'] === 'number' && r['金額'] > 0).map(r => ({
-    date: isDate_(r['日期']) ? Utilities.formatDate(r['日期'], zone, 'yyyy-MM-dd') : '', from: text(r['誰給']), to: text(r['給誰']),
-    amount: r['金額'], currency: r['幣別'], method: text(r['怎麼給']), items: readItems_(r['結哪幾筆'])
-  }));
+  const zone = SpreadsheetApp.getActive().getSpreadsheetTimeZone(),
+    text = v => String(v).trim();
+  return readRows_(BOOK.REPAY, REPAY_HEADERS)
+    .filter(r => typeof r['金額'] === 'number' && r['金額'] > 0)
+    .map(r => ({
+      date: isDate_(r['日期']) ? Utilities.formatDate(r['日期'], zone, 'yyyy-MM-dd') : '',
+      from: text(r['誰給']),
+      to: text(r['給誰']),
+      amount: r['金額'],
+      currency: r['幣別'],
+      method: text(r['怎麼給']),
+      items: readItems_(r['結哪幾筆'])
+    }));
 }
 
 // ----- 每天的行程 -----
 
 function ledgerPlan_() {
-  const book = SpreadsheetApp.getActive(), sheet = book.getSheetByName(planName_()), days = {};
+  const book = SpreadsheetApp.getActive(),
+    sheet = book.getSheetByName(planName_()),
+    days = {};
   if (!sheet || sheet.getLastRow() < 2) return [];
   const times = sheet.getRange(2, position_(sheet, '時間'), sheet.getLastRow() - 1, 1).getDisplayValues(); // 時間讀成畫面上的文字，才不會差幾分鐘
   const text = v => String(v).trim();
-  readRows_(planName_(), PLAN_HEADERS).filter(r => isDate_(r['日期']) && text(r['地點'])).forEach(r => {
-    const date = Utilities.formatDate(r['日期'], book.getSpreadsheetTimeZone(), 'yyyy-MM-dd'), label = text(r['地點']);
-    const day = days[date] = days[date] || { date: date, steps: [] }, time = /^(\d{1,2}):(\d{2})/.exec(times[r.row - 2][0].trim());
-    const at = /^(.+) \((?:[^)]*[站場])\)$/.exec(label), step = { time: time ? time[1].padStart(2, '0') + ':' + time[2] : '', label: label, name: at ? at[1] : label, kind: at ? 'via' : 'stop',
-      stay: Number(r['待幾小時']) || 0, way: text(r['怎麼去下一站']), min: r['要幾分鐘'] === '' ? null : Number(r['要幾分鐘']) || 0,
-      note: text(r['備註']), rain: text(r['雨天備案']), map: text(r['地圖']), info: text(r['查班次']) };
-    if (/休息/.test(label)) step.rest = true; // 趕時間的時候可以縮短
-    const last = day.steps[day.steps.length - 1];
-    if (last && last.kind === 'via' && at && /^(地鐵|電車|公車)/.test(last.way)) last.to = at[1];
-    day.steps.push(step);
-  });
-  return Object.keys(days).sort().map(d => days[d]);
+  readRows_(planName_(), PLAN_HEADERS)
+    .filter(r => isDate_(r['日期']) && text(r['地點']))
+    .forEach(r => {
+      const date = Utilities.formatDate(r['日期'], book.getSpreadsheetTimeZone(), 'yyyy-MM-dd'),
+        label = text(r['地點']);
+      const day = (days[date] = days[date] || { date: date, steps: [] }),
+        time = /^(\d{1,2}):(\d{2})/.exec(times[r.row - 2][0].trim());
+      const at = /^(.+) \((?:[^)]*[站場])\)$/.exec(label),
+        step = {
+          time: time ? time[1].padStart(2, '0') + ':' + time[2] : '',
+          label: label,
+          name: at ? at[1] : label,
+          kind: at ? 'via' : 'stop',
+          stay: Number(r['待幾小時']) || 0,
+          way: text(r['怎麼去下一站']),
+          min: r['要幾分鐘'] === '' ? null : Number(r['要幾分鐘']) || 0,
+          note: text(r['備註']),
+          rain: text(r['雨天備案']),
+          map: text(r['地圖']),
+          info: text(r['查班次'])
+        };
+      if (/休息/.test(label)) step.rest = true; // 趕時間的時候可以縮短
+      const last = day.steps[day.steps.length - 1];
+      if (last && last.kind === 'via' && at && /^(地鐵|電車|公車)/.test(last.way)) last.to = at[1];
+      day.steps.push(step);
+    });
+  return Object.keys(days)
+    .sort()
+    .map(d => days[d]);
 }
 
 // 班次很難自己填，所以新的旅行沒有時刻表。落後時，後面的行程會照原本的間隔往後移
 function ledgerRides_() {
   if (!SpreadsheetApp.getActive().getSheetByName(BOOK.RIDES)) return [];
-  const zone = SpreadsheetApp.getActive().getSpreadsheetTimeZone(), text = v => String(v).trim();
-  return readRows_(BOOK.RIDES, RIDE_HEADERS).filter(r => isDate_(r['日期']) && /^\d+:\d/.test(text(r['出發時間']))).map(r => ({
-    date: Utilities.formatDate(r['日期'], zone, 'yyyy-MM-dd'), from: text(r['起站']), to: text(r['終站']), line: text(r['路線']), type: text(r['車種']), min: Number(r['搭幾分鐘']) || 0, times: text(r['出發時間']) }));
+  const zone = SpreadsheetApp.getActive().getSpreadsheetTimeZone(),
+    text = v => String(v).trim();
+  return readRows_(BOOK.RIDES, RIDE_HEADERS)
+    .filter(r => isDate_(r['日期']) && /^\d+:\d/.test(text(r['出發時間'])))
+    .map(r => ({
+      date: Utilities.formatDate(r['日期'], zone, 'yyyy-MM-dd'),
+      from: text(r['起站']),
+      to: text(r['終站']),
+      line: text(r['路線']),
+      type: text(r['車種']),
+      min: Number(r['搭幾分鐘']) || 0,
+      times: text(r['出發時間'])
+    }));
 }
 
 // 網站每次讀取前先做：補匯率，並把結果更新成最新的
@@ -532,13 +798,21 @@ function onEdit(e) {
 function renameMember_(e) {
   if (!e.oldValue || !e.value || e.oldValue === e.value) return;
   if (e.range.getRow() < 2 || e.range.getColumn() !== position_(e.range.getSheet(), BOOK.LISTS.MEMBER)) return;
-  const old = String(e.oldValue).trim(), now = String(e.value).trim();
+  const old = String(e.oldValue).trim(),
+    now = String(e.value).trim();
   const replace = (name, header) => {
     const sheet = sheet_(name);
     const height = sheet.getLastRow() - 1;
     if (height < 1) return;
     const range = sheet.getRange(2, position_(sheet, header), height, 1);
-    range.setValues(range.getValues().map(([v]) => [String(v).split('、').map(n => n.trim() === old ? now : n.trim().startsWith(old + ' ') ? now + n.trim().slice(old.length) : n).join('、')]));
+    range.setValues(
+      range.getValues().map(([v]) => [
+        String(v)
+          .split('、')
+          .map(n => (n.trim() === old ? now : n.trim().startsWith(old + ' ') ? now + n.trim().slice(old.length) : n))
+          .join('、')
+      ])
+    );
   };
   replace(BOOK.EXPENSE, '誰先付');
   replace(BOOK.EXPENSE, '誰要一起分');
@@ -552,15 +826,24 @@ function renameMember_(e) {
 function renameOrder_(e) {
   const sheet = e.range.getSheet();
   if (!e.oldValue || !e.value || e.range.getColumn() !== position_(sheet, '項目')) return;
-  const settled = sheet_(BOOK.REPAY), items = position_(settled, '結哪幾筆'), day = sheet.getRange(e.range.getRow(), position_(sheet, '日期')).getValue();
-  readRows_(BOOK.REPAY, REPAY_HEADERS).filter(r => r['結哪幾筆'] !== '').forEach(r => {
-    const list = readItems_(r['結哪幾筆']), hit = list.filter(v => v.item === String(e.oldValue).trim() && sameDay_(day, v.date.split('-').map(Number).join('/')));
-    if (!hit.length) return;
-    hit.forEach(v => { v.item = String(e.value).trim(); });
-    settled.getRange(r.row, items).setValue("'" + itemsText_(list));
-  });
+  const settled = sheet_(BOOK.REPAY),
+    items = position_(settled, '結哪幾筆'),
+    day = sheet.getRange(e.range.getRow(), position_(sheet, '日期')).getValue();
+  readRows_(BOOK.REPAY, REPAY_HEADERS)
+    .filter(r => r['結哪幾筆'] !== '')
+    .forEach(r => {
+      const list = readItems_(r['結哪幾筆']),
+        hit = list.filter(v => v.item === String(e.oldValue).trim() && sameDay_(day, v.date.split('-').map(Number).join('/')));
+      if (!hit.length) return;
+      hit.forEach(v => {
+        v.item = String(e.value).trim();
+      });
+      settled.getRange(r.row, items).setValue("'" + itemsText_(list));
+    });
   if (sheet.getRange(e.range.getRow(), position_(sheet, '誰先付')).getValue() !== EVERYONE) return;
-  const paid = sheet_(BOOK.PAID), at = position_(paid, '訂單');
-  readRows_(BOOK.PAID, PAID_HEADERS).filter(r => String(r['訂單']).trim() === String(e.oldValue).trim())
+  const paid = sheet_(BOOK.PAID),
+    at = position_(paid, '訂單');
+  readRows_(BOOK.PAID, PAID_HEADERS)
+    .filter(r => String(r['訂單']).trim() === String(e.oldValue).trim())
     .forEach(r => paid.getRange(r.row, at).setValue("'" + e.value));
 }

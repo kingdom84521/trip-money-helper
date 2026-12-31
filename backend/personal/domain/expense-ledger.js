@@ -34,10 +34,9 @@ function paidInRecord(record, money) {
 
 export const proxyTotal = record => sumBy(record.bought || [], bought => toNumber(bought.amount));
 
-function entryFromRecord(record, order, person) {
-  const { money } = person;
+function entryOf(record, money) {
   const amount = toNumber(record.amount);
-  const entry = {
+  return {
     id: record.id,
     record,
     date: record.date,
@@ -46,24 +45,33 @@ function entryFromRecord(record, order, person) {
     amount,
     currency: record.currency,
     pay: record.pay,
-    rate: order?.rate || money.rateFor(record),
+    rate: money.rateFor(record),
     localCurrency: record.out || money.local,
     paid: paidInRecord(record, money),
     share: record.split ? null : amount,
     refunded: record.got ?? 0,
     proxy: proxyTotal(record),
-    stop: record.stop || order?.stop || '',
+    stop: record.stop || '',
     split: record.split,
-    open: record.split && (!order || order.open)
+    open: record.split
   };
+}
+
+/** 自己記的一筆。已經放進團裡的，分擔多少看團裡的那一筆。 */
+function entryFromRecord(record, order, person) {
+  const entry = entryOf(record, person.money);
   if (!order) return entry;
   const part = personalPart(order, person);
-  const paidInTrip = record.opened.open || record.settled || isPaidByEveryone(record.opened);
+  const isPaidInTrip = record.opened.open || record.settled || isPaidByEveryone(record.opened);
+  const isRefundShared = record.opened.amount < entry.amount - 0.001; // 退的錢已經從大家要分的金額扣掉了
   return {
     ...entry,
+    rate: order.rate || entry.rate,
+    stop: entry.stop || order.stop || '',
+    open: record.split && order.open,
     share: part.share,
-    paid: paidInTrip ? part.paid : entry.paid,
-    refunded: record.opened.amount < amount - 0.001 ? 0 : entry.refunded // 退的錢已經從大家要分的金額扣掉了
+    paid: isPaidInTrip ? part.paid : entry.paid,
+    refunded: isRefundShared ? 0 : entry.refunded
   };
 }
 
@@ -142,5 +150,8 @@ export function netTotals(entries, money) {
 }
 
 export const missingDetails = record =>
-  [!record.item.trim() && '名稱待填', record.split && !record.opened && '還沒開放分攤', record.refund && !record.store.trim() && '退稅待填'].filter(Boolean);
-
+  [
+    !record.item.trim() && '名稱待填',
+    record.split && !record.opened && '還沒開放分攤',
+    record.refund && !record.store.trim() && '退稅待填'
+  ].filter(Boolean);

@@ -12,11 +12,17 @@ const cleanCode = {
   'no-var': 'error',
   'prefer-const': 'error',
   eqeqeq: 'error',
-  'no-restricted-syntax': ['error', { selector: "BinaryExpression[operator='instanceof']", message: '不要用 instanceof，改看物件自己的欄位。' }]
+  'no-restricted-syntax': [
+    'error',
+    { selector: "BinaryExpression[operator='instanceof']", message: '不要用 instanceof，改看物件自己的欄位。' }
+  ]
 };
 
 /** 後端只有 repositories 可以碰儲存和網路；規則（domain）不能依賴任何一層。 */
-const layer = (files, forbidden, message) => ({ files, rules: { 'no-restricted-imports': ['error', { patterns: [{ group: forbidden, message }] }] } });
+const layer = (files, forbidden, message) => ({
+  files,
+  rules: { 'no-restricted-imports': ['error', { patterns: [{ group: forbidden, message }] }] }
+});
 
 export default [
   { ignores: ['node_modules', 'dist', 'frontend/public', 'backend/ledger'] },
@@ -24,11 +30,32 @@ export default [
   { files: ['**/*.js'], languageOptions: { ecmaVersion: 'latest', sourceType: 'module' }, rules: cleanCode },
   { files: ['frontend/**/*.js', 'backend/**/*.js'], languageOptions: { globals: globals.browser } },
   { files: ['frontend/src/app/service-worker.js'], languageOptions: { globals: globals.serviceworker } },
-  { files: ['tests/**/*.js', '*.config.js', 'tools/**/*.js'], languageOptions: { globals: { ...globals.node, ...globals.browser } }, rules: { 'max-lines-per-function': 'off', 'max-params': 'off' } },
+  {
+    files: ['tests/**/*.js', '*.config.js', 'tools/**/*.js'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+    rules: { 'max-lines': 'off', 'max-lines-per-function': 'off', 'max-params': 'off' }
+  },
   layer(['backend/common/**/*.js'], ['**/personal/**', '**/ledger/**'], 'common 不能依賴其他資料夾'),
-  layer(['backend/personal/domain/**/*.js'], ['**/repositories/**', '**/services/**', '**/controllers/**'], '規則不能依賴儲存或服務'),
+  layer(
+    ['backend/personal/domain/**/*.js'],
+    ['**/repositories/**', '**/services/**', '**/controllers/**'],
+    '規則不能依賴儲存或服務'
+  ),
   layer(['backend/personal/repositories/**/*.js'], ['**/services/**', '**/controllers/**'], 'repository 不能依賴上層'),
-  layer(['backend/personal/services/**/*.js'], ['**/controllers/**', '**/repositories/**'], 'service 要用傳進來的 repository，不能自己 import'),
+  layer(
+    ['backend/personal/services/**/*.js'],
+    ['**/controllers/**', '**/repositories/**'],
+    'service 要用傳進來的 repository，不能自己 import'
+  ),
   layer(['backend/personal/controllers/**/*.js'], ['**/repositories/**'], 'controller 只能透過 service'),
-  layer(['frontend/**/*.js'], ['**/backend/personal/domain/**', '**/backend/personal/repositories/**', '**/backend/personal/services/**', '**/backend/personal/controllers/**'], '前端只能用 shared/api')
+  layer(
+    ['frontend/**/*.js'],
+    [
+      '**/backend/personal/domain/**',
+      '**/backend/personal/repositories/**',
+      '**/backend/personal/services/**',
+      '**/backend/personal/controllers/**'
+    ],
+    '前端只能用 shared/api'
+  )
 ];

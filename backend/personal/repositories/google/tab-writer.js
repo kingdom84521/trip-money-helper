@@ -1,5 +1,15 @@
 import { ApiError, ErrorKind } from '../../../common/api-error.js';
-import { BACKUP_COLUMN, columnLetter, ID_COLUMN, isSameCell, markTab, randomSheetId, tabRange, toCell, uniqueTitle } from './sheet-cells.js';
+import {
+  BACKUP_COLUMN,
+  columnLetter,
+  ID_COLUMN,
+  isSameCell,
+  markTab,
+  randomSheetId,
+  tabRange,
+  toCell,
+  uniqueTitle
+} from './sheet-cells.js';
 import { LOOK_VERSION, styleTab } from './sheet-styles.js';
 
 const EXTRA_ROWS = 200;
@@ -8,14 +18,6 @@ const FIRST_SHEET = 0;
 const UNCHECKED_COLUMNS = [BACKUP_COLUMN, '匯率'];
 
 const headerCell = name => ({ userEnteredValue: { stringValue: name } });
-
-function parseBackup(text) {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
-}
 
 /**
  * 一個分頁的內容。page 是 { about, title, headers, lines, always, check, bring, read, unit }：
@@ -67,7 +69,10 @@ class TabSync {
 
   #checkColumns() {
     if (this.idColumn >= 0 && (!this.page.bring || this.backupColumn >= 0)) return;
-    throw new ApiError(ErrorKind.REJECTED, `試算表「${this.tab.title}」分頁的「${ID_COLUMN}」或「${BACKUP_COLUMN}」欄不見了，請把它復原。`);
+    throw new ApiError(
+      ErrorKind.REJECTED,
+      `試算表「${this.tab.title}」分頁的「${ID_COLUMN}」或「${BACKUP_COLUMN}」欄不見了，請把它復原。`
+    );
   }
 
   /** 網站更新後多出來的欄位，插在原本順序的前一欄後面。加過一次就記著，自己刪掉的不會再加回來。 */
@@ -81,24 +86,34 @@ class TabSync {
 
   #insertColumn(name) {
     const { headers } = this.page;
-    const before = headers.slice(0, headers.indexOf(name)).filter(other => this.names.includes(other)).pop();
+    const before = headers
+      .slice(0, headers.indexOf(name))
+      .filter(other => this.names.includes(other))
+      .pop();
     const at = before ? this.names.indexOf(before) + 1 : this.names.length;
     const sheetId = this.tab.sheet;
     this.names.splice(at, 0, name);
-    this.rows.slice(1).forEach(row => {
+    this.rows.forEach((row, index) => {
       while (row.length < at) row.push('');
-      row.splice(at, 0, '');
+      row.splice(at, 0, index ? '' : name);
     });
     return [
-      { insertDimension: { range: { sheetId, dimension: 'COLUMNS', startIndex: at, endIndex: at + 1 }, inheritFromBefore: at > 0 } },
-      { updateCells: { start: { sheetId, rowIndex: 0, columnIndex: at }, fields: 'userEnteredValue', rows: [{ values: [headerCell(name)] }] } }
+      {
+        insertDimension: { range: { sheetId, dimension: 'COLUMNS', startIndex: at, endIndex: at + 1 }, inheritFromBefore: at > 0 }
+      },
+      {
+        updateCells: {
+          start: { sheetId, rowIndex: 0, columnIndex: at },
+          fields: 'userEnteredValue',
+          rows: [{ values: [headerCell(name)] }]
+        }
+      }
     ];
   }
 
   #bringBack() {
     if (!this.page.bring) return;
-    const kept = this.rows.slice(1).filter(row => row[this.backupColumn] && !this.removed.includes(row[this.idColumn]));
-    this.page.bring(kept.map(row => parseBackup(row[this.backupColumn])).filter(Boolean));
+    this.page.bring(this.sheets.backupsIn(this.tab, id => this.removed.includes(id)));
   }
 
   #indexRows() {
@@ -156,7 +171,8 @@ class TabSync {
     const row = this.rowOf[line.id];
     if (!this.page.check || line.cells[BACKUP_COLUMN] || !row) return false;
     return this.names.some(
-      (name, index) => name in line.cells && !UNCHECKED_COLUMNS.includes(name) && !isSameCell(this.rows[row - 1][index], line.cells[name])
+      (name, index) =>
+        name in line.cells && !UNCHECKED_COLUMNS.includes(name) && !isSameCell(this.rows[row - 1][index], line.cells[name])
     );
   }
 
@@ -174,7 +190,9 @@ class TabSync {
     if (!rows.length) return;
     const fromBottom = rows.sort((a, b) => b - a);
     const sheetId = this.tab.sheet;
-    await this.#change(fromBottom.map(row => ({ deleteDimension: { range: { sheetId, dimension: 'ROWS', startIndex: row - 1, endIndex: row } } })));
+    await this.#change(
+      fromBottom.map(row => ({ deleteDimension: { range: { sheetId, dimension: 'ROWS', startIndex: row - 1, endIndex: row } } }))
+    );
   }
 }
 
@@ -201,7 +219,13 @@ export class TabWriter {
     const headers = [...page.headers, ID_COLUMN, ...(page.bring ? [BACKUP_COLUMN] : [])];
     const blank = await this.#findBlank(file, tabs);
     const title = uniqueTitle(tabs, page.title);
-    const tab = { sheet: blank?.sheet ?? randomSheetId(), height: blank?.height ?? DEFAULT_HEIGHT, title, about: page.about, rows: [headers] };
+    const tab = {
+      sheet: blank?.sheet ?? randomSheetId(),
+      height: blank?.height ?? DEFAULT_HEIGHT,
+      title,
+      about: page.about,
+      rows: [headers]
+    };
     await this.#sheets.change(file, this.#creation(tab, headers, Boolean(blank)));
     if (blank) return Object.assign(blank, tab);
     tabs.push(tab);
@@ -217,9 +241,17 @@ export class TabWriter {
   #creation({ sheet: sheetId, title, about }, headers, isExisting) {
     const properties = { sheetId, title, gridProperties: { frozenRowCount: 1 } };
     return [
-      isExisting ? { updateSheetProperties: { properties, fields: 'title,gridProperties.frozenRowCount' } } : { addSheet: { properties } },
+      isExisting
+        ? { updateSheetProperties: { properties, fields: 'title,gridProperties.frozenRowCount' } }
+        : { addSheet: { properties } },
       markTab(sheetId, about),
-      { updateCells: { start: { sheetId, rowIndex: 0, columnIndex: 0 }, fields: 'userEnteredValue', rows: [{ values: headers.map(headerCell) }] } },
+      {
+        updateCells: {
+          start: { sheetId, rowIndex: 0, columnIndex: 0 },
+          fields: 'userEnteredValue',
+          rows: [{ values: headers.map(headerCell) }]
+        }
+      },
       {
         updateDimensionProperties: {
           range: { sheetId, dimension: 'COLUMNS', startIndex: headers.indexOf(ID_COLUMN), endIndex: headers.length },

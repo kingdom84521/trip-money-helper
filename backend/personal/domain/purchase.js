@@ -30,7 +30,11 @@ function withSubtotal(wish) {
   const quantity = quantityOf(wish);
   const priced =
     wish.price === undefined
-      ? { ...wish, qty: String(quantity), price: toNumber(wish.amount) ? formatTyped(roundToCents(toNumber(wish.amount) / quantity)) : '' }
+      ? {
+          ...wish,
+          qty: String(quantity),
+          price: toNumber(wish.amount) ? formatTyped(roundToCents(toNumber(wish.amount) / quantity)) : ''
+        }
       : wish;
   const subtotal = toNumber(priced.price) * quantity;
   return { ...priced, amount: subtotal ? formatTyped(roundToCents(subtotal)) : '' };
@@ -107,7 +111,9 @@ const isBlank = wish => !wish.name && !toNumber(wish.price) && !(wish.photos || 
 export function tidyPurchase(purchase) {
   const clean = wish => ({ ...wish, name: tidy(wish.name), qty: String(quantityOf(wish)) });
   const named = { ...clean(purchase), who: tidy(purchase.who) };
-  return named.wishes ? collapse({ ...named, wishes: named.wishes.map(clean).filter(wish => !isBlank(wish)) }) : settlePurchase(named);
+  return named.wishes
+    ? collapse({ ...named, wishes: named.wishes.map(clean).filter(wish => !isBlank(wish)) })
+    : settlePurchase(named);
 }
 
 export function validatePurchase(purchase) {

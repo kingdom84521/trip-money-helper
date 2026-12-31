@@ -30,7 +30,14 @@ Given('這天沒有行程', function () {
 });
 
 Given('時刻表是', function (table) {
-  this.rides = table.hashes().map(row => ({ date: DATE, from: row['起站'], to: row['終站'], type: row['車種'], min: Number(row['幾分鐘']), times: row['班次'] }));
+  this.rides = table.hashes().map(row => ({
+    date: DATE,
+    from: row['起站'],
+    to: row['終站'],
+    type: row['車種'],
+    min: Number(row['幾分鐘']),
+    times: row['班次']
+  }));
 });
 
 Given('{string} 在 {string} 打勾', function (place, time) {
@@ -65,6 +72,13 @@ Then('從 {string} 已經沒有車了', function (station) {
 });
 
 Then('{string} 在 {string}', function (time, place) {
-  const key = currentStepKey({ date: DATE, steps: this.steps, marks: this.marks, now: toMinutes(time), rides: this.rides, isFollowing: this.isFollowing });
+  const key = currentStepKey({
+    date: DATE,
+    steps: this.steps,
+    marks: this.marks,
+    now: toMinutes(time),
+    rides: this.rides,
+    isFollowing: this.isFollowing
+  });
   assert.equal(key, place);
 });
