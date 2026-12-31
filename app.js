@@ -675,7 +675,7 @@ function seePhone() {
   return (seeing = checkPhone().then(p => { if (trip === at) { phone = p; if (view === 'mine') draw(true); } }).catch(() => {}));
 }
 function start() {
-  showDev();
+  showDev(); checkDev();
   returning = lastPlace();
   if (!returning) history.replaceState({ depth: 0 }, '', location.href);
   const back = backFromGoogle(), query = new URLSearchParams(location.search), id = query.get('s');

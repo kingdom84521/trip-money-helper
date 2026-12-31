@@ -204,7 +204,8 @@ button.line{width:100%;min-height:52px;text-align:left}
 .done-order img,.errand img{pointer-events:none}
 .done-order,.errand{background-image:linear-gradient(#fbe3dc,#fbe3dc);background-repeat:no-repeat;background-size:0 100%;overflow:hidden}
 .pressing{background-size:100% 100%;transition:background-size .4s linear .1s}
-.undo{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(100px + env(safe-area-inset-bottom));width:min(440px,calc(100% - 40px));background:#16233a;color:#fff;border-radius:12px;padding:4px 8px 4px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;z-index:5;animation:rise .2s ease-out}
+.undo{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(100px + env(safe-area-inset-bottom));width:min(440px,calc(100% - 40px));background:#16233a;color:#fff;border-radius:12px;padding:4px 8px 4px 16px;min-height:52px;line-height:1.4;display:flex;align-items:center;justify-content:space-between;gap:12px;z-index:5;animation:rise .2s ease-out}
+.undo span{padding:10px 0}
 .undo button{min-height:44px;padding:0 12px;color:#ffc9b3;font-weight:700}
 @keyframes rise{from{opacity:0;bottom:calc(80px + env(safe-area-inset-bottom))}}
 .qr{background:#fff;border:1px solid #cfd8e3;border-radius:14px;padding:8px}

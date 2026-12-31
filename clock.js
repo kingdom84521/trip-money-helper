@@ -54,7 +54,8 @@ setInterval(onTime, 1000);
 // 比對在這支手機上做，信箱不會送出去。這裡沒有伺服器，所以只是不讓其他人看到開關，不是保護資料的鎖。
 const COMMITS = 'https://api.github.com/repos/kingdom84521/trip-money-helper/commits?per_page=100&page=';
 const myEmail = () => (link.email || '').trim().toLowerCase();
-const isDev = () => Boolean(myEmail()) && dev.email === myEmail();
+const isContributing = () => Boolean(myEmail()) && store.get('split_contributor') === myEmail();
+const isDev = () => isContributing() && dev.email === myEmail();
 async function isContributor(email) {
   for (let page = 1; ; page++) {
     const res = await fetch(COMMITS + page), list = res.ok ? await res.json() : null;
@@ -63,22 +64,27 @@ async function isContributor(email) {
     if (list.length < 100) return false;
   }
 }
+// 每次打開 app 在背後讀一次。讀不到（沒有網路、GitHub 說太多次了）就用上次的，下次打開再讀
+let asked = '';
+async function checkDev() {
+  const email = myEmail();
+  if (!email || asked === email) return;
+  asked = email;
+  try { store.set('split_contributor', await isContributor(email) ? email : ''); } catch (e) { return; }
+  if (view === 'groups' && !busy && dev.email === email) draw(true);
+}
 let taps = 0, tapTimer = 0;
-async function tapDev() {
+function tapDev() { // 不是 contributor 的話，點了什麼都不會發生
   clearTimeout(tapTimer);
   tapTimer = setTimeout(() => { taps = 0; }, 1500);
   if (++taps < 7) return;
   taps = 0;
-  const email = myEmail();
-  if (isDev()) return say('開關已經在下面了。');
-  if (!email) return say('要先連接 Google 試算表。');
-  say('確認中');
-  let yes;
-  try { yes = await isContributor(email); } catch (e) { return say('現在問不到 GitHub，請等一下再試。'); }
-  if (!yes) return say('這個 Google 帳號不是 contributor。');
-  dev = { email, on: false };
-  store.set('split_dev', JSON.stringify(dev));
-  if (view === 'groups') draw(true);
+  if (!isContributing()) return;
+  if (!isDev()) {
+    dev = { email: myEmail(), on: false };
+    store.set('split_dev', JSON.stringify(dev));
+    draw(true);
+  }
   say('你現在是開發人員了。');
 }
 const devSwitch = () => isDev() && h('section', { class: 'box' }, toggle('開發人員模式', Boolean(dev.on), setDev));

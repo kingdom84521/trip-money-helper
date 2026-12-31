@@ -205,6 +205,7 @@ function tripHead(on) {
 
 // ----- 我的團 -----
 function groupsView() {
+  checkDev(); // 打開 app 之後才連接 Google 的，在這裡讀
   const waiting = s => (s.orders || []).filter(o => o.open).length;
   const card = at => {
     const s = stateOf(at), sum = s && (at.solo || at.me) && within(at, () => sumText(spent()));
