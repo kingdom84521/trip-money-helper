@@ -37,7 +37,7 @@ export function analysisView(page) {
   if (!total) return note('記了帳之後，這裡會畫出花在哪裡。');
   const colored = colorCategories(categories);
   const largest = Math.max(...days.map(day => day.own + day.proxy));
-  const { received } = api.purchases.query.totals(id);
+  const { received } = api.buyers.totals(id);
   return [
     !money.isSingle && muted(`下面都換算成${money.local}，用每一筆當時的匯率`),
     box(

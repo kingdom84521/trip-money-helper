@@ -34,9 +34,9 @@ function receiveForm(page, shop) {
 
 function nextAction(page, shop) {
   const { id } = currentTrip;
-  const { query } = api.refunds;
+  const { refunds } = api;
   if (shop.state === RefundState.RECEIVED)
-    return button('還沒收到', () => page.run(() => query.undoReceive(id, shop.key)), { kind: 'link', disabled: page.isBusy });
+    return button('還沒收到', () => page.run(() => refunds.undoReceive(id, shop.key)), { kind: 'link', disabled: page.isBusy });
   if (shop.state !== RefundState.CONFIRMED) return null;
   if (page.state.receiving === shop.key) return receiveForm(page, shop);
   return h(
@@ -45,7 +45,7 @@ function nextAction(page, shop) {
     button('收到退稅', () => page.set({ receiving: shop.key, amount: shop.refund.toLocaleString('en-US') })),
     button(
       '還沒確認',
-      done(page, () => query.unconfirm(id, shop.key)),
+      done(page, () => refunds.unconfirm(id, shop.key)),
       { kind: 'link' }
     )
   );
@@ -69,18 +69,18 @@ export const refundPage = {
   start: () => ({ receiving: '', amount: '' }),
   render: page => {
     const { id } = currentTrip;
-    const { query } = api.refunds;
-    const shops = query.shops(id);
+    const { refunds } = api;
+    const shops = refunds.shops(id);
     const isWaiting = shops.some(shop => shop.state === RefundState.AWAITING_CUSTOMS);
     return {
       header: pageHeader(page, '退稅'),
       top: card(
         h('p', { class: 'soft' }, '預計退稅'),
-        bigNumber(query.expectedTotal(id).toLocaleString('en-US'), TAX_CURRENCY),
+        bigNumber(refunds.expectedTotal(id).toLocaleString('en-US'), TAX_CURRENCY),
         isWaiting &&
           button(
             '海關確認了',
-            done(page, () => query.confirmAll(id)),
+            done(page, () => refunds.confirmAll(id)),
             { kind: 'white' }
           )
       ),

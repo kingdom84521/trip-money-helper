@@ -9,9 +9,9 @@ async function load(page) {
   let trip = { id };
   const isDone = await page.run(async () => {
     if (link) trip = await api.trips.join(link);
-    else await api.trips.query.refresh(id);
+    else await api.trips.refresh(id);
   });
-  if (isDone) openTrip(page, trip.id, { landing, slot: slot ?? api.trips.query.parseLink(link || '')?.slot });
+  if (isDone) openTrip(page, trip.id, { landing, slot: slot ?? api.trips.parseLink(link || '')?.slot });
 }
 
 /** 第一次打開這一團，手機裡還沒有資料。 */

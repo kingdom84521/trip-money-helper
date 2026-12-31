@@ -1,4 +1,5 @@
 import { newId } from '../common/ids.js';
+import { BuyerController } from './controllers/buyer-controller.js';
 import { DebtController } from './controllers/debt-controller.js';
 import { ExpenseController } from './controllers/expense-controller.js';
 import { PurchaseController } from './controllers/purchase-controller.js';
@@ -22,11 +23,13 @@ import { PhotoRepository } from './repositories/photo-repository.js';
 import { PreferenceRepository } from './repositories/preference-repository.js';
 import { TripRepository } from './repositories/trip-repository.js';
 import { AccountService } from './services/account-service.js';
+import { BuyerService } from './services/buyer-service.js';
 import { Clock } from './services/clock.js';
 import { ConnectionService } from './services/connection-service.js';
 import { DebtService } from './services/debt-service.js';
 import { DeveloperService } from './services/developer-service.js';
 import { ExpenseService } from './services/expense-service.js';
+import { ExpenseSharing } from './services/expense-sharing.js';
 import { ItineraryService } from './services/itinerary-service.js';
 import { LedgerService } from './services/ledger-service.js';
 import { PhotoService } from './services/photo-service.js';
@@ -37,6 +40,7 @@ import { SyncService } from './services/sync/sync-service.js';
 import { TripFiles } from './services/sync/trip-files.js';
 import { TripContexts } from './services/trip-contexts.js';
 import { TripService } from './services/trip-service.js';
+import { TripTurning } from './services/trip-turning.js';
 
 function createRepositories(window) {
   const fetch = window.fetch.bind(window);
@@ -72,17 +76,21 @@ function createTripServices(repositories, { clock, createId }) {
   const contexts = new TripContexts({ trips, records, purchases });
   const ledger = new LedgerService({ gateway, trips, createId });
   const photos = new PhotoService({ photos: photoStore, drive, account, purchases, trips, createId, clock });
-  const expenses = new ExpenseService({ contexts, records, purchases, ledger, account, createId });
+  const sharing = new ExpenseSharing({ contexts, records, ledger, createId });
+  const expenses = new ExpenseService({ contexts, records, purchases, ledger, account, sharing, createId });
+  const goods = new PurchaseService({ contexts, purchases, records, photos, account, createId });
   return {
     contexts,
     ledger,
     photos,
     expenses,
     refunds: new RefundService({ contexts, records, expenses }),
-    purchases: new PurchaseService({ contexts, purchases, records, photos, account, createId }),
+    purchases: goods,
+    buyers: new BuyerService({ contexts, purchases, goods, createId }),
+    turning: new TripTurning({ trips, contexts, records, purchases, marks, account }),
     debts: new DebtService({ contexts, ledger, preferences, createId }),
     itinerary: new ItineraryService({ contexts, marks, clock }),
-    trips: new TripService({ trips, contexts, records, purchases, marks, ledger, account, rates, createId })
+    trips: new TripService({ trips, contexts, records, purchases, ledger, account, rates, createId })
   };
 }
 
@@ -106,7 +114,8 @@ function createGoogleServices(repositories, { services, clock, createId, isOnlin
     clock,
     isOnline
   });
-  const connection = new ConnectionService({ accounts, account, trips: services.trips, sync, files, photos });
+  const { trips: library, turning } = services;
+  const connection = new ConnectionService({ accounts, account, trips: library, turning, sync, files, photos });
   return { accounts, sync, connection };
 }
 
@@ -141,7 +150,8 @@ export function createBackend({ window, isDeveloperBuild = false, now = Date.now
     developer: new DeveloperService({ developer, contributors, account: accounts, isAlwaysOn: isDeveloperBuild }),
     trips: new TripController({ trips: services.trips, connection, contexts }),
     expenses: new ExpenseController({ expenses: services.expenses, itinerary: services.itinerary, contexts, clock }),
-    purchases: new PurchaseController({ purchases: services.purchases, clock }),
+    purchases: new PurchaseController({ purchases: services.purchases }),
+    buyers: new BuyerController({ buyers: services.buyers, clock }),
     refunds: new RefundController({ refunds: services.refunds }),
     debts: new DebtController({ debts: services.debts, clock }),
     /** 以前沒有分團的紀錄，算在第一團。 */

@@ -17,7 +17,7 @@ function boughtCard(page, purchase, money) {
   const record = purchase.expense && api.expenses.find(purchase.expense);
   /** 改版以前直接填實際花費的，沒有對到哪一筆帳。 */
   const undo = () => {
-    api.purchases.query.markUnbought(purchase.id);
+    api.purchases.markUnbought(purchase.id);
     page.redraw();
   };
   return card(
@@ -47,7 +47,7 @@ function wishBox(page, purchase, { wish, index, money }) {
   const look = lookOf(purchase, wish, isActive);
   const price = toNumber(wish.price) * quantityOf(wish);
   const setSoldOut = soldOut => {
-    api.purchases.query.setSoldOut(purchase.id, index, soldOut);
+    api.purchases.setSoldOut(purchase.id, index, soldOut);
     page.redraw();
   };
   return h(
@@ -82,7 +82,7 @@ export const purchasePage = {
   name: 'purchase',
   isLive: true,
   render: page => {
-    const purchase = api.purchases.query.find(page.params.id);
+    const purchase = api.purchases.find(page.params.id);
     if (!purchase) return { header: pageHeader(page, '代購'), main: note('這一樣已經刪掉了。') };
     const { money } = currentTrip;
     const { date, stop } = purchase;

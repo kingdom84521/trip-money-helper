@@ -69,20 +69,20 @@ function moneyField(page, { label, key, money, change, ...props }) {
 
 async function save(page) {
   renewInBackground();
-  if (await page.run(() => api.purchases.saveFeeRule(page.state.rule))) page.back();
+  if (await page.run(() => api.buyers.saveFeeRule(page.state.rule))) page.back();
 }
 
 /** 代購費怎麼收，每個人各自設定。 */
 export const feeRulePage = {
   name: 'fee-rule',
-  start: ({ who }) => ({ rule: api.purchases.query.feeRule(currentTrip.id, who) }),
+  start: ({ who }) => ({ rule: api.buyers.feeRule(currentTrip.id, who) }),
   render: page => {
     const { money } = currentTrip;
     const { rule } = page.state;
     const choice = currencyChoice(page, 'purchases');
     const show = amount => money.withUnit(inChosenCurrency(amount, choice.value).amount, choice.value);
     const change = patch => ({ rule: { ...page.state.rule, ...patch } });
-    const preview = () => api.purchases.query.previewFee(page.state.rule);
+    const preview = () => api.buyers.previewFee(page.state.rule);
     return {
       header: pageHeader(page, `${rule.who}的代購費`),
       top: page.live(() =>

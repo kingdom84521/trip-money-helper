@@ -8,7 +8,7 @@ const PIXEL = Buffer.from(
 );
 
 Given('已經先跟 {string} 收了錢', function (who) {
-  this.draft.api.purchases.settleAccount(this.trip.id, who);
+  this.draft.api.buyers.settleAccount(this.trip.id, who);
 });
 
 When('把第 {int} 個「{word}」打勾', async function (nth, name) {

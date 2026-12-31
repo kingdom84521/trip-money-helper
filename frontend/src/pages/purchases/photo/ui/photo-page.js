@@ -11,7 +11,7 @@ function drop(page) {
   const next = purchase.wishes
     ? { ...purchase, wishes: purchase.wishes.map((item, index) => (index === wish ? without(item) : item)) }
     : without(purchase);
-  parentState.purchase = api.purchases.query.editing.settle(next);
+  parentState.purchase = api.purchases.editing.settle(next);
   page.back();
 }
 

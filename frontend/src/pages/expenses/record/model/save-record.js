@@ -25,7 +25,7 @@ function leave(page, record, isNew) {
 }
 
 function describeChange(record, isSharing) {
-  if (record.trip !== currentTrip.id) return `已經換到「${api.trips.query.find(record.trip).title}」。`;
+  if (record.trip !== currentTrip.id) return `已經換到「${api.trips.find(record.trip).title}」。`;
   return isSharing ? '已經開放分攤。' : '改好了。';
 }
 

@@ -25,11 +25,25 @@ export class SyncService {
   #settled = {}; // 每一團上次同步時的內容
   #isSyncing = false;
   #lastSnapshot = '';
+  #error = '';
 
   /** deps 是 { contexts, trips, records, purchases, account, files, sheets, tabs, overview, photos, clock, isOnline } */
   constructor(deps) {
     this.#deps = deps;
-    this.error = '';
+  }
+
+  /** 上次沒有成功的原因，成功了就是空的。 */
+  get error() {
+    return this.#error;
+  }
+
+  /** 同步之前就失敗了，例如沒有拿到權限。 */
+  reportFailure(message) {
+    this.#error = message;
+  }
+
+  dismissFailure() {
+    this.#error = '';
   }
 
   get isSyncing() {
@@ -69,11 +83,11 @@ export class SyncService {
     try {
       await this.#uploadPhotos();
       await this.#syncWithRetries(openTrip);
-      this.error = '';
+      this.#error = '';
       return true;
     } catch (error) {
       if (error.kind === ErrorKind.NOT_FOUND) this.#deps.files.forgetList();
-      this.error = error.message;
+      this.#error = error.message;
       return false;
     } finally {
       this.#isSyncing = false;

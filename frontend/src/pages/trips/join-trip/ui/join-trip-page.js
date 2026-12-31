@@ -17,7 +17,7 @@ async function join(page) {
 
 async function onFound(page, text) {
   if (page.isBusy) return;
-  if (!api.trips.query.parseLink(text)) {
+  if (!api.trips.parseLink(text)) {
     page.fail('這不是分享這一團的 QR code。');
     return;
   }

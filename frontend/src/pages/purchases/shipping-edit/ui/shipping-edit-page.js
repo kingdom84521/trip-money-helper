@@ -22,13 +22,13 @@ async function save(page) {
 }
 
 function remove(page) {
-  api.purchases.query.remove(page.params.id);
+  api.purchases.remove(page.params.id);
   page.back();
 }
 
 export const shippingEditPage = {
   name: 'shipping-edit',
-  start: ({ id }) => ({ fee: id ? api.purchases.query.find(id) : api.purchases.query.draftFee(currentTrip.id) }),
+  start: ({ id }) => ({ fee: id ? api.purchases.find(id) : api.purchases.draftFee(currentTrip.id) }),
   render: page => {
     const { id, money } = currentTrip;
     const { fee } = page.state;
@@ -36,7 +36,7 @@ export const shippingEditPage = {
     const change = patch => ({ fee: { ...page.state.fee, ...patch } });
     const convert = currency =>
       toNumber(page.state.fee.amount) ? money.convertToText(toNumber(page.state.fee.amount), currency) : '';
-    const buyers = [...new Set(api.purchases.query.items(id).map(item => item.who))];
+    const buyers = [...new Set(api.purchases.items(id).map(item => item.who))];
     return {
       header: pageHeader(page, isEditing ? '修改運費' : '加運費'),
       top: card(

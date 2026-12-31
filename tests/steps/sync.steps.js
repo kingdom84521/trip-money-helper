@@ -14,7 +14,7 @@ Given('手機上開了「{word}」這一團，已經連接 Google', async functi
 const privateFile = world => world.google.active.find(file => file.name.endsWith('我的花費'));
 const tabNamed = (world, title) => world.google.active.flatMap(file => file.tabs).find(tab => tab.title === title);
 const entryNamed = (world, item) => world.api.expenses.list(world.trip.id).find(entry => entry.item === item);
-const sync = world => world.api.sync.sync(world.api.trips.query.find(world.trip.id));
+const sync = world => world.api.sync.sync(world.api.trips.find(world.trip.id));
 
 Given('記了一筆 {string} {int} 日圓', function (item, amount) {
   return this.api.expenses.save({ ...this.api.expenses.draft(this.trip.id), item, amount: String(amount) });
@@ -25,7 +25,7 @@ When('記了一筆要退稅的 {string} {int} 日圓，在 {string}', function (
 });
 
 Given('要幫 {string} 買 {string} {int} 日圓', function (who, name, price) {
-  this.api.purchases.save({ ...this.api.purchases.query.draft(this.trip.id, { who }), name, price: String(price) });
+  this.api.purchases.save({ ...this.api.purchases.draft(this.trip.id, { who }), name, price: String(price) });
 });
 
 When('把 {string} 改成 {int} 日圓', function (item, amount) {
@@ -77,15 +77,15 @@ When('把 {string} 永久刪除', function (name) {
 });
 
 When('刪掉這一團', function () {
-  assert.ok(this.api.trips.query.canRemove(this.trip.id));
-  this.api.trips.query.remove(this.trip.id);
+  assert.ok(this.api.trips.canRemove(this.trip.id));
+  this.api.trips.remove(this.trip.id);
 });
 
 When('變成跟 {string} 一起的團，我是 {string}', async function (names, me) {
   const { key } = this.phone.services.openLedger(LEDGER_ID, names.split(' '));
   this.trip = await this.api.trips.turnShared(this.trip.id, `https://example.com/?s=${LEDGER_ID}&k=${key}`);
-  this.api.trips.query.chooseMember(this.trip.id, me);
-  assert.equal(this.api.trips.query.needsStorageChoice(this.trip.id), false);
+  this.api.trips.chooseMember(this.trip.id, me);
+  assert.equal(this.api.trips.needsStorageChoice(this.trip.id), false);
 });
 
 Then('雲端有 {string} 和 {string} 兩份試算表', function (first, second) {
@@ -114,7 +114,7 @@ Then('{string} 是空的', function (title) {
 
 Then('新手機有「{word}」這一團，記了 {string}', function (title, item) {
   const { api } = this.newPhone;
-  const [trip] = api.trips.query.list();
+  const [trip] = api.trips.list();
   assert.equal(trip.title, title);
   assert.deepEqual(
     api.expenses.list(trip.id).map(entry => entry.item),
@@ -124,9 +124,9 @@ Then('新手機有「{word}」這一團，記了 {string}', function (title, ite
 
 Then('新手機要幫 {string} 買 {string}', function (who, name) {
   const { api } = this.newPhone;
-  const [trip] = api.trips.query.list();
+  const [trip] = api.trips.list();
   assert.deepEqual(
-    api.purchases.query.items(trip.id).map(item => [item.who, item.name]),
+    api.purchases.items(trip.id).map(item => [item.who, item.name]),
     [[who, name]]
   );
 });
@@ -163,7 +163,7 @@ Given('本來就在 {string} 的團裡，我是 {string}', async function (names
   const { key } = this.phone.services.openLedger(LEDGER_ID, names.split(' '));
   this.link = `https://example.com/?s=${LEDGER_ID}&k=${key}`;
   await this.api.trips.join(this.link);
-  this.api.trips.query.chooseMember(LEDGER_ID, me);
+  this.api.trips.chooseMember(LEDGER_ID, me);
 });
 
 When('用韓元的團去變成那一團，沒有成功', async function () {
@@ -172,5 +172,5 @@ When('用韓元的團去變成那一團，沒有成功', async function () {
 });
 
 Then('還在那一團裡，我是 {string}', function (me) {
-  assert.equal(this.api.trips.query.find(LEDGER_ID)?.me, me);
+  assert.equal(this.api.trips.find(LEDGER_ID)?.me, me);
 });

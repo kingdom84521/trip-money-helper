@@ -14,7 +14,7 @@ const TABS = [
 /** 每次打開都換成最新的數字。 */
 async function reload(page) {
   try {
-    await api.trips.query.refresh(currentTrip.id);
+    await api.trips.refresh(currentTrip.id);
     dataChanged.send();
   } catch {
     if (page.isShown) page.fail('現在連不上，這是剛才的數字。');
@@ -30,9 +30,9 @@ const debtCard = (page, { label, amount, action }) => {
 
 function debtsView(page) {
   const { id, money } = currentTrip;
-  const { iOwe, theyOwe } = api.debts.query.summary(id);
+  const { iOwe, theyOwe } = api.debts.summary(id);
   const currency = currencyChoice(page, 'debts').value;
-  const waiting = api.debts.query.waitingOrders(id);
+  const waiting = api.debts.waitingOrders(id);
   const total = theyOwe.reduce((sum, debt) => sum + debt.amounts[currency], 0);
   return [
     waiting.length > 0 && [
@@ -57,7 +57,7 @@ function debtsView(page) {
 
 function expensesView(page) {
   const { id, money } = currentTrip;
-  const orders = api.debts.query.closedOrders(id);
+  const orders = api.debts.closedOrders(id);
   return orders.length
     ? orders.map(order => orderRow(order, { money, onclick: () => openOrder(page, order) }))
     : note('還沒有一起分的消費。');

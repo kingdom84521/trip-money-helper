@@ -14,13 +14,13 @@ Given('{string} 和 {string} 在同一團，匯率是 {float}', async function (
   for (const name of [first, second]) {
     const phone = createPhone(services);
     await phone.api.trips.join(`https://example.com/?s=${LEDGER_ID}&k=${key}`);
-    phone.api.trips.query.chooseMember(LEDGER_ID, name);
+    phone.api.trips.chooseMember(LEDGER_ID, name);
     this.phones[name] = phone;
   }
 });
 
 const apiOf = (world, name) => world.phones[name].api;
-const refresh = (world, name) => apiOf(world, name).trips.query.refresh(LEDGER_ID);
+const refresh = (world, name) => apiOf(world, name).trips.refresh(LEDGER_ID);
 
 async function latest(world, name) {
   await refresh(world, name);
@@ -49,7 +49,7 @@ const share = (world, name, content) =>
   attempt(world, () => apiOf(world, name).expenses.saveAndShare(draftFor(apiOf(world, name), content)));
 const entryNamed = (api, item) => api.expenses.list(LEDGER_ID).find(entry => entry.item === item);
 const orderNamed = (api, item) =>
-  [...api.debts.query.waitingOrders(LEDGER_ID), ...api.debts.query.closedOrders(LEDGER_ID)].find(order => order.item === item);
+  [...api.debts.waitingOrders(LEDGER_ID), ...api.debts.closedOrders(LEDGER_ID)].find(order => order.item === item);
 const refOf = ({ row, item, date, amount }) => ({ row, item, date, amount });
 
 Given('{string} 記一筆 {string} {int} 日圓，兩個人分', function (name, item, amount) {
@@ -142,7 +142,7 @@ When('{string} 認領 {string} 付了 {int} 日圓', async function (name, item,
 When('{string} 取消認領 {string}', async function (name, item) {
   const api = await latest(this, name);
   const order = orderNamed(api, item);
-  await api.debts.query.undoPayment(
+  await api.debts.undoPayment(
     LEDGER_ID,
     refOf(order),
     order.payments.find(payment => payment.name === name)
@@ -156,7 +156,7 @@ When('{string} 在 {string} 多出 {int} 日圓', async function (name, item, am
 
 When('{string} 說 {string} 沒有人要多出', async function (name, item) {
   const api = await latest(this, name);
-  await api.debts.query.dropExtra(LEDGER_ID, refOf(orderNamed(api, item)));
+  await api.debts.dropExtra(LEDGER_ID, refOf(orderNamed(api, item)));
 });
 
 When('{string} 把 {string} 整筆拿回來改', async function (name, item) {
@@ -169,7 +169,7 @@ When('{string} 把 {string} 整筆拿回來改', async function (name, item) {
 When('{string} 給 {string} {int} 日圓，結 {string}', async function (name, to, amount, item) {
   const api = await latest(this, name);
   const draft = { ...api.debts.draftRepayment(LEDGER_ID, to), amount: String(amount) };
-  const picks = api.debts.query
+  const picks = api.debts
     .previewRepayment(draft)
     .lines.filter(line => line.item === item)
     .map(line => line.key);
@@ -179,34 +179,34 @@ When('{string} 給 {string} {int} 日圓，結 {string}', async function (name, 
 When('{string} 說 {string} 的還錢記錯了', async function (name, item) {
   const api = await latest(this, name);
   const { repayment } = orderNamed(api, item).lines.find(line => line.from === name);
-  await api.debts.query.undoRepayment(LEDGER_ID, repayment);
+  await api.debts.undoRepayment(LEDGER_ID, repayment);
 });
 
 When('{string} 在海關確認了', function (name) {
-  apiOf(this, name).refunds.query.confirmAll(LEDGER_ID);
+  apiOf(this, name).refunds.confirmAll(LEDGER_ID);
 });
 
 When('{string} 收到 {string} 的退稅 {int} 日圓', async function (name, store, amount) {
   const { refunds } = apiOf(this, name);
-  const shop = refunds.query.shops(LEDGER_ID).find(item => item.store === store);
+  const shop = refunds.shops(LEDGER_ID).find(item => item.store === store);
   await refunds.receive(LEDGER_ID, shop.key, String(amount));
 });
 
 Then('{string} 要給 {string} {int} 日圓', async function (from, to, amount) {
   const api = await latest(this, from);
-  const debt = api.debts.query.summary(LEDGER_ID).iOwe.find(item => item.to === to);
+  const debt = api.debts.summary(LEDGER_ID).iOwe.find(item => item.to === to);
   assert.ok(Math.abs(debt.amounts['日圓'] - amount) < MATCHING_CENTS, `${JSON.stringify(debt)} 應該是 ${amount}`);
 });
 
 Then('沒有人欠錢', async function () {
   const [name] = Object.keys(this.phones);
   const api = await latest(this, name);
-  assert.deepEqual(api.debts.query.summary(LEDGER_ID), { iOwe: [], theyOwe: [] });
+  assert.deepEqual(api.debts.summary(LEDGER_ID), { iOwe: [], theyOwe: [] });
 });
 
 Then('{string} 我花了 {string}', async function (name, text) {
   const api = await latest(this, name);
-  assert.equal(api.trips.query.list()[0].spent, text);
+  assert.equal(api.trips.list()[0].spent, text);
 });
 
 Then('{string} 看不到 {string}', async function (name, item) {
@@ -264,4 +264,46 @@ Then('{string} 看 {string} 已經結清', async function (name, item) {
 
 Then('{string} 看到 {string}', function (_, message) {
   assert.equal(this.error, message);
+});
+
+Given('{string} 記一筆 {string} {int} 日圓，兩個人分，還沒有人付', function (name, item, amount) {
+  return share(this, name, { item, amount, changed: true, mine: '' });
+});
+
+When('{string} 認領 {string} 付了 {int} 日圓，斷線了又再按一次', async function (name, item, amount) {
+  const api = await latest(this, name);
+  const ref = refOf(orderNamed(api, item));
+  const claim = () => api.debts.claimPayment(LEDGER_ID, ref, { amount: String(amount), currency: '日圓', pay: '現金' });
+  await loseAnswer(this, claim);
+  await claim();
+});
+
+When('{string} 刪掉 {string}，斷線了又再按一次', async function (name, item) {
+  const { expenses } = apiOf(this, name);
+  const { id } = entryNamed(apiOf(this, name), item).record;
+  await loseAnswer(this, () => expenses.remove(id));
+  await expenses.remove(id);
+});
+
+When('{string} 刪掉 {string}，斷線了，重新整理再按一次', async function (name, item) {
+  const { expenses } = apiOf(this, name);
+  const { id } = entryNamed(apiOf(this, name), item).record;
+  await loseAnswer(this, () => expenses.remove(id));
+  await refresh(this, name);
+  await expenses.remove(id);
+});
+
+When('{string} 刪掉 {string}，斷線了，改成重新開放分攤', async function (name, item) {
+  const { expenses } = apiOf(this, name);
+  const { id } = entryNamed(apiOf(this, name), item).record;
+  await loseAnswer(this, () => expenses.remove(id));
+  assert.equal(expenses.mustShare(expenses.edit(id)), true);
+  await expenses.saveAndShare(expenses.edit(id));
+});
+
+When('{string} 把 {string} 整筆拿回來改，斷線了，重新整理後刪掉', async function (name, item) {
+  const api = await latest(this, name);
+  await loseAnswer(this, () => api.expenses.reopenOrder(LEDGER_ID, orderNamed(api, item)));
+  await refresh(this, name);
+  await api.expenses.remove(entryNamed(api, item).record.id);
 });

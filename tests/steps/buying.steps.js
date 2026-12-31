@@ -10,13 +10,13 @@ Given('我在「{word}」這一團，匯率是 {float}', async function (title, 
   this.phone = createPhone(new FakeServices({ rate }));
   this.api = this.phone.api;
   this.trip = await this.api.trips.create({ title, currency: JPY });
-  await this.api.trips.query.refresh(this.trip.id);
+  await this.api.trips.refresh(this.trip.id);
 });
 
-const itemNamed = (world, name) => world.api.purchases.query.items(world.trip.id).find(item => item.name === name);
+const itemNamed = (world, name) => world.api.purchases.items(world.trip.id).find(item => item.name === name);
 
 Given('要幫 {string} 買 {string}，預期 {int} 日圓', function (who, name, price) {
-  const draft = this.api.purchases.query.draft(this.trip.id, { who });
+  const draft = this.api.purchases.draft(this.trip.id, { who });
   this.api.purchases.save({ ...draft, name, price: String(price) });
 });
 
@@ -62,7 +62,7 @@ When('我刪掉那筆帳', function () {
 });
 
 When('我刪掉代購 {string}', function (name) {
-  this.api.purchases.query.remove(itemNamed(this, name).id);
+  this.api.purchases.remove(itemNamed(this, name).id);
   this.record = this.api.expenses.find(this.record.id);
 });
 
@@ -85,12 +85,12 @@ Given('改版以前就記了 {string} 實際花了 {int}', function (name, spent
 });
 
 Given('已經跟 {string} 收了 {int} 日圓', function (who, amount) {
-  this.api.purchases.settleAccount(this.trip.id, who);
-  assert.equal(toNumber(this.api.purchases.query.account(this.trip.id, who).got[0].amount), amount);
+  this.api.buyers.settleAccount(this.trip.id, who);
+  assert.equal(toNumber(this.api.buyers.account(this.trip.id, who).got[0].amount), amount);
 });
 
 When('我按了退錢了', function () {
-  this.api.purchases.settleAccount(this.trip.id, this.who);
+  this.api.buyers.settleAccount(this.trip.id, this.who);
 });
 
 Then('{string} 是買了，實際花了 {int} {word}', function (name, amount, currency) {
@@ -108,7 +108,7 @@ Then('這筆帳裡自己的是 {int} 日圓', function (amount) {
 });
 
 Then('我總共花了 {string}', function (text) {
-  assert.equal(this.api.trips.query.list()[0].spent, text);
+  assert.equal(this.api.trips.list()[0].spent, text);
 });
 
 Then('不能存，因為 {string}', function (message) {
@@ -116,16 +116,16 @@ Then('不能存，因為 {string}', function (message) {
 });
 
 Then('要跟 {string} 收 {int} 日圓', function (who, amount) {
-  const account = this.api.purchases.query.account(this.trip.id, who);
+  const account = this.api.buyers.account(this.trip.id, who);
   assert.deepEqual([account.state, account.left], [AccountState.OWES, amount]);
 });
 
 Then('要退 {string} {int} 日圓', function (who, amount) {
   this.who = who;
-  const account = this.api.purchases.query.account(this.trip.id, who);
+  const account = this.api.buyers.account(this.trip.id, who);
   assert.deepEqual([account.state, account.left], [AccountState.REFUND, -amount]);
 });
 
 Then('跟 {string} 已經結清', function (who) {
-  assert.equal(this.api.purchases.query.account(this.trip.id, who).state, AccountState.SETTLED);
+  assert.equal(this.api.buyers.account(this.trip.id, who).state, AccountState.SETTLED);
 });

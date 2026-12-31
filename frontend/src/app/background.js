@@ -37,7 +37,7 @@ function watchNetwork(replaceBanner) {
   addEventListener('online', async () => {
     replaceBanner();
     if (!currentTrip.isOpen) return;
-    await api.trips.query.refresh(currentTrip.id).catch(() => {});
+    await api.trips.refresh(currentTrip.id).catch(() => {});
     dataChanged.send();
   });
 }
@@ -54,7 +54,7 @@ export function startBackground(screen, { replaceBanner }) {
 export async function catchUp(screen) {
   api.photos.cleanUp().catch(() => {});
   if (await api.developer.refresh()) screen.refresh();
-  await api.trips.query.refreshOthers(currentTrip.id);
+  await api.trips.refreshOthers(currentTrip.id);
   screen.refresh();
   if (api.account.isConnected) await api.sync.sync(openTrip());
   screen.refresh();

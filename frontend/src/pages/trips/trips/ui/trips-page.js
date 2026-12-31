@@ -35,7 +35,7 @@ export const tripsPage = {
   isLive: true,
   onShow: () => api.account.prepare(),
   render: page => {
-    const trips = api.trips.query.list();
+    const trips = api.trips.list();
     return {
       header: pageHeader(page, '我的團', { canGoBack: Boolean(page.parentState) }),
       main: [trips.length === 0 && restoreBox(page), trips.map(trip => tripCard(page, trip))],

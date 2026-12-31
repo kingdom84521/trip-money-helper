@@ -11,9 +11,48 @@ export class DebtController {
     this.#clock = clock;
   }
 
-  /** 沒有要檢查的，直接用 DebtService。 */
-  get query() {
-    return this.#debts;
+  summary(tripId) {
+    return this.#debts.summary(tripId);
+  }
+
+  waitingOrders(tripId) {
+    return this.#debts.waitingOrders(tripId);
+  }
+
+  closedOrders(tripId) {
+    return this.#debts.closedOrders(tripId);
+  }
+
+  order(tripId, ref) {
+    return this.#debts.order(tripId, ref);
+  }
+
+  methods(tripId) {
+    return this.#debts.methods(tripId);
+  }
+
+  previewRepayment(repayment) {
+    return this.#debts.previewRepayment(repayment);
+  }
+
+  convertRepayment(repayment, currency) {
+    return this.#debts.convertRepayment(repayment, currency);
+  }
+
+  undoPayment(tripId, order, payment) {
+    return this.#debts.undoPayment(tripId, order, payment);
+  }
+
+  undoExtra(tripId, order) {
+    return this.#debts.undoExtra(tripId, order);
+  }
+
+  dropExtra(tripId, order) {
+    return this.#debts.dropExtra(tripId, order);
+  }
+
+  undoRepayment(tripId, repayment) {
+    return this.#debts.undoRepayment(tripId, repayment);
   }
 
   draftRepayment(tripId, to) {

@@ -100,7 +100,7 @@ function kindChips(page, { members, me, money, state }) {
 
 /** 記錯團的時候換一團。名稱一樣的團加上順序分辨。 */
 function tripField(page) {
-  const trips = api.trips.query.list().filter(trip => trip.isLoaded && (trip.solo || trip.me));
+  const trips = api.trips.list().filter(trip => trip.isLoaded && (trip.solo || trip.me));
   if (trips.length < 2) return null;
   const sorted = trips.sort((a, b) => (a.id < b.id ? -1 : 1));
   const labelOf = (trip, index) =>

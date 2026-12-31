@@ -28,7 +28,7 @@ function chooseManifest() {
 
 /** 一打開就要到哪一團。沒有的話就看「我的團」。 */
 function findTripToOpen(query) {
-  const { query: trips } = api.trips;
+  const { trips } = api;
   const id = query.get('s') || '';
   const isKnown = trips.has(id);
   const isFromIPhoneIcon = isIPhone && isInstalled && !location.hash && isKnown && (trips.find(id).solo || trips.find(id).me);
@@ -39,7 +39,7 @@ function findTripToOpen(query) {
 }
 
 async function openShortcut(screen, name) {
-  const last = api.trips.query.list().find(trip => trip.solo || trip.me); // 用上次的那一團
+  const last = api.trips.list().find(trip => trip.solo || trip.me); // 用上次的那一團
   if (!last) return false;
   await openTrip(screen, last.id);
   if (name === 'record' && screen.current.entry.name === 'itinerary') screen.open(name);
@@ -48,14 +48,14 @@ async function openShortcut(screen, name) {
 }
 
 function openFirstPage(screen) {
-  const isNew = !api.trips.query.list().length && !api.preferences.isIntroduced;
+  const isNew = !api.trips.list().length && !api.preferences.isIntroduced;
   screen.reset(isNew ? 'hello' : 'trips');
 }
 
 /** 重新整理的話，回到剛才那一頁。 */
 function resume(screen, query) {
   const place = lastPlace(query.get('s') || '');
-  if (!place || (place.trip && !api.trips.query.has(place.trip))) return false;
+  if (!place || (place.trip && !api.trips.has(place.trip))) return false;
   if (place.trip) currentTrip.select(place.trip);
   if (!screen.resume(place.stack)) return false;
   if (currentTrip.isOpen) document.title = currentTrip.info.title;

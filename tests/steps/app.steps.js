@@ -20,7 +20,7 @@ export async function settle(app) {
 Given('我有「{word}」這一團，只有我', async function (title) {
   this.draft = createPhone(this.services, localTime(this));
   this.trip = await this.draft.api.trips.create({ title, currency: JPY });
-  await this.draft.api.trips.query.refresh(this.trip.id);
+  await this.draft.api.trips.refresh(this.trip.id);
   this.draft.api.preferences.markIntroduced();
 });
 
@@ -36,15 +36,15 @@ Given('「大阪」有 {string}，我是 {string}', async function (names, me) {
   this.me = me;
   this.draft = createPhone(this.services, localTime(this));
   await joinAs(this.draft, this.link, me);
-  this.trip = this.draft.api.trips.query.find(LEDGER_ID);
+  this.trip = this.draft.api.trips.find(LEDGER_ID);
 });
 
 async function joinAs(phone, { id, key }, me) {
   const { trips, preferences } = phone.api;
   await trips.join(`https://example.com/?s=${id}&k=${key}`);
-  trips.query.chooseMember(id, me);
-  trips.query.finishWelcome(id);
-  trips.query.setLocal(id, true);
+  trips.chooseMember(id, me);
+  trips.finishWelcome(id);
+  trips.setLocal(id, true);
   preferences.markIntroduced();
 }
 
@@ -63,7 +63,7 @@ Given('行程是', async function (table) {
     })
   );
   if (this.trip.solo) await this.draft.api.sync.sync(this.trip);
-  else await this.draft.api.trips.query.refresh(this.trip.id);
+  else await this.draft.api.trips.refresh(this.trip.id);
 });
 
 Given('我記過 {string} {int} {word}', async function (item, amount, currency) {
@@ -77,12 +77,12 @@ Given('我記過 {string} {int} {word}', async function (item, amount, currency)
 });
 
 Given('我要幫 {string} 買 {string}，單價 {int} 日圓', function (who, name, price) {
-  const draft = this.draft.api.purchases.query.draft(this.trip.id, { who });
+  const draft = this.draft.api.purchases.draft(this.trip.id, { who });
   this.draft.api.purchases.save({ ...draft, name, price: String(price) });
 });
 
 Given('我要幫 {string} 買 {string}，買不到就買 {string}', function (who, first, second) {
-  const { query } = this.draft.api.purchases;
+  const { purchases } = this.draft.api;
   const [a, b] = [first, second].map((name, index) => ({
     name,
     price: String(1000 - index * 200),
@@ -91,7 +91,7 @@ Given('我要幫 {string} 買 {string}，買不到就買 {string}', function (wh
     photos: [],
     id: `wish${index}`
   }));
-  this.draft.api.purchases.save({ ...query.draft(this.trip.id, { who }), ...a, wishes: [a, b] });
+  purchases.save({ ...purchases.draft(this.trip.id, { who }), ...a, wishes: [a, b] });
 });
 
 Given('現在是 {string}', async function (text) {

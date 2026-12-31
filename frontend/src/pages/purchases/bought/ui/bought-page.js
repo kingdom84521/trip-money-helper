@@ -8,7 +8,7 @@ export const boughtPage = {
   name: 'bought',
   render: page => {
     const { id, money } = currentTrip;
-    const finished = api.purchases.query.items(id).filter(purchase => !isPending(purchase));
+    const finished = api.purchases.items(id).filter(purchase => !isPending(purchase));
     return {
       header: pageHeader(page, '買了'),
       isTight: true,

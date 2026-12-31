@@ -10,7 +10,7 @@ const updateAddress = () => history.replaceState(history.state, '', currentTrip.
 
 function selectTrip(id) {
   currentTrip.select(id);
-  api.trips.query.touch(id);
+  api.trips.touch(id);
   document.title = currentTrip.info.title;
   updateAddress();
 }
@@ -18,7 +18,7 @@ function selectTrip(id) {
 /** 在背後換成最新的資料。連不上就先看上次的。 */
 async function refreshInBackground(id) {
   try {
-    await api.trips.query.refresh(id);
+    await api.trips.refresh(id);
     dataChanged.send();
   } catch {
     /* 畫面上面會寫沒有網路 */
@@ -27,7 +27,7 @@ async function refreshInBackground(id) {
 }
 
 export function chooseMember(name) {
-  api.trips.query.chooseMember(currentTrip.id, name);
+  api.trips.chooseMember(currentTrip.id, name);
   updateAddress();
   rememberTripUrl(currentTrip.id);
 }
@@ -35,7 +35,7 @@ export function chooseMember(name) {
 /** 瀏覽器還沒回答通知的狀態時，等它一下。 */
 async function shouldAskNotice() {
   if (!currentTrip.info.first) return false;
-  api.trips.query.finishWelcome(currentTrip.id); // 只問一次
+  api.trips.finishWelcome(currentTrip.id); // 只問一次
   if (noticeState(currentTrip.id) === NoticeState.UNKNOWN)
     await Promise.race([checkNotice(currentTrip.id), new Promise(resolve => setTimeout(resolve, NOTICE_WAIT_MS))]);
   return [NoticeState.ASK, NoticeState.INSTALL].includes(noticeState(currentTrip.id));
@@ -49,7 +49,7 @@ export async function continueOpening(navigation, landing = HOME) {
   const { id, info, context } = currentTrip;
   if (!info.solo) {
     if (!context.members.includes(info.me)) return navigation.reset('member');
-    if (api.trips.query.needsStorageChoice(id)) return navigation.reset('storage');
+    if (api.trips.needsStorageChoice(id)) return navigation.reset('storage');
     if ((await shouldAskNotice()) && currentTrip.id === id) return navigation.reset('notice-welcome');
   }
   return currentTrip.id === id && navigation.reset(landing);

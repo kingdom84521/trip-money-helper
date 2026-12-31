@@ -50,7 +50,7 @@ async function readState(tripId) {
 
 /** 問瀏覽器現在的狀態。「只有我」的團沒有人會給錢，不用問。 */
 export async function checkNotice(tripId) {
-  const trip = api.trips.query.find(tripId);
+  const trip = api.trips.find(tripId);
   if (!trip || trip.solo) return NoticeState.NONE;
   const state = await readState(tripId).catch(() => NoticeState.NONE);
   states.set(tripId, state);

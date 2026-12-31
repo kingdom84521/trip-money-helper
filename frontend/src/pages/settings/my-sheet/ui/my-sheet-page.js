@@ -4,7 +4,7 @@ import { api, SyncState } from '../../../../shared/api/index.js';
 import { box, button, confirmButton, line, linkButton, muted, pageHeader } from '../../../../shared/ui/index.js';
 
 function removeTrip(page) {
-  api.trips.query.remove(currentTrip.id);
+  api.trips.remove(currentTrip.id);
   currentTrip.select('');
   history.replaceState(history.state, '', currentTrip.address);
   page.reset('trips');
@@ -12,7 +12,7 @@ function removeTrip(page) {
 
 /** 只有沒有任何紀錄的團可以刪。 */
 const removeButton = page =>
-  api.trips.query.canRemove(currentTrip.id) &&
+  api.trips.canRemove(currentTrip.id) &&
   confirmButton(page, { text: '刪掉這團', confirm: '確定刪掉', onConfirm: () => removeTrip(page) });
 
 function syncedView(page) {

@@ -3,6 +3,7 @@ export class LedgerService {
   #gateway;
   #trips;
   #createId;
+  #unanswered = new Map(); // 沒有收到回答的請求用的代號，同樣的內容再送一次時用同一個，才不會重複記
 
   constructor({ gateway, trips, createId }) {
     this.#gateway = gateway;
@@ -76,8 +77,13 @@ export class LedgerService {
     return this.#call(tripId, 'webTestPush', me);
   }
 
-  #write(tripId, name, ...args) {
-    return this.#call(tripId, name, this.#createId(), ...args);
+  async #write(tripId, name, ...args) {
+    const content = JSON.stringify([tripId, name, args]);
+    const requestId = this.#unanswered.get(content) || this.#createId();
+    this.#unanswered.set(content, requestId);
+    const value = await this.#call(tripId, name, requestId, ...args);
+    this.#unanswered.delete(content);
+    return value;
   }
 
   async #call(tripId, name, ...args) {

@@ -24,7 +24,7 @@ export function refundSection(page) {
   const change = patch => ({ record: { ...page.state.record, ...patch } });
   /** 同一家店用上次的手續費。 */
   const useKnownFee = () => {
-    const known = !page.state.record.fee && api.refunds.query.lastFeeAt(page.state.record.store, record.id);
+    const known = !page.state.record.fee && api.refunds.lastFeeAt(page.state.record.store, record.id);
     if (known) page.type(change(known));
   };
   return box(
@@ -39,7 +39,7 @@ export function refundSection(page) {
     h(
       'datalist',
       { id: 'stores' },
-      api.refunds.query.knownStores().map(value => h('option', { value }))
+      api.refunds.knownStores().map(value => h('option', { value }))
     ),
     chips(TAX_RATES, { value: record.tax, columns: TAX_RATES.length, onPick: tax => page.set(change({ tax })) }),
     record.tax === TaxRate.MIXED &&

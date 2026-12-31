@@ -7,14 +7,16 @@ export class ConnectionService {
   #account;
   #accounts;
   #trips;
+  #turning;
   #sync;
   #files;
   #photos;
 
-  constructor({ accounts, account, trips, sync, files, photos }) {
+  constructor({ accounts, account, trips, turning, sync, files, photos }) {
     this.#accounts = accounts;
     this.#account = account;
     this.#trips = trips;
+    this.#turning = turning;
     this.#sync = sync;
     this.#files = files;
     this.#photos = photos;
@@ -49,7 +51,7 @@ export class ConnectionService {
     const trip = await this.#trips.join(link);
     await this.#sync.waitUntilIdle();
     try {
-      this.#trips.turnShared(fromId, trip.id);
+      this.#turning.turn(fromId, trip.id);
     } catch (error) {
       if (!wasJoined) this.#trips.forget(trip.id); // 以前就加入的不能弄丟
       throw error;
@@ -64,7 +66,7 @@ export class ConnectionService {
       await this.#accounts.renew();
       await this.#sync.sync(openTrip);
     } catch (error) {
-      this.#sync.error = error.message;
+      this.#sync.reportFailure(error.message);
     }
   }
 
@@ -75,7 +77,7 @@ export class ConnectionService {
       !this.#account.isConnected ||
       this.#trips.list().some(trip => trip.local === true || trip.local === 'ask' || (!trip.solo && !trip.me));
     const isSynced = await this.#sync.sync(openTrip);
-    this.#sync.error = '';
+    this.#sync.dismissFailure();
     return isSynced && !hasPhoneOnly && !this.#photos.hasWaiting();
   }
 

@@ -65,7 +65,7 @@ function amountInput(page, { id, name }, onType) {
 export function purchasesSection(page, money) {
   const { record } = page.state;
   const { id, trip, date, stop } = record;
-  const choices = api.purchases.query.choices(trip, { recordId: id, date, stop });
+  const choices = api.purchases.choices(trip, { recordId: id, date, stop });
   const add = button('加一樣', () => page.open('purchase-edit', {}));
   if (!choices.length) return h('section', { class: 'box' }, muted('沒有還沒買的代購。'), add);
   const rest = () =>

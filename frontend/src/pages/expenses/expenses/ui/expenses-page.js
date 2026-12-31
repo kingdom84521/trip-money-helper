@@ -28,7 +28,7 @@ function spentCard(money) {
 function refundRow(page) {
   const { id, context } = currentTrip;
   if (!context.records.some(record => record.refund)) return null;
-  const expected = api.refunds.query.expectedTotal(id);
+  const expected = api.refunds.expectedTotal(id);
   return deeperRow('退稅', `預計拿回 ${expected.toLocaleString('en-US')} ${TAX_CURRENCY}`, () => page.open('refund'));
 }
 

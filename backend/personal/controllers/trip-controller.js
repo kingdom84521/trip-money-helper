@@ -14,9 +14,59 @@ export class TripController {
     this.#contexts = contexts;
   }
 
-  /** 沒有要檢查的，直接用 TripService。 */
-  get query() {
-    return this.#trips;
+  find(id) {
+    return this.#trips.find(id);
+  }
+
+  has(id) {
+    return this.#trips.has(id);
+  }
+
+  list() {
+    return this.#trips.list();
+  }
+
+  /** 剛打開的排到最前面。 */
+  touch(id) {
+    return this.#trips.touch(id);
+  }
+
+  /** 看不懂的網址回傳 null。 */
+  parseLink(text) {
+    return this.#trips.parseLink(text);
+  }
+
+  /** 換成最新的資料。 */
+  refresh(id) {
+    return this.#trips.refresh(id);
+  }
+
+  refreshOthers(openId) {
+    return this.#trips.refreshOthers(openId);
+  }
+
+  chooseMember(id, name) {
+    return this.#trips.chooseMember(id, name);
+  }
+
+  finishWelcome(id) {
+    return this.#trips.finishWelcome(id);
+  }
+
+  needsStorageChoice(id) {
+    return this.#trips.needsStorageChoice(id);
+  }
+
+  setLocal(id, local) {
+    return this.#trips.setLocal(id, local);
+  }
+
+  canRemove(id) {
+    return this.#trips.canRemove(id);
+  }
+
+  remove(id) {
+    return this.#trips.remove(id);
   }
 
   /** 這一團現在的資料：成員、幣別、類別、我是誰。 */

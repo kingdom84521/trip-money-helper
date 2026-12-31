@@ -60,7 +60,7 @@ const editButton = (page, onclick) => button('修改', onclick, { disabled: page
 
 function paymentsBox(page, order) {
   const { id, info, money } = currentTrip;
-  const undo = payment => () => changeOrder(page, () => api.debts.query.undoPayment(id, refOf(order), payment));
+  const undo = payment => () => changeOrder(page, () => api.debts.undoPayment(id, refOf(order), payment));
   return box(
     heading('已付'),
     order.payments.map(payment =>
@@ -79,7 +79,7 @@ function shareBox(page, order) {
   const extraText = ({ amount, currency }) => `多出 ${money.withUnit(amount, currency)}`;
   if (order.open) {
     const extras = Object.entries(order.extra);
-    const undo = () => changeOrder(page, () => api.debts.query.undoExtra(id, refOf(order)));
+    const undo = () => changeOrder(page, () => api.debts.undoExtra(id, refOf(order)));
     return (
       extras.length > 0 &&
       box(
@@ -111,7 +111,7 @@ function owedLine(page, owed) {
   const show = ({ amount, currency }) => money.withUnit(amount, currency);
   const nameOf = name => (name === info.me ? '你' : name);
   const canUndo = owed.repayment?.date && owed.from === info.me;
-  const undo = () => page.run(() => api.debts.query.undoRepayment(id, owed.repayment));
+  const undo = () => page.run(() => api.debts.undoRepayment(id, owed.repayment));
   return line(`${nameOf(owed.from)}${owed.left ? '要給' : '給'}${nameOf(owed.to)}`, {
     sub: [owed.isPartlyPaid && `原本 ${show(owed.dueView)}`, howSettled(owed)].filter(Boolean).join('，'),
     right: owed.left > 0 && show(owed.leftView),
@@ -132,7 +132,7 @@ async function reopen(page, order) {
 export const orderPage = {
   name: 'order',
   render: page => {
-    const order = api.debts.query.order(currentTrip.id, page.params);
+    const order = api.debts.order(currentTrip.id, page.params);
     if (!order) return { header: pageHeader(page, '這筆訂單'), main: note('找不到這筆，可能已經有人改過了。') };
     const debt = order.lines.find(owed => owed.from === currentTrip.info.me && owed.left);
     return {

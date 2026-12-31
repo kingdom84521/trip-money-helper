@@ -10,9 +10,9 @@ const UNDECIDED = { key: '', label: '還沒決定' };
 
 /** params：id 是修改哪一樣，不然就是加一樣，who、date、stop 是先填好的。 */
 function start({ id, ...known }) {
-  const { query } = api.purchases;
-  const purchase = id ? query.find(id) : query.draft(currentTrip.id, known);
-  return { purchase: query.editing.settle(purchase) };
+  const { purchases } = api;
+  const purchase = id ? purchases.find(id) : purchases.draft(currentTrip.id, known);
+  return { purchase: purchases.editing.settle(purchase) };
 }
 
 /** 哪一天、在哪一站買。換一天之後，那一站要重選。 */
@@ -48,7 +48,7 @@ async function save(page) {
 
 /** 刪掉之後，看那一樣的頁面也不用再看。 */
 function remove(page) {
-  api.purchases.query.remove(page.params.id);
+  api.purchases.remove(page.params.id);
   page.back({ skip: 'purchase' });
 }
 
@@ -65,10 +65,10 @@ export const purchaseEditPage = {
   render: page => {
     const { id, money } = currentTrip;
     const { purchase } = page.state;
-    const { query } = api.purchases;
+    const { purchases } = api;
     const isEditing = Boolean(page.params.id);
     const count = purchase.wishes?.length || 1;
-    const buyers = [...new Set(query.items(id).map(item => item.who))];
+    const buyers = [...new Set(purchases.items(id).map(item => item.who))];
     const addText = purchase.wishes ? `加${wishLabel(count)}` : '加第二志願，買不到就改買';
     return {
       header: pageHeader(page, isEditing ? '修改代購' : '加一樣代購'),
@@ -88,7 +88,9 @@ export const purchaseEditPage = {
         ),
         wishFields(page, money),
         count < MAX_WISHES &&
-          button(addText, () => page.set({ purchase: query.editing.addWish(page.state.purchase) }), { disabled: page.isBusy }),
+          button(addText, () => page.set({ purchase: purchases.editing.addWish(page.state.purchase) }), {
+            disabled: page.isBusy
+          }),
         whereFields(page),
         isEditing && confirmButton(page, { text: '刪掉', confirm: '確定刪掉', onConfirm: () => remove(page) })
       ],

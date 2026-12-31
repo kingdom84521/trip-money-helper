@@ -64,7 +64,7 @@ function photoField(page, { wish, index, edit }) {
 
 /** 買什麼、單價、數量、圖片。 */
 export function goodsFields(page, { wish, index, money }) {
-  const edit = patch => ({ purchase: api.purchases.query.editing.settle(changeWish(page.state.purchase, index, patch)) });
+  const edit = patch => ({ purchase: api.purchases.editing.settle(changeWish(page.state.purchase, index, patch)) });
   const convert = currency => {
     const price = toNumber(currentWish(page, index).price);
     return price ? money.convertToText(price, currency) : '';
@@ -94,7 +94,7 @@ export function goodsFields(page, { wish, index, money }) {
 }
 
 export function wishBox(page, { wish, index, money, isActive }) {
-  const { editing } = api.purchases.query;
+  const { editing } = api.purchases;
   return h(
     'section',
     { class: `box${isActive ? ' chosen' : ''}`, 'aria-label': wishLabel(index) },

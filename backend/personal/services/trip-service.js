@@ -2,15 +2,12 @@ import { ApiError, ErrorKind } from '../../common/api-error.js';
 import { netTotals } from '../domain/expense-ledger.js';
 import { PurchaseKind } from '../domain/purchase.js';
 import { EMPTY_STATE } from './trip-contexts.js';
-import { privateKey } from './sync/file-keys.js';
 
 export const HOME_CURRENCY = Object.freeze({ name: '台幣', unit: '元', digits: 0, code: 'TWD' });
 const WITHOUT_CENTS = ['JPY', 'KRW', 'VND', 'TWD'];
 const CENTS = 2;
 const ID = /^[\w-]{20,200}$/;
 const KEY = /^[\w-]+$/;
-const LEGACY_PARTS = ['', 'buy', 'plan'];
-const MOVED_PARTS = ['', 'buy'];
 
 /** 我的團。solo 是只有自己的；其他的是一起的，資料在那趟旅行的試算表。 */
 export class TripService {
@@ -18,18 +15,16 @@ export class TripService {
   #contexts;
   #records;
   #purchases;
-  #marks;
   #ledger;
   #account;
   #rates;
   #createId;
 
-  constructor({ trips, contexts, records, purchases, marks, ledger, account, rates, createId }) {
+  constructor({ trips, contexts, records, purchases, ledger, account, rates, createId }) {
     this.#trips = trips;
     this.#contexts = contexts;
     this.#records = records;
     this.#purchases = purchases;
-    this.#marks = marks;
     this.#ledger = ledger;
     this.#account = account;
     this.#rates = rates;
@@ -159,40 +154,6 @@ export class TripService {
   needsStorageChoice(id) {
     const { solo, local } = this.#trips.find(id);
     return !solo && (local === 'ask' || (local !== true && !this.#account.isConnected));
-  }
-
-  /** 「只有我」的團變成一起的團，紀錄全部搬過去。 */
-  turnShared(fromId, toId) {
-    const from = this.#contexts.of(fromId);
-    const names = this.#contexts.of(toId).money.names;
-    if (from.money.names.some(name => !names.includes(name)))
-      throw new ApiError(ErrorKind.REJECTED, `試算表的「分帳設定」要選跟這一團一樣的幣別：${from.money.names.join('、')}。`);
-    this.#records.moveTrip(fromId, toId);
-    this.#purchases.moveTrip(fromId, toId);
-    this.#marks.moveTrip(fromId, toId);
-    this.#moveFiles(from.trip, this.#trips.find(toId));
-    this.#trips.remove(fromId);
-    this.setLocal(toId, false);
-  }
-
-  #moveFiles(from, to) {
-    const { files } = this.#account.get();
-    if (!files[from.id]) return;
-    this.#account.update(account => {
-      const { [from.id]: file, ...otherFiles } = account.files;
-      const keyOf = (trip, part) => [trip.id, part].filter(Boolean).join(':');
-      const oldKeys = LEGACY_PARTS.map(part => keyOf(from, part));
-      const kept = Object.entries(account.tabs).filter(([key]) => !oldKeys.includes(key));
-      const moved = MOVED_PARTS.filter(part => account.tabs[keyOf(from, part)]).map(part => [
-        keyOf(to, part),
-        account.tabs[keyOf(from, part)]
-      ]);
-      return {
-        files: { ...otherFiles, [privateKey(to)]: file },
-        turned: { ...account.turned, [from.id]: privateKey(to) },
-        tabs: Object.fromEntries([...kept, ...moved])
-      };
-    });
   }
 
   /** 讀不到匯率就用上次的。等匯率的時候行程可能已經同步過了，所以寫的時候再讀一次。 */

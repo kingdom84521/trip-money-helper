@@ -101,7 +101,7 @@ export class ExpenseController {
   mustShare(record) {
     const tidied = tidyRecord(record, this.#contexts.of(record.trip));
     const saved = this.#expenses.find(record.id);
-    const isUnchanged = saved?.opened && splitFingerprint(saved) === splitFingerprint(tidied);
+    const isUnchanged = saved?.opened && !saved.leaving && splitFingerprint(saved) === splitFingerprint(tidied);
     return tidied.split && !isUnchanged;
   }
 

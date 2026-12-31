@@ -8,7 +8,7 @@ import { pageHeader } from '../../../../shared/ui/index.js';
 const goOn = page => page.run(() => continueOpening(page));
 
 function keepOnPhone(page) {
-  api.trips.query.setLocal(currentTrip.id, true);
+  api.trips.setLocal(currentTrip.id, true);
   goOn(page);
 }
 

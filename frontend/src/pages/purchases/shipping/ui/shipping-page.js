@@ -7,7 +7,7 @@ export const shippingPage = {
   isLive: true,
   render: page => {
     const { id, money } = currentTrip;
-    const fees = api.purchases.query.shippingFees(id);
+    const fees = api.purchases.shippingFees(id);
     return {
       header: pageHeader(page, '運費'),
       isTight: true,

@@ -9,9 +9,32 @@ export class RefundController {
     this.#refunds = refunds;
   }
 
-  /** 沒有要檢查的，直接用 RefundService。 */
-  get query() {
-    return this.#refunds;
+  shops(tripId) {
+    return this.#refunds.shops(tripId);
+  }
+
+  expectedTotal(tripId) {
+    return this.#refunds.expectedTotal(tripId);
+  }
+
+  knownStores() {
+    return this.#refunds.knownStores();
+  }
+
+  lastFeeAt(store, exceptId) {
+    return this.#refunds.lastFeeAt(store, exceptId);
+  }
+
+  confirmAll(tripId) {
+    return this.#refunds.confirmAll(tripId);
+  }
+
+  unconfirm(tripId, key) {
+    return this.#refunds.unconfirm(tripId, key);
+  }
+
+  undoReceive(tripId, key) {
+    return this.#refunds.undoReceive(tripId, key);
   }
 
   async receive(tripId, key, amount) {

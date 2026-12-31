@@ -30,12 +30,12 @@ const TITLES = {
 function settleButton(page, { who, state }) {
   const { id } = currentTrip;
   const settle = () => {
-    api.purchases.settleAccount(id, who);
+    api.buyers.settleAccount(id, who);
     renewInBackground();
     page.redraw();
   };
   const reopen = () => {
-    api.purchases.query.reopenAccount(id, who);
+    api.buyers.reopenAccount(id, who);
     page.redraw();
   };
   if (state === AccountState.SETTLED) return button('還沒收到', reopen, { kind: 'outline' });
@@ -44,7 +44,7 @@ function settleButton(page, { who, state }) {
 }
 
 async function sendStatement(page, who) {
-  const text = api.purchases.query.statement(currentTrip.id, who);
+  const text = api.buyers.statement(currentTrip.id, who);
   const result = await shareText(text);
   if (result === 'copied') showToast('已經複製明細。');
   if (result === 'failed') page.set({ statement: text }); // 沒有辦法複製，就顯示出來自己選
@@ -55,7 +55,7 @@ function goodsRow(page, purchase, show) {
   return row(nameWithQuantity(purchase), {
     sub: [state, wishNote(purchase)].filter(Boolean).join('，'),
     before: thumbnail(purchase),
-    right: show(api.purchases.query.cost(purchase)),
+    right: show(api.buyers.cost(purchase)),
     onclick: () => page.open('purchase', { id: purchase.id }),
     look: 'plain'
   });
@@ -78,7 +78,7 @@ export const buyerPage = {
   render: page => {
     const { who } = page.params;
     const { id, money } = currentTrip;
-    const account = api.purchases.query.account(id, who);
+    const account = api.buyers.account(id, who);
     if (!account) return { header: pageHeader(page, who), main: note(`已經沒有要跟${who}收的錢了。`) };
     const choice = currencyChoice(page, 'purchases');
     const shown = amount => inChosenCurrency(amount, choice.value);

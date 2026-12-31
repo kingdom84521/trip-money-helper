@@ -8,11 +8,11 @@ export const currentTrip = {
     return currentId;
   },
   get isOpen() {
-    return Boolean(currentId && api.trips.query.has(currentId));
+    return Boolean(currentId && api.trips.has(currentId));
   },
   /** 名稱、我是誰、是不是「只有我」。 */
   get info() {
-    return api.trips.query.find(currentId);
+    return api.trips.find(currentId);
   },
   /** 這一團現在的成員、幣別、類別和匯率。每次都是最新的。 */
   get context() {

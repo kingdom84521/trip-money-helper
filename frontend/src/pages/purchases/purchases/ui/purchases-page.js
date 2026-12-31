@@ -26,7 +26,7 @@ const shoppingRow = (page, purchase, money) => [
 
 function shoppingView(page) {
   const { id, money } = currentTrip;
-  const items = api.purchases.query.items(id);
+  const items = api.purchases.items(id);
   const pending = items.filter(isPending);
   const finished = items.length - pending.length;
   return [
@@ -59,7 +59,7 @@ function accountRow(page, account, show) {
 
 function moneyView(page) {
   const { id, money } = currentTrip;
-  const totals = api.purchases.query.totals(id);
+  const totals = api.buyers.totals(id);
   const choice = currencyChoice(page, 'purchases');
   const show = amount => {
     const shown = inChosenCurrency(amount, choice.value);

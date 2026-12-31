@@ -20,7 +20,7 @@ const MOST_COLUMNS = 4;
 const METHOD_COLUMNS = 3;
 const NOTIFIED = 'sent';
 
-const preview = repayment => api.debts.query.previewRepayment(repayment);
+const preview = repayment => api.debts.previewRepayment(repayment);
 const linesTotal = (repayment, picks) => preview({ ...repayment, picks }).pickedTotal;
 
 /** 從某一筆消費按「給錢了」進來，就先選好那一筆。 */
@@ -97,8 +97,7 @@ function amountCard(page, money) {
       money,
       currency: repayment.currency,
       onType: amount => page.type(change({ amount })),
-      onCurrency: currency =>
-        page.set(change({ currency, amount: api.debts.query.convertRepayment(page.state.repayment, currency) }))
+      onCurrency: currency => page.set(change({ currency, amount: api.debts.convertRepayment(page.state.repayment, currency) }))
     }),
     due > slack && button(`全部還清，${money.withUnit(due, repayment.currency)}`, payAll, { kind: 'outline' })
   );
@@ -112,9 +111,9 @@ export const repaymentPage = {
     const { money, members, id, info } = currentTripParts();
     const { repayment } = page.state;
     const { lines } = preview(repayment);
-    const { query } = api.debts;
+    const { debts } = api;
     const others = members.filter(name => name !== info.me);
-    const methods = query.methods(id);
+    const methods = debts.methods(id);
     const change = patch => ({ repayment: { ...page.state.repayment, ...patch } });
     return {
       header: pageHeader(page, '記一筆還錢'),

@@ -116,7 +116,7 @@ class Page {
     this.#screen.open(name, params);
   }
 
-  /** 回到上一頁。existing 是已經離開這一頁就不用再退。skip 是連它也不用再看的那一頁，例如剛刪掉的東西。 */
+  /** 回到上一頁，已經離開這一頁就不用再退。skip 是連它也不用再看的那一頁，例如剛刪掉的東西。 */
   back({ skip } = {}) {
     if (this.isShown) this.#screen.back(skip);
   }

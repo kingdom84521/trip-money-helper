@@ -76,7 +76,7 @@ export function extraBox(page, order) {
         disabled: page.isBusy
       }),
     order.canDropExtra &&
-      button('沒有人要多出', () => changeOrder(page, () => api.debts.query.dropExtra(id, refOf(order))), {
+      button('沒有人要多出', () => changeOrder(page, () => api.debts.dropExtra(id, refOf(order))), {
         kind: 'link',
         disabled: page.isBusy
       })

@@ -16,9 +16,9 @@ function choose(page, purchase, index) {
       work();
       page.redraw();
     });
-  change(() => api.purchases.query.choose(purchase.id, index));
-  const chosen = api.purchases.query.find(purchase.id);
-  showToast(describeChoice(chosen), { undo: () => change(() => api.purchases.query.restore(purchase)) });
+  change(() => api.purchases.choose(purchase.id, index));
+  const chosen = api.purchases.find(purchase.id);
+  showToast(describeChoice(chosen), { undo: () => change(() => api.purchases.restore(purchase)) });
 }
 
 const moveKey = (purchase, index) => `${purchase.id}:${purchase.wishes ? purchase.wishes[index].id : 0}`;
