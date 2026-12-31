@@ -3,13 +3,15 @@ export class LedgerService {
   #gateway;
   #trips;
   #createId;
+  #membership;
   /**
    * 沒有收到回答的請求用的代號，同樣的內容再送一次時用同一個，才不會重複記。
    * 之後有別的寫入成功，就不是在重按了：同樣的內容要當成新的一次，不然試算表會以為做過了。
    */
   #unanswered = new Map();
 
-  constructor({ gateway, trips, createId }) {
+  constructor({ gateway, trips, membership, createId }) {
+    this.#membership = membership;
     this.#gateway = gateway;
     this.#trips = trips;
     this.#createId = createId;
@@ -69,6 +71,15 @@ export class LedgerService {
     return this.#write(tripId, 'webUndoRepayment', repayment);
   }
 
+  /** 加入這一團，回傳名單上的 { tag, name }。 */
+  join(tripId, person) {
+    return this.#write(tripId, 'webJoin', person);
+  }
+
+  rename(tripId, member, name) {
+    return this.#write(tripId, 'webRename', member, name);
+  }
+
   savePhone(tripId, me, subscription) {
     return this.#call(tripId, 'webSavePhone', me, subscription);
   }
@@ -110,5 +121,6 @@ export class LedgerService {
     this.#trips.saveState(tripId, { ...state, ...onlyWhenLoading });
     const trip = this.#trips.find(tripId);
     if (trip && trip.title !== state.title) this.#trips.update({ ...trip, title: state.title });
+    this.#membership.follow(tripId);
   }
 }

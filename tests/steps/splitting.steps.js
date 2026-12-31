@@ -14,7 +14,7 @@ Given('{string} 和 {string} 在同一團，匯率是 {float}', async function (
   for (const name of [first, second]) {
     const phone = createPhone(services);
     await phone.api.trips.join(`https://example.com/?s=${LEDGER_ID}&k=${key}`);
-    phone.api.trips.chooseMember(LEDGER_ID, name);
+    phone.api.members.choose(LEDGER_ID, name);
     this.phones[name] = phone;
   }
 });

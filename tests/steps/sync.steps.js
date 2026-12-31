@@ -84,7 +84,8 @@ When('刪掉這一團', function () {
 When('變成跟 {string} 一起的團，我是 {string}', async function (names, me) {
   const { key } = this.phone.services.openLedger(LEDGER_ID, names.split(' '));
   this.trip = await this.api.trips.turnShared(this.trip.id, `https://example.com/?s=${LEDGER_ID}&k=${key}`);
-  this.api.trips.chooseMember(this.trip.id, me);
+  this.api.members.choose(this.trip.id, me);
+  await this.api.trips.refresh(this.trip.id);
   assert.equal(this.api.trips.needsStorageChoice(this.trip.id), false);
 });
 
@@ -163,7 +164,7 @@ Given('本來就在 {string} 的團裡，我是 {string}', async function (names
   const { key } = this.phone.services.openLedger(LEDGER_ID, names.split(' '));
   this.link = `https://example.com/?s=${LEDGER_ID}&k=${key}`;
   await this.api.trips.join(this.link);
-  this.api.trips.chooseMember(LEDGER_ID, me);
+  this.api.members.choose(LEDGER_ID, me);
 });
 
 When('用韓元的團去變成那一團，沒有成功', async function () {
@@ -201,8 +202,14 @@ When('時間到了自動同步', async function () {
   assert.equal(this.api.sync.error, '');
 });
 
-When('把我是誰換成 {string}', function (name) {
-  this.api.trips.chooseMember(this.trip.id, name);
+When('我改名叫 {string}', function (name) {
+  return this.api.members.rename(this.trip.id, name);
+});
+
+Then('新手機可以改名叫 {string}', async function (name) {
+  const { trips, members } = this.newPhone.api;
+  await members.rename(this.trip.id, name);
+  assert.equal(trips.find(this.trip.id).me, name);
 });
 
 Then('{string} 的 {string} 我付了 {int}，分擔 {int}', function (title, item, paid, share) {

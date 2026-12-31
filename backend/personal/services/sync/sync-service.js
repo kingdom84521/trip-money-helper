@@ -168,7 +168,7 @@ export class SyncService {
   }
 
   #contentOf(trip) {
-    return JSON.stringify([trip.me, ...pagesFor(trip).map(page => this.#linesOf(trip, page))]);
+    return JSON.stringify([trip.me, trip.member, ...pagesFor(trip).map(page => this.#linesOf(trip, page))]);
   }
 
   async #syncFile(trip, isPublic, removed) {
@@ -254,7 +254,7 @@ export class SyncService {
   #snapshot() {
     const { account, records, purchases } = this.#deps;
     const { removed, gone } = account.get();
-    const shared = this.#syncedTrips().map(trip => [trip.title, trip.me, this.#deps.trips.stateOf(trip.id).spends]);
+    const shared = this.#syncedTrips().map(trip => [trip.title, trip.me, trip.member, this.#deps.trips.stateOf(trip.id).spends]);
     return JSON.stringify([records.all(), purchases.all(), removed, gone, shared]);
   }
 }

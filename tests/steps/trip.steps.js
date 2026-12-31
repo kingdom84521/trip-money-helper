@@ -24,8 +24,8 @@ Given('我連接過 Google', async function () {
 });
 
 /** 真的把畫面上的 QR code 拍下來讀一次。 */
-Then('畫面上的 QR code 是加入這一團的網址', async function () {
-  const { data, width, height } = await this.app.evaluate(async () => {
+async function readCode(app) {
+  const { data, width, height } = await app.evaluate(async () => {
     const svg = document.querySelector('.qr svg').cloneNode(true);
     svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
     svg.setAttribute('width', 600);
@@ -40,9 +40,29 @@ Then('畫面上的 QR code 是加入這一團的網址', async function () {
     pen.drawImage(image, 0, 0);
     return { data: [...pen.getImageData(0, 0, 600, 600).data], width: 600, height: 600 };
   });
-  const { data: text } = jsQR(Uint8ClampedArray.from(data), width, height);
-  const params = new URL(text).searchParams;
-  assert.deepEqual([params.get('s'), params.get('k'), params.get('me')], [LEDGER_ID, this.link.key, null]);
+  return jsQR(Uint8ClampedArray.from(data), width, height).data;
+}
+
+Then('畫面上的 QR code 是加入這一團的網址', async function () {
+  const params = new URL(await readCode(this.app)).searchParams;
+  assert.deepEqual([params.get('s'), params.get('k')], [LEDGER_ID, this.link.key]);
+  assert.deepEqual([params.has('me'), params.has('p')], [false, false]);
+});
+
+When('用{word}掃那個 QR code', async function (phone) {
+  const address = await readCode(this.app);
+  await this.usePhone(phone);
+  await this.app.goto(address);
+  await this.app.locator('header').first().waitFor();
+  await settle(this.app);
+});
+
+Given('試算表的程式還沒更新', function () {
+  this.services.isLegacyLedger = true;
+});
+
+Then('試算表的名單是 {string}', function (names) {
+  assert.equal(this.link.ledger.post('webLoad').names.join(' '), names);
 });
 
 Then('圓餅圖是 {string}', async function (label) {

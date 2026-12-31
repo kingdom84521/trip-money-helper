@@ -1,7 +1,8 @@
-import { newId } from '../common/ids.js';
+import { newId, newSecret } from '../common/ids.js';
 import { BuyerController } from './controllers/buyer-controller.js';
 import { DebtController } from './controllers/debt-controller.js';
 import { ExpenseController } from './controllers/expense-controller.js';
+import { MemberController } from './controllers/member-controller.js';
 import { PurchaseController } from './controllers/purchase-controller.js';
 import { RefundController } from './controllers/refund-controller.js';
 import { TripController } from './controllers/trip-controller.js';
@@ -32,6 +33,8 @@ import { ExpenseService } from './services/expense-service.js';
 import { ExpenseSharing } from './services/expense-sharing.js';
 import { ItineraryService } from './services/itinerary-service.js';
 import { LedgerService } from './services/ledger-service.js';
+import { MemberService } from './services/member-service.js';
+import { Membership } from './services/membership.js';
 import { PhotoService } from './services/photo-service.js';
 import { PurchaseService } from './services/purchase-service.js';
 import { RefundService } from './services/refund-service.js';
@@ -74,7 +77,8 @@ function createRepositories(window) {
 function createTripServices(repositories, { clock, createId }) {
   const { account, trips, records, purchases, marks, preferences, drive, photos: photoStore, gateway, rates } = repositories;
   const contexts = new TripContexts({ trips, records, purchases });
-  const ledger = new LedgerService({ gateway, trips, createId });
+  const ledger = new LedgerService({ gateway, trips, membership: new Membership({ trips, records }), createId });
+  const members = new MemberService({ trips, ledger, createSecret: newSecret });
   const photos = new PhotoService({ photos: photoStore, drive, account, purchases, trips, createId, clock });
   const sharing = new ExpenseSharing({ contexts, records, ledger, createId });
   const expenses = new ExpenseService({ contexts, records, purchases, ledger, account, sharing, createId });
@@ -82,6 +86,7 @@ function createTripServices(repositories, { clock, createId }) {
   return {
     contexts,
     ledger,
+    members,
     photos,
     expenses,
     refunds: new RefundService({ contexts, records, expenses }),
@@ -90,7 +95,7 @@ function createTripServices(repositories, { clock, createId }) {
     turning: new TripTurning({ trips, contexts, records, purchases, marks, account }),
     debts: new DebtService({ contexts, ledger, preferences, createId }),
     itinerary: new ItineraryService({ contexts, marks, clock }),
-    trips: new TripService({ trips, contexts, records, purchases, ledger, account, rates, createId })
+    trips: new TripService({ trips, contexts, records, purchases, ledger, account, rates, members, createId })
   };
 }
 
@@ -149,6 +154,7 @@ export function createBackend({ window, isDeveloperBuild = false, now = Date.now
     sheetLinks: new SheetLinks(account),
     developer: new DeveloperService({ developer, contributors, account: accounts, isAlwaysOn: isDeveloperBuild }),
     trips: new TripController({ trips: services.trips, connection, contexts }),
+    members: new MemberController({ members: services.members }),
     expenses: new ExpenseController({ expenses: services.expenses, itinerary: services.itinerary, contexts, clock }),
     purchases: new PurchaseController({ purchases: services.purchases }),
     buyers: new BuyerController({ buyers: services.buyers, clock }),

@@ -27,14 +27,18 @@ export const currentTrip = {
   /** 現在的網址。iPhone 主畫面的圖示用它知道是哪一團。 */
   get address() {
     if (!this.isOpen) return location.pathname;
-    const { id, key, me, solo } = this.info;
+    const { id, key, me, member, tag, solo } = this.info;
     if (solo) return `?s=${id}`;
-    const slot = me ? `&me=${this.context.members.indexOf(me)}` : '';
-    return `?s=${id}&k=${encodeURIComponent(key)}${slot}`;
+    const person = member && tag ? `&p=${member}` : me && `&me=${this.context.members.indexOf(me)}`;
+    return `?s=${id}&k=${encodeURIComponent(key)}${person}`;
   },
   /** 給別人加入用的網址，不包含我是誰。 */
   shareLink() {
     const { id, key } = this.info;
     return `${location.origin}${location.pathname}?s=${id}&k=${encodeURIComponent(key)}`;
+  },
+  /** 換手機用的網址，打開的人就是我。 */
+  moveLink() {
+    return `${this.shareLink()}&p=${this.info.member}`;
   }
 };

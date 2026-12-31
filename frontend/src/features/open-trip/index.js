@@ -1,1 +1,1 @@
-export { chooseMember, continueOpening, openTrip } from './model/open-trip.js';
+export { continueOpening, keepAddress, openTrip } from './model/open-trip.js';

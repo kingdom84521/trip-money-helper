@@ -69,7 +69,7 @@ function askedKey_(o) {
 
 function askedBy_(o) {
   const names = ledgerMembers_(),
-    by = PropertiesService.getScriptProperties().getProperty(askedKey_(o));
+    by = currentNames_()(PropertiesService.getScriptProperties().getProperty(askedKey_(o)));
   return names.includes(by) ? by : names.includes(o.payer) ? o.payer : '';
 }
 

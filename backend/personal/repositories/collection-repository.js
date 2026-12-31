@@ -30,6 +30,15 @@ export class CollectionRepository {
     return saved;
   }
 
+  /** 有變的才換掉。change 沒有要改就回傳原本的那一筆。 */
+  change(change) {
+    const items = this.#items.map(item => {
+      const next = change(item);
+      return next === item ? item : { ...next, at: this.#now() };
+    });
+    if (items.some((item, index) => item !== this.#items[index])) this.#replace(items);
+  }
+
   remove(id) {
     this.#replace(this.#items.filter(item => item.id !== id));
   }

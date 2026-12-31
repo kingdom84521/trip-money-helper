@@ -7,7 +7,14 @@ import { bundleLedger } from '../../tools/bundle-ledger.js';
 /** 假的試算表和 Apps Script 環境，裡面跑的是合併好、真的會貼上去的那一份帳本。 */
 const TEMPLATE = new URL('../../frontend/public/templates/new-trip.json', import.meta.url);
 
-export function fakeAppsScript(bankRows) {
+// 大阪那一份試算表的「程式碼.gs」只在試算表裡，這裡只放帳本會用到的欄位位置
+const OSAKA_CODE = `
+  const EXPENSE = { SHEET: '消費紀錄', FIRST_ROW: 4, DATE: 1, ITEM: 2, TYPE: 3, AMOUNT: 4, CURRENCY: 5, PAY: 6, RATE: 7, PAYER: 10, MEMBER: 11, EXTRA: 16, PROOF: 31 };
+  const REPAY = { SHEET: '分帳', FIRST_ROW: 11, DATE: 1, FROM: 2, TO: 3, AMOUNT: 4, CURRENCY: 5, RATE: 6, PROOF: 11 };
+  const SETTLE = { SHEET: '分帳', FIRST_ROW: 3, LAST_ROW: 7, NAME: 1, FROM: 8, TO: 9, TWD: 10, JPY: 11, PART: 12, PAID_JPY: 13, PAID_TWD: 14 };
+  const MEMBER_COUNT = 5;`;
+
+export function fakeAppsScript(bankRows, { names = ['小明', '小華'], ledger = 'new-trip' } = {}) {
   const books = { sheets: [], props: {}, cache: {}, fetched: [], geocoded: [], map: {} };
   const day = d => d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate();
   const store = v => {
@@ -27,6 +34,9 @@ export function fakeAppsScript(bankRows) {
       return Array.from({ length: this.h }, (_, i) =>
         Array.from({ length: this.w }, (_, j) => (this.sheet.data[this.r - 1 + i] || [])[this.c - 1 + j] ?? '')
       );
+    }
+    getCell(r, c) {
+      return new Range(this.sheet, this.r + r - 1, this.c + c - 1);
     }
     getValue() {
       return this.getValues()[0][0];
@@ -208,12 +218,24 @@ export function fakeAppsScript(bankRows) {
     }
   };
   const context = vm.createContext(api);
+  const isOsaka = ledger === 'osaka-kyoto';
+  if (isOsaka) ['消費紀錄', '付款紀錄', '分帳'].forEach(n => book.insertSheet(n));
   vm.runInContext(
-    bundleLedger('new-trip') +
-      '\n;this.X = { onEdit, bankRate_, NEED: [[BOOK.SETTING, Object.values(BOOK.LISTS)], [BOOK.EXPENSE, EXPENSE_HEADERS], [BOOK.PAID, PAID_HEADERS], [BOOK.REPAY, REPAY_HEADERS], [BOOK.PLAN, PLAN_HEADERS]] };',
+    (isOsaka ? OSAKA_CODE : '') +
+      bundleLedger(ledger) +
+      (isOsaka
+        ? ''
+        : '\n;this.X = { onEdit, bankRate_, NEED: [[BOOK.SETTING, Object.values(BOOK.LISTS)], [BOOK.EXPENSE, EXPENSE_HEADERS], [BOOK.PAID, PAID_HEADERS], [BOOK.REPAY, REPAY_HEADERS], [BOOK.PLAN, PLAN_HEADERS]] };'),
     context
   );
   context.setUpWebsite();
+  const [memberSheet, firstMember] = isOsaka ? ['分帳', 3] : ['分帳設定', 2];
+  names.forEach((name, i) =>
+    book
+      .getSheetByName(memberSheet)
+      .getRange(firstMember + i, 1)
+      .setValue(name)
+  );
   const key = books.props.website_key;
   let id = 0;
   const post = (name, ...args) => {

@@ -43,12 +43,19 @@ function tapVersion(page) {
   showToast('你現在是開發人員了。');
 }
 
+/** 那趟旅行的程式還沒更新，就只能看。 */
+function nameRow(page) {
+  const { me } = currentTrip.info;
+  if (api.members.canJoinByName(currentTrip.id)) return setting('我的名字', me, () => page.open('my-name'));
+  return h('div', { class: 'setting' }, h('span', {}, '我的名字'), h('span', { class: 'end muted' }, me));
+}
+
 function tripGroup(page) {
   if (!currentTrip.isOpen) return null;
   const { info } = currentTrip;
   return group(
     info.title,
-    !info.solo && h('div', { class: 'setting' }, h('span', {}, '我的名字'), h('span', { class: 'end muted' }, info.me)),
+    !info.solo && nameRow(page),
     setting('分享這團', '', () => page.open('share-trip')),
     !info.solo && setting('收錢通知', NOTICE_TEXT[noticeState(currentTrip.id)], () => page.open('notice')),
     setting('我的試算表', syncText(info), () => page.open('my-sheet'))

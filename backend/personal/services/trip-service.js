@@ -17,9 +17,10 @@ export class TripService {
   #ledger;
   #account;
   #rates;
+  #members;
   #createId;
 
-  constructor({ trips, contexts, records, purchases, ledger, account, rates, createId }) {
+  constructor({ trips, contexts, records, purchases, ledger, account, rates, members, createId }) {
     this.#trips = trips;
     this.#contexts = contexts;
     this.#records = records;
@@ -27,6 +28,7 @@ export class TripService {
     this.#ledger = ledger;
     this.#account = account;
     this.#rates = rates;
+    this.#members = members;
     this.#createId = createId;
   }
 
@@ -57,14 +59,15 @@ export class TripService {
     this.#trips.touch(this.#trips.find(id));
   }
 
-  /** 網址的 s 是哪一趟旅行，k 是通行碼，me 是第幾個人。看不懂就回傳 null。 */
+  /** 網址的 s 是哪一趟旅行，k 是通行碼，p 是換手機時我的代號，me 是以前的網址寫的第幾個人。看不懂就回傳 null。 */
   parseLink(text) {
     const params = new URLSearchParams(text.replace(/^[^?]*/, ''));
     const id = params.get('s') || '';
     const key = params.get('k') || '';
     if (!ID.test(id) || !KEY.test(key)) return null;
     const slot = params.get('me') || '';
-    return { id, key, slot: /^\d+$/.test(slot) ? Number(slot) : null };
+    const member = params.get('p') || '';
+    return { id, key, slot: /^\d+$/.test(slot) ? Number(slot) : null, member: KEY.test(member) ? member : '' };
   }
 
   /** 先確定真的連得到那份試算表，才加進我的團。 */
@@ -72,7 +75,8 @@ export class TripService {
     const known = this.#trips.find(id);
     const trip = { me: '', title: '', ...known, id, key };
     const state = await this.#ledger.probe(trip);
-    if (!state.names.length) throw new ApiError(ErrorKind.REJECTED, '試算表還沒有填成員，請先在「分帳設定」填名字。');
+    if (!state.names.length && !state.people)
+      throw new ApiError(ErrorKind.REJECTED, '試算表還沒有填成員，請先在「分帳設定」填名字。');
     this.#trips.touch({ ...trip, title: state.title });
     this.#trips.saveState(id, state);
     return this.#trips.find(id);
@@ -91,9 +95,10 @@ export class TripService {
   }
 
   /** 換手機帶回來的團：先放進清單，再讀大家的帳。讀不到也沒關係，點進去會再讀一次。 */
-  async addShared({ id, key, me, title }) {
+  async addShared({ title, ...join }) {
+    const { id } = join;
     if (this.has(id)) return;
-    this.#trips.update({ id, key, me, title, local: false });
+    this.#trips.update({ ...join, title, local: false });
     await this.refresh(id).catch(() => {});
   }
 
@@ -123,21 +128,15 @@ export class TripService {
   /** 換成最新的資料。只有自己的團要自己查匯率。 */
   async refresh(id) {
     const trip = this.#trips.find(id);
-    if (trip.solo) await this.#refreshRates(trip);
-    else await this.#ledger.load(id);
+    if (trip.solo) return this.#refreshRates(trip);
+    await this.#ledger.load(id);
+    return this.#members.claimKnown(id).catch(() => {}); // 沒有認領到，下次讀的時候再試
   }
 
   /** 把每一團換成最新的，自己分擔的金額才會對。連不上的留著上次的。 */
   async refreshOthers(openId) {
     const others = this.#trips.all().filter(trip => !trip.solo && trip.id !== openId);
     await Promise.allSettled(others.map(trip => this.refresh(trip.id)));
-  }
-
-  /** 選自己是誰。第一次進這一團就記著，之後要問私人的帳存在哪裡、要不要通知。 */
-  chooseMember(id, name) {
-    const trip = this.#trips.find(id);
-    const isFirst = !trip.me;
-    this.#trips.update({ ...trip, me: name, ...(isFirst && { first: true, local: trip.local ?? 'ask' }) });
   }
 
   finishWelcome(id) {

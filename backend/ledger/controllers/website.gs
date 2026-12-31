@@ -5,6 +5,7 @@ const SITE = 'https://kingdom84521.github.io/trip-money-helper/';
 const SITE_KEY = 'website_key'; // 通行碼。沒有通行碼的人看不到也不能記
 const PAYS = ['現金', '刷卡'];
 const ASKED = 'asked_'; // 誰記了「有人要多出」的消費，只有他可以改成沒有人要多出
+const NOBODY = '當場結清'; // 「誰先付」是這個的時候，每個人各付各的
 const EVERYONE = '大家認領'; // 「誰先付」是這個的時候，付了多少由每個人自己認領
 
 function setUpWebsite() {
@@ -37,13 +38,15 @@ function doPost(e) {
     webUndoExtra,
     webDropExtra,
     webRemoveOrder,
-    webSetStop
+    webSetStop,
+    webJoin,
+    webRename
   };
   let result;
   try {
     const request = JSON.parse(e.postData.contents);
     if (!Object.keys(allowed).includes(request.name)) throw new Error('網站的版本太舊了，請重新整理。');
-    result = { value: allowed[request.name](request.key, ...(request.args || [])) };
+    result = { value: allowed[request.name](request.key, ...withCurrentNames_(request.name, request.args || [])) };
   } catch (err) {
     console.error(err);
     result = { error: err.message };
@@ -59,7 +62,10 @@ function doGet() {
 
 function webLoad(key) {
   checkKey_(key);
-  withLock_(ledgerRefresh_);
+  withLock_(() => {
+    ledgerRefresh_();
+    settlePeople_();
+  });
   const state = webState_();
   return Object.assign(state, withPlaces_(state.plan), { rides: ledgerRides_() }); // 時刻表和地點的位置不會變，只在讀取時送
 }
@@ -77,6 +83,7 @@ function webSaveExpense(key, id, data) {
     );
     pick_(x.pay, PAYS);
     if (x.payer && !data.open) pick_(x.payer, names);
+    (data.share || []).forEach(n => pick_(n, names));
     x.share = names.filter(n => (data.share || []).includes(n));
     if (!x.share.length) throw new Error('請選誰要一起分。');
     if (Object.keys(x.extra).some(n => !x.share.includes(n))) throw new Error('多出錢的人也要在一起分的名單裡。');
@@ -97,6 +104,22 @@ function webSaveExpense(key, id, data) {
     const row = ledgerAddExpense_(x);
     if (x.flag) PropertiesService.getScriptProperties().setProperty(askedKey_(x), cleanText_(data.by, 40));
     return { each: each, more: more, row: row, open: x.payer === EVERYONE || x.flag }; // each 是沒有多出的人要分擔多少，more 是多出的人再加多少
+  });
+}
+
+// 自己加入這一團，或是認領名單上的名字
+function webJoin(key, id, data) {
+  return webWrite_(key, id, () => {
+    const person = join_(data);
+    return { tag: person.tag, name: person.name };
+  });
+}
+
+// 改自己的名字，以前記過的也一起改。member 是只有自己的手機知道的 id
+function webRename(key, id, member, name) {
+  return webWrite_(key, id, () => {
+    const person = rename_(member, name);
+    return { tag: person.tag, name: person.name };
   });
 }
 

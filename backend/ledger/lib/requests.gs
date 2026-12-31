@@ -19,6 +19,7 @@ function withLock_(work) {
 function webWrite_(key, id, work) {
   checkKey_(key);
   return withLock_(() => {
+    settlePeople_();
     const cache = CacheService.getScriptCache();
     const cacheKey = 'done_' + String(id).slice(0, 60);
     const done = cache.get(cacheKey);

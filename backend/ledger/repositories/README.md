@@ -6,6 +6,8 @@
   ledgerSetUp_()              第一次設定
   ledgerRefresh_()            網站讀取之前先做的事，例如補上缺的匯率
   ledgerMembers_()            所有人的名字，順序固定。空著的位置回傳空字串
+  ledgerAddMember_(name)      把名字加進名單的空位，滿了就丟出錯誤
+  ledgerRenameMember_(slot, old, now)   改名單上第 slot 個人的名字，以前記過的也一起改。改到一半重來也要對
   ledgerOptions_()            { types, methods, currencies }
   ledgerRates_()              { rates, rateNames }
   ledgerRate_(x)              這筆消費會用的匯率，查不到就回傳 0

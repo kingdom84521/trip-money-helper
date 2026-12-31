@@ -45,10 +45,6 @@ export class TripController {
     return this.#trips.refreshOthers(openId);
   }
 
-  chooseMember(id, name) {
-    return this.#trips.chooseMember(id, name);
-  }
-
   finishWelcome(id) {
     return this.#trips.finishWelcome(id);
   }

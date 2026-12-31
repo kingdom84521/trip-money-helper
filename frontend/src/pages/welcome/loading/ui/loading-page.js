@@ -3,15 +3,15 @@ import { api } from '../../../../shared/api/index.js';
 import { APP_NAME } from '../../../../shared/config/index.js';
 import { button, muted, pageHeader } from '../../../../shared/ui/index.js';
 
-/** params：id 是還沒讀過資料的團；link 是別人分享的網址，要先加入。 */
+/** params：id 是還沒讀過資料的團；只有 link 就是別人分享的網址，要先加入。 */
 async function load(page) {
-  const { id, link, landing, slot } = page.params;
+  const { id, link, landing } = page.params;
   let trip = { id };
   const isDone = await page.run(async () => {
-    if (link) trip = await api.trips.join(link);
-    else await api.trips.refresh(id);
+    if (id) await api.trips.refresh(id);
+    else trip = await api.trips.join(link);
   });
-  if (isDone) openTrip(page, trip.id, { landing, slot: slot ?? api.trips.parseLink(link || '')?.slot });
+  if (isDone) openTrip(page, trip.id, { landing, link });
 }
 
 /** 第一次打開這一團，手機裡還沒有資料。 */

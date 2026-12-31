@@ -14,14 +14,13 @@ export class FakeServices {
     this.calls = []; // 送到一起的團的每一次呼叫
     this.unknown = [];
     this.isOffline = false;
+    this.isLegacyLedger = false; // 試算表貼的是還沒有名單的舊程式
     this.commits = [{ commit: { author: { email: CONTRIBUTOR }, message: 'x' } }];
   }
 
   /** 開一趟一起的旅行，回傳加入用的 { id, key }。 */
   openLedger(id, names) {
-    const ledger = fakeAppsScript([this.quote]);
-    const setting = ledger.sheet('分帳設定');
-    names.forEach((name, index) => setting.getRange(index + 2, 1).setValue(name));
+    const ledger = fakeAppsScript([this.quote], { names });
     this.ledgers.set(id, ledger);
     return { id, key: ledger.key, ledger };
   }
@@ -53,6 +52,8 @@ export class FakeServices {
     const ledger = this.ledgers.get(id);
     if (!ledger) return { status: 200, json: { error: '網址不對。' } };
     this.calls.push(JSON.parse(body));
-    return { status: 200, json: JSON.parse(JSON.stringify(ledger.context.doPost({ postData: { contents: body } }))) };
+    const answer = JSON.parse(JSON.stringify(ledger.context.doPost({ postData: { contents: body } })));
+    if (this.isLegacyLedger) [answer.value, answer.value?.state].filter(Boolean).forEach(state => delete state.people);
+    return { status: 200, json: answer };
   }
 }

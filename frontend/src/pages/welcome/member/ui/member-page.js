@@ -1,32 +1,66 @@
-import { chooseMember, continueOpening } from '../../../../features/open-trip/index.js';
+import { continueOpening, keepAddress } from '../../../../features/open-trip/index.js';
 import { currentTrip } from '../../../../entities/trip/index.js';
+import { api } from '../../../../shared/api/index.js';
 import { h } from '../../../../shared/lib/index.js';
-import { button, highlightBox, pageHeader } from '../../../../shared/ui/index.js';
+import { box, button, heading, highlightBox, pageHeader, textField } from '../../../../shared/ui/index.js';
 
-async function confirm(page) {
-  chooseMember(page.state.name);
+const canJoinByName = () => api.members.canJoinByName(currentTrip.id);
+
+async function enter(page, work) {
+  const isDone = await page.run(work);
+  if (!isDone) return;
+  keepAddress();
   await page.run(() => continueOpening(page));
 }
 
+/** 確定是這個人：換手機帶過來的、名單上的，或是舊的程式只有名字。 */
+const confirm = page =>
+  enter(page, async () => {
+    const { picked } = page.state;
+    if (picked.member) api.members.adopt(currentTrip.id, picked);
+    else if (picked.tag) await api.members.claim(currentTrip.id, picked.tag);
+    else api.members.choose(currentTrip.id, picked.name);
+  });
+
 const confirmBox = page =>
   highlightBox(
-    h('p', {}, `你是${page.state.name}嗎？選了就不能換。`),
+    h('p', {}, `你是${page.state.picked.name}嗎？${canJoinByName() ? '' : '選了就不能換。'}`),
     h(
       'div',
       { class: 'pair' },
-      button('不是', () => page.set({ name: '' }), { disabled: page.isBusy }),
+      button('不是', () => page.set({ picked: null }), { disabled: page.isBusy }),
       button('是我', () => confirm(page), { kind: 'solid', disabled: page.isBusy })
     )
   );
 
-/** 第一次進一起的團，選自己是誰。不能換成另一個人，因為那個人可能已經在用自己的手機記了。 */
+const choices = (page, people) =>
+  people.map(person => button(person.name, () => page.set({ picked: person }), { kind: 'choice', disabled: page.isBusy }));
+
+function joinForm(page) {
+  const people = api.members.unclaimed(currentTrip.id);
+  const join = () => enter(page, () => api.members.join(currentTrip.id, page.state.name));
+  return [
+    textField('你的名字', { id: 'name', value: page.state.name, maxlength: '20', onType: name => page.type({ name }) }),
+    button('加入', join, { kind: 'go', disabled: page.isBusy }),
+    people.length > 0 && box(heading('已經在名單上'), choices(page, people))
+  ];
+}
+
+const oldChoices = page =>
+  choices(
+    page,
+    currentTrip.context.members.map(name => ({ name }))
+  );
+
+/** 第一次進一起的團，自己取名字，或是從名單上選自己。params 的 candidate 是舊手機的網址說的那個人。 */
 export const memberPage = {
   name: 'member',
-  start: () => ({ name: '' }),
-  render: page => ({
-    header: pageHeader(page, '你是誰？', { onBack: () => page.reset('trips') }),
-    main: page.state.name
-      ? confirmBox(page)
-      : currentTrip.context.members.map(name => button(name, () => page.set({ name }), { kind: 'choice' }))
-  })
+  start: ({ candidate = null } = {}) => ({ name: '', picked: candidate }),
+  render(page) {
+    const form = canJoinByName() ? joinForm : oldChoices;
+    return {
+      header: pageHeader(page, canJoinByName() ? '你叫什麼名字？' : '你是誰？', { onBack: () => page.reset('trips') }),
+      main: page.state.picked ? confirmBox(page) : form(page)
+    };
+  }
 };

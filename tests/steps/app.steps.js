@@ -40,9 +40,10 @@ Given('「大阪」有 {string}，我是 {string}', async function (names, me) {
 });
 
 async function joinAs(phone, { id, key }, me) {
-  const { trips, preferences } = phone.api;
+  const { trips, members, preferences } = phone.api;
   await trips.join(`https://example.com/?s=${id}&k=${key}`);
-  trips.chooseMember(id, me);
+  members.choose(id, me);
+  await trips.refresh(id); // 選過的人會自動認領那個名字
   trips.finishWelcome(id);
   trips.setLocal(id, true);
   preferences.markIntroduced();
@@ -131,6 +132,12 @@ When('{string} 用自己的手機打開', async function (name) {
   const phone = createPhone(this.services, localTime(this));
   await joinAs(phone, this.link, name);
   await openApp(this, name, { seed: seedOf(phone), address: `?s=${LEDGER_ID}&k=${this.link.key}` });
+});
+
+When('{string} 用另一支手機打開', async function (name) {
+  const phone = createPhone(this.services, localTime(this));
+  await joinAs(phone, this.link, name);
+  await openApp(this, '另一支手機', { seed: seedOf(phone), address: `?s=${LEDGER_ID}&k=${this.link.key}` });
 });
 
 When('換回 {string} 的手機', async function (name) {

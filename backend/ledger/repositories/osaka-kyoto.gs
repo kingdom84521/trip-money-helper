@@ -12,7 +12,6 @@ const LEDGER = {
   STOP: 32, // 消費紀錄的「哪一站」
   METHOD: 12, // 還錢紀錄的「怎麼給」
   ITEMS: 13, // 還錢紀錄的「結哪幾筆」
-  NOBODY: '當場結清',
   TYPES: ['餐飲', '交通', '門票活動', '購物', '住宿', '機票', '其他'],
   METHODS: ['現金', '銀行轉帳', 'LINE Pay', '街口支付'],
   CURRENCIES: [
@@ -30,6 +29,38 @@ function ledgerMembers_() {
     .getRange(SETTLE.FIRST_ROW, SETTLE.NAME, MEMBER_COUNT, 1)
     .getValues()
     .map(v => String(v[0]));
+}
+
+function ledgerAddMember_(name) {
+  const slot = ledgerMembers_().indexOf('');
+  if (slot < 0) throw new Error('這一團最多 ' + MEMBER_COUNT + ' 個人，已經滿了。');
+  memberCell_(slot).setValue("'" + name);
+  SpreadsheetApp.flush();
+}
+
+// 名字用在「誰先付」、「誰付」、「誰給」和「給誰」。誰要一起分是照位置打勾的，不用改
+function ledgerRenameMember_(slot, old, now) {
+  const book = SpreadsheetApp.getActive();
+  memberCell_(slot).setValue("'" + now); // 選單的選項是名單，要先改
+  [
+    [EXPENSE.SHEET, EXPENSE.FIRST_ROW, EXPENSE.PAYER],
+    [PAID.SHEET, PAID.FIRST_ROW, PAID.NAME],
+    [REPAY.SHEET, REPAY.FIRST_ROW, REPAY.FROM],
+    [REPAY.SHEET, REPAY.FIRST_ROW, REPAY.TO]
+  ].forEach(([title, firstRow, column]) => {
+    const sheet = book.getSheetByName(title);
+    sheet
+      .getRange(firstRow, column, sheet.getMaxRows() - firstRow + 1, 1)
+      .getValues()
+      .forEach(([v], i) => {
+        if (String(v) === old) sheet.getRange(firstRow + i, column).setValue("'" + now);
+      });
+  });
+  SpreadsheetApp.flush();
+}
+
+function memberCell_(slot) {
+  return settleSheet_().getRange(SETTLE.FIRST_ROW + slot, SETTLE.NAME);
 }
 
 function ledgerOptions_() {
@@ -74,7 +105,7 @@ function expenseRow_(sheet, x) {
       [EXPENSE.AMOUNT, x.amount],
       [EXPENSE.CURRENCY, x.currency],
       [EXPENSE.PAY, x.pay],
-      [EXPENSE.PAYER, x.payer || LEDGER.NOBODY]
+      [EXPENSE.PAYER, x.payer || NOBODY]
     ].concat(extraCells_(x).map((v, i) => [EXPENSE.EXTRA + i, v]))
   );
 }
@@ -92,7 +123,7 @@ function ledgerAddExpense_(x) {
   sheet.getRange(row, EXPENSE.DATE, 1, 6).setValues([[x.date, "'" + x.item, x.type, x.amount, x.currency, x.pay]]);
   sheet
     .getRange(row, EXPENSE.PAYER, 1, 1 + MEMBER_COUNT)
-    .setValues([[x.payer || LEDGER.NOBODY].concat(ledgerMembers_().map(n => x.share.includes(n)))]);
+    .setValues([[x.payer || NOBODY].concat(ledgerMembers_().map(n => x.share.includes(n)))]);
   sheet.getRange(row, EXPENSE.EXTRA, 1, MEMBER_COUNT * 2).setValues([extraCells_(x)]);
   sheet.getRange(row, LEDGER.FLAG).setValue(x.flag);
   sheet.getRange(row, LEDGER.STOP).setValue(x.stop && "'" + x.stop);

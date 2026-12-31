@@ -12,7 +12,7 @@ async function join(page) {
   const isDone = await page.run(async () => {
     trip = await api.trips.join(page.state.link);
   });
-  if (isDone) openTrip(page, trip.id);
+  if (isDone) openTrip(page, trip.id, { link: page.state.link });
 }
 
 async function onFound(page, text) {

@@ -11,6 +11,7 @@ function webState_() {
     {
       title: SpreadsheetApp.getActive().getName(),
       names: ledgerMembers_().filter(Boolean),
+      people: publicPeople_(),
       debts: ledgerDebts_(),
       orders: orders,
       // 「我的花費」用這個知道自己付了多少、分擔多少。open 是 true 代表還沒分攤

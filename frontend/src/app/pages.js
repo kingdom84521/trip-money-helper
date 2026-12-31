@@ -14,6 +14,8 @@ import { purchasesPage } from '../pages/purchases/purchases/index.js';
 import { shippingEditPage } from '../pages/purchases/shipping-edit/index.js';
 import { shippingPage } from '../pages/purchases/shipping/index.js';
 import { installPage } from '../pages/settings/install/index.js';
+import { movePhonePage } from '../pages/settings/move-phone/index.js';
+import { myNamePage } from '../pages/settings/my-name/index.js';
 import { mySheetPage } from '../pages/settings/my-sheet/index.js';
 import { noticePage } from '../pages/settings/notice/index.js';
 import { settingsPage } from '../pages/settings/settings/index.js';
@@ -62,6 +64,8 @@ export const pages = [
   settingsPage,
   shareTripPage,
   noticePage,
+  myNamePage,
+  movePhonePage,
   mySheetPage,
   installPage,
   skillsPage

@@ -18,7 +18,6 @@ const BOOK = {
   OWN_PLAN: '行程',
   RIDES: '時刻表',
   RESULT: '分帳結果',
-  NOBODY: '當場結清',
   LISTS: { MEMBER: '成員', TYPE: '消費類別', METHOD: '還錢方式', NAME: '設定', VALUE: '內容', ABOUT: '說明' },
   ROWS: 1000,
   TEMPLATE: 'templates/new-trip.json'
@@ -204,7 +203,7 @@ function setting_() {
   const members = list(BOOK.LISTS.MEMBER);
   while (members.length && !members[members.length - 1]) members.pop();
   members.filter(Boolean).forEach((n, i, all) => {
-    if (n.includes('、') || n === BOOK.NOBODY || n === EVERYONE) throw new Error('「' + n + '」不能當作名字，請換一個寫法。');
+    if (n.includes('、') || n === NOBODY || n === EVERYONE) throw new Error('「' + n + '」不能當作名字，請換一個寫法。');
     if (all.indexOf(n) !== i) throw new Error('有兩個人都叫「' + n + '」，請改成分得出來的名字。');
   });
   return {
@@ -360,7 +359,7 @@ function balance_() {
         !agreed ||
         !share.length ||
         share.some(n => !people[n]) ||
-        (payer !== BOOK.NOBODY && payer !== EVERYONE && !people[payer])
+        (payer !== NOBODY && payer !== EVERYONE && !people[payer])
       )
         return skipped.push(BOOK.EXPENSE + ' 第 ' + r.row + ' 列');
       const o = orders[r.row],
@@ -383,14 +382,14 @@ function balance_() {
       share.forEach(n => {
         const p = people[n];
         p.share += m.home * part(n);
-        if (payer === BOOK.NOBODY) {
+        if (payer === NOBODY) {
           p.paid += m.home * part(n);
           return;
         }
         p.home -= m.home * part(n);
         p.there -= m.there * part(n);
       });
-      if (payer === BOOK.NOBODY) return;
+      if (payer === NOBODY) return;
       (payer === EVERYONE ? o.payments.map(p => [p.name, inOrder_(o, p) / o.amount]) : [[payer, 1]]).forEach(([n, part]) => {
         people[n].paid += m.home * part;
         people[n].home += m.home * part;
@@ -550,7 +549,7 @@ function ledgerAddExpense_(x) {
     付款方式: x.pay,
     匯率: found ? found.rate : '',
     匯率來源: found ? found.source : '',
-    誰先付: x.payer || BOOK.NOBODY,
+    誰先付: x.payer || NOBODY,
     誰要一起分: x.share.join('、'),
     誰多出多少: writeExtra_(x),
     有人要多出: x.flag,
@@ -687,7 +686,7 @@ function ledgerRemoveExpense_(x) {
     金額: x.amount,
     幣別: x.currency,
     付款方式: x.pay,
-    誰先付: x.payer || BOOK.NOBODY,
+    誰先付: x.payer || NOBODY,
     誰多出多少: writeExtra_(x)
   });
 }
@@ -798,28 +797,52 @@ function onEdit(e) {
 function renameMember_(e) {
   if (!e.oldValue || !e.value || e.oldValue === e.value) return;
   if (e.range.getRow() < 2 || e.range.getColumn() !== position_(e.range.getSheet(), BOOK.LISTS.MEMBER)) return;
-  const old = String(e.oldValue).trim(),
-    now = String(e.value).trim();
-  const replace = (name, header) => {
-    const sheet = sheet_(name);
-    const height = sheet.getLastRow() - 1;
-    if (height < 1) return;
-    const range = sheet.getRange(2, position_(sheet, header), height, 1);
-    range.setValues(
-      range.getValues().map(([v]) => [
-        String(v)
-          .split('、')
-          .map(n => (n.trim() === old ? now : n.trim().startsWith(old + ' ') ? now + n.trim().slice(old.length) : n))
-          .join('、')
-      ])
-    );
+  renameInRecords_(String(e.oldValue).trim(), String(e.value).trim());
+}
+
+function renameInRecords_(old, now) {
+  const inList = n => (n.trim() === old ? now : n);
+  const inExtra = part => {
+    const name = Object.keys(readExtra_(part) || {})[0];
+    return name === old ? now + part.trim().slice(old.length) : part;
   };
-  replace(BOOK.EXPENSE, '誰先付');
-  replace(BOOK.EXPENSE, '誰要一起分');
-  replace(BOOK.EXPENSE, '誰多出多少');
-  replace(BOOK.PAID, '誰付');
-  replace(BOOK.REPAY, '誰給');
-  replace(BOOK.REPAY, '給誰');
+  [
+    [BOOK.EXPENSE, '誰先付', inList],
+    [BOOK.EXPENSE, '誰要一起分', inList],
+    [BOOK.EXPENSE, '誰多出多少', inExtra],
+    [BOOK.PAID, '誰付', inList],
+    [BOOK.REPAY, '誰給', inList],
+    [BOOK.REPAY, '給誰', inList]
+  ].forEach(([title, header, change]) => {
+    const sheet = sheet_(title),
+      column = position_(sheet, header),
+      height = sheet.getLastRow() - 1;
+    if (height < 1) return;
+    const values = sheet.getRange(2, column, height, 1).getValues();
+    values.forEach(([v], i) => {
+      const text = String(v).split('、').map(change).join('、');
+      if (text !== String(v)) sheet.getRange(i + 2, column).setValue("'" + text);
+    });
+  });
+}
+
+function memberCell_(slot) {
+  return column_(sheet_(BOOK.SETTING), BOOK.LISTS.MEMBER).getCell(slot + 1, 1);
+}
+
+function ledgerAddMember_(name) {
+  const slot = setting_().members.length;
+  if (slot >= BOOK.ROWS - 1) throw new Error('名單滿了，請跟管理試算表的人說。');
+  memberCell_(slot).setValue("'" + name);
+  SpreadsheetApp.flush();
+  writeResult_();
+}
+
+function ledgerRenameMember_(slot, old, now) {
+  renameInRecords_(old, now);
+  memberCell_(slot).setValue("'" + now);
+  SpreadsheetApp.flush();
+  writeResult_();
 }
 
 // 在「分帳消費」改項目名稱時，把付款的訂單名稱和還錢的「結哪幾筆」一起改掉

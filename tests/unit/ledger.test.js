@@ -32,7 +32,7 @@ const fakeMixed = () => {
 const near = (a, b) => assert(Math.abs(a - b) < 0.01, a + ' 應該是 ' + b);
 
 test('空白試算表會建好六個分頁，重複執行不會再建', () => {
-  const g = fakeAppsScript(bank);
+  const g = fakeAppsScript(bank, { names: [] });
   assert.deepEqual(
     g.books.sheets.map(s => s.name),
     ['分帳設定', '分帳消費', '分帳付款', '分帳還錢', '分帳行程', '時刻表', '分帳結果']
@@ -41,7 +41,7 @@ test('空白試算表會建好六個分頁，重複執行不會再建', () => {
   assert.equal(g.books.sheets.length, 7);
   assert.equal(g.books.props.website_key, g.key);
   const s = g.post('webLoad');
-  assert.deepEqual([...s.names], ['小明', '小華']);
+  assert.deepEqual([...s.names], []);
   assert.equal(s.currencies[0].name, '日圓');
   assert.equal(s.rates['現金'], 0.2);
   assert.equal(s.rates['刷卡'], 0.198);

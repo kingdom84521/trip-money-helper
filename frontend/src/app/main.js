@@ -33,9 +33,7 @@ function findTripToOpen(query) {
   const isKnown = trips.has(id);
   const isFromIPhoneIcon = isIPhone && isInstalled && !location.hash && isKnown && (trips.find(id).solo || trips.find(id).me);
   if (isFromIPhoneIcon) return null; // iPhone 的圖示帶著那一團的網址，加入過了就先選團
-  const link = trips.parseLink(location.search);
-  if (isKnown) return { id, slot: link?.slot ?? null };
-  return link ? { link } : null;
+  return isKnown || trips.parseLink(location.search) ? { id, isKnown } : null;
 }
 
 async function openShortcut(screen, name) {
@@ -70,8 +68,8 @@ async function openByAddress(screen, query) {
   if (!target) {
     history.replaceState({ depth: 0 }, '', location.pathname);
     openFirstPage(screen);
-  } else if (target.link) screen.reset('loading', { link: location.search });
-  else await openTrip(screen, target.id, { slot: target.slot, landing: location.hash === DEBTS_HASH ? 'split' : undefined });
+  } else if (!target.isKnown) screen.reset('loading', { link: location.search });
+  else await openTrip(screen, target.id, { link: location.search, landing: location.hash === DEBTS_HASH ? 'split' : undefined });
 }
 
 /** 整頁去 Google 允許之後回來的，回傳沒有成功的原因。不是從那裡回來的就是 null。 */

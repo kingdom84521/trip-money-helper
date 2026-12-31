@@ -137,3 +137,22 @@ export function splitFingerprint(record) {
     Boolean(settled)
   ]);
 }
+
+const namesIn = (expense, nameOf) =>
+  expense && {
+    ...expense,
+    ...(expense.payer && { payer: nameOf(expense.payer) }),
+    ...(expense.by && { by: nameOf(expense.by) }),
+    ...(expense.share && { share: expense.share.map(nameOf) }),
+    ...(expense.sent && { sent: namesIn(expense.sent, nameOf) })
+  };
+
+/** 這一團有人改了名字。沒有用到那個名字就回傳原本的那一筆。 */
+export function renameInRecord(record, tripId, nameOf) {
+  const next = {
+    ...record,
+    ...(record.trip === tripId && { share: record.share.map(nameOf) }),
+    ...(record.opened?.trip === tripId && { opened: namesIn(record.opened, nameOf) })
+  };
+  return JSON.stringify(next) === JSON.stringify(record) ? record : next;
+}

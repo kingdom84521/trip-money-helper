@@ -3,10 +3,10 @@ import { test } from 'node:test';
 import { FakeServices } from '../support/fake-services.js';
 import { createPhone } from '../support/test-backend.js';
 
-/** 隨機記帳、改帳、刪帳、收退稅，並且隨機斷線。最後每一步都重按到成功，手機和團裡的帳一定要對得起來。 */
+/** 隨機記帳、改帳、刪帳、收退稅、改名字，並且隨機斷線。最後每一步都重按到成功，手機和團裡的帳一定要對得起來。 */
 const LEDGER_ID = 'AKfycb'.padEnd(72, 'x');
-const RUNS = 40;
-const STEPS = 12;
+const RUNS = Number(process.env.RUNS) || 40;
+const STEPS = Number(process.env.STEPS) || 12;
 const STORE = '松本清';
 
 /** 同一個種子每次都一樣，失敗了才能重現。 */
@@ -65,6 +65,7 @@ const ACTIONS = {
     const [shop] = refunds.shops(LEDGER_ID);
     return shop && refunds.undoReceive(LEDGER_ID, shop.key);
   },
+  rename: ({ members }, random, count) => members.canRename(LEDGER_ID) && members.rename(LEDGER_ID, `德${count}`),
   refresh: ({ trips }) => trips.refresh(LEDGER_ID)
 };
 
@@ -74,7 +75,7 @@ async function playRandomly(seed) {
   const { key, ledger } = services.openLedger(LEDGER_ID, ['阿德', '小美']);
   const { api } = createPhone(services);
   await api.trips.join(`https://example.com/?s=${LEDGER_ID}&k=${key}`);
-  api.trips.chooseMember(LEDGER_ID, '阿德');
+  api.members.choose(LEDGER_ID, '阿德');
   const network = unstable(ledger, random);
   const history = [];
   for (let count = 0; count < STEPS; count++) {
