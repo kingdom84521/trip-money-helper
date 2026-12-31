@@ -8,7 +8,7 @@ import { bundleLedger } from '../../tools/bundle-ledger.js';
 const TEMPLATE = new URL('../../frontend/public/templates/new-trip.json', import.meta.url);
 
 export function fakeAppsScript(bankRows) {
-  const books = { sheets: [], props: {}, cache: {}, fetched: [] };
+  const books = { sheets: [], props: {}, cache: {}, fetched: [], geocoded: [], map: {} };
   const day = d => d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate();
   const store = v => {
     // 試算表會把像日期的文字變成日期，單引號開頭的保持文字
@@ -30,6 +30,9 @@ export function fakeAppsScript(bankRows) {
     }
     getValue() {
       return this.getValues()[0][0];
+    }
+    getFormulas() {
+      return this.getValues().map(row => row.map(() => ''));
     }
     getDisplayValues() {
       return this.getValues().map(r => r.map(String));
@@ -137,6 +140,18 @@ export function fakeAppsScript(bankRows) {
     buffer = a => Buffer.from(a.map(x => x & 255));
   const api = {
     console: { log() {}, error() {} },
+    Maps: {
+      newGeocoder: () => ({
+        setLanguage() {
+          return this;
+        },
+        geocode: query => {
+          books.geocoded.push(query);
+          const at = books.map[query];
+          return at ? { status: 'OK', results: [{ geometry: { location: at } }] } : { status: 'ZERO_RESULTS' };
+        }
+      })
+    },
     SpreadsheetApp: { getActive: () => book, flush() {}, newDataValidation: () => rule },
     PropertiesService: {
       getScriptProperties: () => ({

@@ -3,7 +3,6 @@
 一趟旅行選一個帳本（`new-trip.gs` 或 `osaka-kyoto.gs`）。上面的 services 和 controllers 只透過這些函式讀寫，不知道試算表長什麼樣子，所以要換一種試算表，只要另外寫一個帳本。
 
 ```
-這個檔案不知道帳怎麼存。怎麼存由「ledger.gs」決定，它要提供這些函式：
   ledgerSetUp_()              第一次設定
   ledgerRefresh_()            網站讀取之前先做的事，例如補上缺的匯率
   ledgerMembers_()            所有人的名字，順序固定。空著的位置回傳空字串
@@ -34,3 +33,5 @@
                               note 備註、rain 雨天備案、map 地圖的網址、info 查班次的網址
   ledgerRides_()              時刻表：[{ date, from, to, line, type, min, times }]，沒有就回傳 []
 ```
+
+`shared/wishes.gs` 的 `ledgerWishes_()` 讀「想去的餐廳」和「想去的活動」，兩種帳本共用。

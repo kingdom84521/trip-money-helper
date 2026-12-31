@@ -87,10 +87,13 @@ export class LedgerService {
     return value;
   }
 
-  /** 時刻表只有讀取時會送，其他時候留著原本的。 */
+  /** 時刻表和每個地點的位置只有讀取時會送，其他時候留著原本的。 */
   #keep(tripId, state) {
-    const rides = state.rides || this.#trips.stateOf(tripId)?.rides || [];
-    this.#trips.saveState(tripId, { ...state, rides });
+    const kept = this.#trips.stateOf(tripId) || {};
+    const onlyWhenLoading = state.rides
+      ? {}
+      : { rides: kept.rides || [], places: kept.places || [], plan: kept.plan || state.plan };
+    this.#trips.saveState(tripId, { ...state, ...onlyWhenLoading });
     const trip = this.#trips.find(tripId);
     if (trip && trip.title !== state.title) this.#trips.update({ ...trip, title: state.title });
   }

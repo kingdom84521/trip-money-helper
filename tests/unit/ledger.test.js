@@ -282,7 +282,7 @@ test('先結特定幾筆：剛好結清、只給一部分、取消', () => {
   );
   g.spend({ amount: 3000, currency: '台幣', payer: '甲', share: all, item: '飯店', date: '2027-01-05' });
   g.spend({ amount: 1000, payer: '甲', share: all, item: '拉麵、餃子' });
-  let s = g.spend({ amount: 600, payer: '甲', share: all, item: '計程車' }).state;
+  const s = g.spend({ amount: 600, payer: '甲', share: all, item: '計程車' }).state;
   const left = (s, who) =>
     Object.fromEntries(s.owing.filter(l => l.from === who).map(l => [l.item, Math.round(l.left * 100) / 100]));
   const ref = n => s.owing.filter(l => l.from === '乙' && n.includes(l.item)).map(({ row, item, date }) => ({ row, item, date }));
@@ -558,4 +558,34 @@ test('允許通知的人會收到通知', () => {
   });
   assert.equal(g.give({ from: '小華', to: '小明', amount: 100, by: '小華' }).notice, 'sent');
   assert(g.books.fetched.includes('https://fcm.googleapis.com/fcm/send/x'));
+});
+
+test('行程和想去的清單有座標，每個地點只問一次', () => {
+  const g = fakeAppsScript(bank);
+  const day = new Date(2027, 1, 23);
+  const plan = g.sheet('分帳行程');
+  const names = plan.data[0];
+  const fill = (row, cells) =>
+    Object.entries(cells).forEach(([name, value]) => plan.getRange(row, names.indexOf(name) + 1).setValue(value));
+  fill(2, {
+    日期: day,
+    地點: '黑門市場',
+    地圖: 'https://www.google.com/maps/search/?api=1&query=%E9%BB%91%E9%96%80%E5%B8%82%E5%A0%B4+%E5%A4%A7%E9%98%AA'
+  });
+  fill(3, { 日期: day, 地點: '找不到的地方' });
+  const wishes = g.book.insertSheet('想去的餐廳');
+  [
+    ['餐廳', '城市', '地圖連結'],
+    ['一蘭', '大阪', '']
+  ].forEach((row, i) => wishes.getRange(i + 1, 1, 1, 3).setValues([row]));
+  Object.assign(g.books.map, { '黑門市場 大阪': { lat: 34.6654, lng: 135.5063 }, '一蘭 大阪': { lat: 34.6687, lng: 135.5031 } });
+  const state = g.post('webLoad');
+  assert.deepEqual({ ...state.plan[0].steps[0].position }, { lat: 34.6654, lng: 135.5063 });
+  assert.equal(state.plan[0].steps[1].position, undefined);
+  assert.deepEqual(
+    [{ ...state.places[0], position: { ...state.places[0].position } }],
+    [{ name: '一蘭', position: { lat: 34.6687, lng: 135.5031 } }]
+  );
+  g.post('webLoad');
+  assert.equal(g.books.geocoded.length, 3);
 });

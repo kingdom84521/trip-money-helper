@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 
 const ROOT = new URL('../backend/ledger/', import.meta.url);
-const SHARED_LAYERS = ['controllers', 'services', 'lib'];
+const SHARED_LAYERS = ['controllers', 'services', 'lib', 'repositories/shared'];
 
 export const LEDGERS = ['new-trip', 'osaka-kyoto'];
 

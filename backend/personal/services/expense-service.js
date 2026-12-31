@@ -78,13 +78,11 @@ export class ExpenseService {
 
   /** 只存在自己這裡。原本已經放進團裡、內容又有變的，會先拿回來。 */
   async save(record) {
-    const context = this.#contexts.of(record.trip);
-    const previous = this.#records.find(record.id);
-    const tidied = tidyRecord(record, context);
-    const mustTakeBack = previous?.opened && splitFingerprint(previous) !== splitFingerprint(tidied);
-    if (mustTakeBack) await this.#takeBack(previous);
-    const saved = this.#store(mustTakeBack ? { ...tidied, opened: null, sendId: undefined } : tidied);
-    if (saved.opened && (previous?.stop || '') !== (saved.stop || '')) await this.#moveStop(saved);
+    const tidied = tidyRecord(record, this.#contexts.of(record.trip));
+    const before = this.#records.find(record.id);
+    const kept = before ? await this.#reconcile(before, tidied) : { opened: null };
+    const saved = this.#store({ ...tidied, ...kept });
+    if (saved.opened && (before.stop || '') !== (saved.stop || '')) await this.#moveStop(saved);
     return this.#records.find(record.id);
   }
 
@@ -98,7 +96,9 @@ export class ExpenseService {
   async remove(id) {
     const record = this.#records.find(id);
     if (!record) return;
-    if (record.opened) await this.#takeBack(record);
+    if (record.sendId) await this.#share(record);
+    const { opened } = this.#records.find(id);
+    if (opened) await this.#takeBack(this.#records.find(id));
     this.#forget(record);
   }
 
@@ -151,6 +151,15 @@ export class ExpenseService {
     };
   }
 
+  /** 內容有變就從團裡拿回來。回傳還在團裡的那一筆；沒有變就跟原本的一樣。 */
+  async #reconcile(before, next) {
+    if (splitFingerprint(before) === splitFingerprint(next)) return { opened: before.opened || null, sendId: before.sendId };
+    if (before.sendId) await this.#share(before);
+    const { opened } = this.#records.find(before.id);
+    if (opened) await this.#takeBack(this.#records.find(before.id));
+    return { opened: null, sendId: undefined };
+  }
+
   #store(record) {
     const saved = this.#records.save(record);
     purchasesAfterRecord(this.#purchases.forTrip(saved.trip), saved.id, saved).forEach(purchase =>
@@ -167,7 +176,10 @@ export class ExpenseService {
     this.#account.update(account => ({ removed: [...account.removed, record.id] }));
   }
 
-  /** 放進團裡。已經收到退稅的，大家要分的金額先扣掉。 */
+  /**
+   * 放進團裡。已經收到退稅的，大家要分的金額先扣掉。
+   * sendId 是送到一半的記號：上次斷線、不知道有沒有記到的，用同一個代號再送一次，團裡只會記一次。
+   */
   async #share(record) {
     const { trip, me, money } = this.#contexts.of(record.trip);
     const isOpen = record.paid !== PaidState.FULL && !record.settled;
@@ -191,7 +203,7 @@ export class ExpenseService {
       stop: record.stop || '',
       extra: {}
     };
-    const sending = this.#records.save({ ...record, sendId: record.sendId || this.#createId() }); // 斷線重按也只會記一次
+    const sending = this.#records.save({ ...record, sendId: record.sendId || this.#createId() });
     const result = await this.#ledger.saveExpense(trip.id, sending.sendId, expense);
     const sent = !result.open && isOpen ? { ...expense, payer: me } : expense; // 填一部分，但其實付滿了
     const { sendId, ...done } = sending;

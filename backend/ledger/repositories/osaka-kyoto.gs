@@ -292,20 +292,18 @@ function ledgerPlan_() {
   if (!sheet) return [];
   const range = sheet.getRange(1, 1, sheet.getLastRow(), PLAN.WIDTH),
     links = range.getRichTextValues();
-  const rows = range
-    .getDisplayValues()
-    .map((v, i) => ({
-      time: v[0],
-      label: v[1].trim(),
-      stay: v[2],
-      way: v[3],
-      hours: v[4],
-      minutes: v[5],
-      info: link_(v[6], links[i][6]),
-      map: link_(v[7], links[i][7]),
-      note: v[8].trim(),
-      rain: v[9].trim()
-    }));
+  const rows = range.getDisplayValues().map((v, i) => ({
+    time: v[0],
+    label: v[1].trim(),
+    stay: v[2],
+    way: v[3],
+    hours: v[4],
+    minutes: v[5],
+    info: link_(v[6], links[i][6]),
+    map: link_(v[7], links[i][7]),
+    note: v[8].trim(),
+    rain: v[9].trim()
+  }));
   const bare = name => name.replace(/（[^（]*）$/, ''),
     hotels = rows.filter(r => r.stay === '逗留至該天結束').map(r => bare(r.label));
   const place = /^(.+) \((?:[^)]*(?:站|場))\)$/;

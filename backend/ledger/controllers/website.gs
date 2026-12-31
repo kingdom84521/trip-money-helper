@@ -60,7 +60,8 @@ function doGet() {
 function webLoad(key) {
   checkKey_(key);
   withLock_(ledgerRefresh_);
-  return Object.assign(webState_(), { rides: ledgerRides_() }); // 時刻表不會變，只在讀取時送
+  const state = webState_();
+  return Object.assign(state, withPlaces_(state.plan), { rides: ledgerRides_() }); // 時刻表和地點的位置不會變，只在讀取時送
 }
 
 function webSaveExpense(key, id, data) {

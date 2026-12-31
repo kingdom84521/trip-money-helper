@@ -77,7 +77,12 @@ function isPrivateRecord(record, { me, members, money }) {
 
 const tidyBought = record => (record.bought || []).map(({ id, amount }) => ({ id, amount: formatTyped(amount) }));
 
-const keepToMyself = (record, me) => ({ split: false, paid: PaidState.FULL, share: me ? [me] : record.share, bought: tidyBought(record) });
+const keepToMyself = (record, me) => ({
+  split: false,
+  paid: PaidState.FULL,
+  share: me ? [me] : record.share,
+  bought: tidyBought(record)
+});
 const shareWithOthers = (record, money) => ({ split: true, paid: paidState(record, money), bought: [] });
 
 /** 存之前整理。 */
