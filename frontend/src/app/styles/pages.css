@@ -1,0 +1,484 @@
+/* 行程 */
+.days {
+  padding: 2px 12px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(40px, 1fr);
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.days button {
+  height: 52px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--field-radius);
+  background: var(--white);
+  line-height: 1.25;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.days span {
+  font-size: 13px;
+}
+
+.days [aria-pressed='true'] {
+  border-color: var(--navy);
+  background: var(--navy);
+  color: var(--white);
+}
+
+.step {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+/* 卡片比較長的時候，打勾的那一塊跟著停在上面，到卡片底就一起捲走 */
+.tick-box {
+  position: sticky;
+  top: calc(var(--top, 190px) + 4px);
+  flex: none;
+  align-self: flex-start;
+  width: 52px;
+  height: 52px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--white);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tick-box[aria-checked='true'] {
+  background: var(--pale);
+}
+
+.point {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.point.past {
+  background: #f4f7fb;
+}
+
+.past .about {
+  color: var(--soft-ink);
+}
+
+.about {
+  text-align: left;
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.about > b {
+  font-size: 17px;
+}
+
+.about s {
+  font-weight: 500;
+}
+
+.late {
+  color: var(--danger);
+}
+
+.errand {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background-color: var(--pale);
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.errand b {
+  flex: none;
+}
+
+/* 長按的時候慢慢填滿，看得出來正在按 */
+[data-move] {
+  background-image: linear-gradient(var(--hot), var(--hot));
+  background-repeat: no-repeat;
+  background-size: 0 100%;
+  overflow: hidden;
+}
+
+[data-move] img {
+  pointer-events: none;
+}
+
+.pressing {
+  background-size: 100% 100%;
+  transition: background-size 0.4s linear 0.1s;
+}
+
+/* 花費 */
+.pie {
+  margin: 4px 0;
+  display: flex;
+  justify-content: center;
+}
+
+.pie svg {
+  width: 240px;
+  height: 240px;
+}
+
+.pie .slice {
+  stroke: var(--white);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.pie text {
+  font-size: 14px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+.pie .long {
+  font-size: 12.5px;
+}
+
+.legend {
+  width: 100%;
+  min-height: 34px;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.legend.received {
+  min-height: 44px;
+  padding-left: 20px;
+  color: var(--soft-ink);
+}
+
+.legend.received b {
+  color: var(--navy);
+}
+
+.dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+}
+
+.own {
+  background: var(--navy);
+}
+
+.proxy {
+  background: var(--proxy);
+}
+
+.keys {
+  font-size: 14px;
+  color: var(--soft-ink);
+  display: flex;
+  gap: 16px;
+}
+
+.keys > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.day-bar {
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) minmax(64px, auto);
+  align-items: center;
+  gap: 10px;
+}
+
+.day-bar b {
+  text-align: right;
+}
+
+.bars {
+  height: 14px;
+  display: flex;
+  gap: 2px;
+}
+
+.bars > span {
+  min-width: 4px;
+  border-radius: 4px;
+}
+
+/* 記帳 */
+.pay {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.pay .text {
+  height: 46px;
+  padding: 0 10px;
+  font-size: 15px;
+}
+
+.place .icon:first-child {
+  color: var(--navy);
+}
+
+/* 代購 */
+.row.wish,
+.box.wish {
+  align-self: flex-end;
+  width: calc(100% - 48px);
+}
+
+.row.wish {
+  min-height: 44px;
+  padding: 7px 12px;
+}
+
+.wish b,
+.wish h2 {
+  font-size: 15px;
+}
+
+.gone b {
+  color: #5b6b84;
+  text-decoration: line-through;
+}
+
+.thumb {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  background: var(--calm);
+  object-fit: cover;
+}
+
+.wish .thumb {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+}
+
+.shot {
+  display: block;
+  width: 96px;
+  height: 96px;
+  border-radius: var(--field-radius);
+  background: var(--calm);
+  object-fit: cover;
+}
+
+.whole {
+  width: 100%;
+  border-radius: var(--radius);
+  background: var(--calm);
+}
+
+.photos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.count {
+  display: flex;
+  gap: 8px;
+}
+
+.count .text {
+  flex: 1 1 0;
+  font-weight: 700;
+  text-align: center;
+}
+
+.count .button {
+  width: 56px;
+  height: 48px;
+  font-size: 20px;
+}
+
+.percent {
+  display: flex;
+  gap: 8px;
+}
+
+.percent .text {
+  flex: 1 1 0;
+}
+
+.percent .chips {
+  flex: none;
+  width: 200px;
+}
+
+/* 我的團 */
+.trip {
+  gap: 6px;
+}
+
+.trip b {
+  font-size: 17px;
+}
+
+.qr {
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--white);
+}
+
+.qr svg {
+  display: block;
+  width: 100%;
+  max-width: 340px;
+  margin: 0 auto;
+}
+
+.film {
+  aspect-ratio: 1;
+  border-radius: var(--radius);
+  background: var(--ink);
+  overflow: hidden;
+}
+
+.film video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.steps {
+  margin: 0;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 設定 */
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.group h2 {
+  padding-left: 4px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--soft-ink);
+}
+
+.list {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--white);
+  overflow: hidden;
+}
+
+.list > * + * {
+  border-top: 1px solid var(--hairline);
+}
+
+.setting {
+  width: 100%;
+  min-height: 54px;
+  padding: 0 16px;
+  color: inherit;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.setting .icon {
+  color: #56647b;
+}
+
+.setting-detail {
+  padding: 8px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 說明書的內容很長，所以「收起來」一直停在標題下面 */
+.skill {
+  scroll-margin: var(--top, 64px) 0 16px;
+}
+
+.fold {
+  position: sticky;
+  top: var(--top, 64px);
+  min-height: 44px;
+  background: var(--white);
+  color: var(--navy);
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.fold::before {
+  content: '';
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin: 0 3px;
+  border: solid currentColor;
+  border-width: 0 2.5px 2.5px 0;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+
+.fold[aria-expanded='true']::before {
+  transform: translateY(-2px) rotate(45deg);
+}
+
+pre {
+  margin: 0;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--paper);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* 電腦打開的時候 */
+.computer {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.computer .qr {
+  width: 280px;
+}

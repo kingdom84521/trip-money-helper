@@ -1,0 +1,10 @@
+/** build 的設定，見 frontend/.env.*。 */
+const { VITE_DEVELOPER_BUILD, VITE_ALLOW_COMPUTER, BASE_URL } = import.meta.env;
+
+export const isDeveloperBuild = VITE_DEVELOPER_BUILD === 'true';
+export const allowsComputer = VITE_ALLOW_COMPUTER === 'true';
+export const baseUrl = BASE_URL;
+export const version = __APP_VERSION__;
+
+export const APP_NAME = '旅遊錢錢助手';
+export const GUIDE_URL = 'https://github.com/kingdom84521/trip-money-helper#開始一趟新的旅行';

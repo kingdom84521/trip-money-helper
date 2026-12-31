@@ -79,7 +79,7 @@ function createTripServices(repositories, { clock, createId }) {
     photos,
     expenses,
     refunds: new RefundService({ contexts, records, expenses }),
-    purchases: new PurchaseService({ contexts, purchases, photos, account, createId }),
+    purchases: new PurchaseService({ contexts, purchases, records, photos, account, createId }),
     debts: new DebtService({ contexts, ledger, preferences, createId }),
     itinerary: new ItineraryService({ contexts, marks, clock }),
     trips: new TripService({ trips, contexts, records, purchases, marks, ledger, account, rates, createId })

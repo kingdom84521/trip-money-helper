@@ -1,0 +1,223 @@
+#app {
+  max-width: var(--page);
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 每一頁最上面的標題、分頁和總共多少錢留在原位，只有中間會捲 */
+.stuck {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-bottom: 8px;
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+header {
+  min-height: 64px;
+  padding: 10px 20px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.trip-header {
+  padding-right: 8px;
+}
+
+.trip-name {
+  min-width: 0;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  text-align: left;
+}
+
+.trip-name h1 {
+  font-size: 18px;
+}
+
+.trip-name .icon {
+  flex: none;
+  color: var(--navy);
+}
+
+.icon-button {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  color: var(--navy);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+main {
+  flex: 1;
+  padding: 8px 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+main.tight {
+  gap: 8px;
+}
+
+footer {
+  position: sticky;
+  bottom: 0;
+  padding: 12px 20px calc(16px + var(--safe-bottom));
+  border-top: 1px solid var(--border);
+  background: var(--white);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+footer > .button.button {
+  flex: 1;
+  min-width: 0;
+  min-height: 56px;
+  border-radius: var(--radius);
+}
+
+.total {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--soft-ink);
+}
+
+.total b {
+  display: block;
+  font-size: 21px;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+nav {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding: 6px 8px calc(8px + var(--safe-bottom));
+  border-top: 1px solid var(--border);
+  background: var(--white);
+  display: flex;
+  align-items: center;
+}
+
+nav button {
+  flex: 1;
+  min-height: 56px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #56647b;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+nav [aria-current] {
+  font-weight: 700;
+  color: var(--navy);
+}
+
+nav .add {
+  flex: none;
+  width: 60px;
+  height: 60px;
+  margin: 0 8px;
+  border-radius: 18px;
+  background: var(--accent);
+  color: var(--white);
+}
+
+/* 沒有網路、解除時間限制的提醒 */
+.banner {
+  margin-bottom: -8px;
+}
+
+.offline {
+  padding: 10px 20px;
+  background: var(--ink);
+  color: var(--white);
+  font-size: 15px;
+  text-align: center;
+}
+
+.developer {
+  padding: 4px 20px;
+  background: #ffe08a;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.developer button {
+  min-height: 44px;
+  padding: 0 4px;
+  font-weight: 700;
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(92px + var(--safe-bottom));
+  z-index: 5;
+  transform: translateX(-50%);
+  width: min(440px, calc(100% - 32px));
+  min-height: 52px;
+  padding: 4px 8px 4px 16px;
+  border-radius: var(--field-radius);
+  background: var(--ink);
+  color: var(--white);
+  line-height: 1.4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  animation: rise 0.2s ease-out;
+}
+
+.toast span {
+  padding: 10px 0;
+}
+
+.toast button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 12px;
+  font-weight: 700;
+  color: #ffc9b3;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 20px);
+  }
+}
+
+/* 手機橫放時太矮，上面就不留了 */
+@media (max-height: 500px) {
+  html {
+    scroll-padding: 0;
+  }
+
+  .stuck,
+  .tick-box {
+    position: static !important;
+  }
+}

@@ -28,8 +28,14 @@ export default [
   { ignores: ['node_modules', 'dist', 'frontend/public', 'backend/ledger'] },
   js.configs.recommended,
   { files: ['**/*.js'], languageOptions: { ecmaVersion: 'latest', sourceType: 'module' }, rules: cleanCode },
-  { files: ['frontend/**/*.js', 'backend/**/*.js'], languageOptions: { globals: globals.browser } },
-  { files: ['frontend/src/app/service-worker.js'], languageOptions: { globals: globals.serviceworker } },
+  {
+    files: ['frontend/**/*.js', 'backend/**/*.js'],
+    languageOptions: { globals: { ...globals.browser, __APP_VERSION__: 'readonly' } }
+  },
+  {
+    files: ['frontend/src/app/service-worker.js'],
+    languageOptions: { globals: { ...globals.serviceworker, __PRECACHE_FILES__: 'readonly' } }
+  },
   {
     files: ['tests/**/*.js', '*.config.js', 'tools/**/*.js'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },

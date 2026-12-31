@@ -34,11 +34,13 @@ export class PurchaseService {
   #purchases;
   #photos;
   #account;
+  #records;
   #createId;
 
-  constructor({ contexts, purchases, photos, account, createId }) {
+  constructor({ contexts, purchases, records, photos, account, createId }) {
     this.#contexts = contexts;
     this.#purchases = purchases;
+    this.#records = records;
     this.#photos = photos;
     this.#account = account;
     this.#createId = createId;
@@ -115,6 +117,7 @@ export class PurchaseService {
     const purchase = this.#purchases.find(id);
     if (!purchase) return;
     this.#photos.discard(photosOf(purchase));
+    this.#forgetInRecord(purchase);
     this.#purchases.remove(id);
     this.#account.update(account => ({ removed: [...account.removed, id] }));
   }
@@ -211,6 +214,12 @@ export class PurchaseService {
     const charge = account.charge > 0 ? [`代購費（${account.ruleText}）：${local(account.charge)}`] : [];
     const home = !money.isSingle && money.cashRate ? `，大約 ${money.withUnit(account.total * money.cashRate, money.home)}` : '';
     return ['幫你買的東西：', ...goods, ...shipping, ...charge, `總共 ${local(account.total)}${home}。`].join('\n');
+  }
+
+  /** 買它的那一筆帳還在，那些錢就變成自己花的。 */
+  #forgetInRecord({ id, expense }) {
+    const record = expense && this.#records.find(expense);
+    if (record?.bought) this.#records.save({ ...record, bought: record.bought.filter(item => item.id !== id) });
   }
 
   #statementLine(item, local) {

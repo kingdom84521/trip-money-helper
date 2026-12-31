@@ -61,6 +61,11 @@ When('我刪掉那筆帳', function () {
   return this.api.expenses.remove(this.record.id);
 });
 
+When('我刪掉代購 {string}', function (name) {
+  this.api.purchases.query.remove(itemNamed(this, name).id);
+  this.record = this.api.expenses.find(this.record.id);
+});
+
 Given('改版以前就記了 {string} 實際花了 {int}', function (name, spent) {
   this.api.purchases.save({ ...itemNamed(this, name), real: String(spent), realCurrency: '日圓' });
 });

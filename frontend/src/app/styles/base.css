@@ -1,0 +1,99 @@
+:root {
+  --navy: #1d3f72;
+  --navy-deep: #14305a;
+  --ink: #16233a;
+  --soft-ink: #46556e;
+  --paper: #eef2f6;
+  --white: #fff;
+  --border: #cfd8e3;
+  --field-border: #b4c0cf;
+  --hairline: #e3e9f1;
+  --pale: #eef3fa;
+  --calm: #dfe8f3;
+  --on-navy: #d5e0ef;
+  --accent: #c4491a;
+  --hot: #fbe3dc;
+  --hot-ink: #7d2408;
+  --danger: #a03010;
+  --proxy: #e8743f;
+  --radius: 14px;
+  --field-radius: 12px;
+  --page: 480px;
+  --safe-bottom: env(safe-area-inset-bottom);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-padding: calc(var(--top, 140px) + 8px) 0 100px;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    16px/1.5 -apple-system,
+    'PingFang TC',
+    'Noto Sans TC',
+    'Microsoft JhengHei',
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: 20px;
+  line-height: 1.3;
+}
+
+h2 {
+  font-size: 17px;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  font-variant-numeric: inherit;
+  color: inherit;
+}
+
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+:is(a, button, input, select):focus-visible {
+  outline: 3px solid #e0662f;
+  outline-offset: 2px;
+}
+
+/* 會按、會長按的地方不能選到文字。店名、備註、錯誤訊息這些可能要複製的還是可以選 */
+:is(button, a, label, nav, footer, .stuck, h2, .tag, .qr, .toast) {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input,
+header h1 {
+  -webkit-user-select: text;
+  user-select: text;
+}

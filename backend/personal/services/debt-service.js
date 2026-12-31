@@ -36,7 +36,7 @@ export class DebtService {
   /** 用哪一個幣別看欠款。記帳和行程一律寫當初填的幣別，不受這個影響。 */
   viewCurrency(tripId) {
     const { money } = this.#contexts.of(tripId);
-    return this.#preferences.seesInHomeCurrency('debts') ? money.home : money.local;
+    return this.#preferences.seesInHomeCurrency('debts') && money.cashRate ? money.home : money.local;
   }
 
   summary(tripId) {
