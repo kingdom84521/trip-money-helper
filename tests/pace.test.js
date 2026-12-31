@@ -1,6 +1,6 @@
 // 測行程落後時的重新排。執行：node tests/pace.test.js
 const fs = require('fs'), path = require('path'), assert = require('assert'), vm = require('vm');
-const at = vm.createContext({ parsed: () => ({}), store: { set() {} }, trip: { id: 'x' }, setInterval() {}, document: {}, data: { rides: [] } });
+const at = vm.createContext({ parsed: () => ({}), doneKey: () => '', opened: () => true, store: { set() {} }, trip: { id: 'x' }, setInterval() {}, document: {}, data: { rides: [] } });
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../pace.js'), 'utf8') + ';this.pace = pace; this.departures = departures;', at);
 const min = t => { const [h, m] = t.split(':'); return h * 60 + Number(m); }, clock = n => n === null ? '' : String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
 const steps = [

@@ -30,10 +30,6 @@ const money = (n, c) => fmt(n, c) + unit(c);
 const tiny = c => 0.5 / 10 ** digits(c); // 比這個還小就當作沒有差
 const row = list => Math.min(5, Math.max(list.length, 2)); // 名字一排放幾個
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2);
-function today() {
-  const d = new Date();
-  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-}
 const store = {
   get(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 無痕模式可能不給存，網址裡也有記 */ } }
@@ -143,7 +139,7 @@ function newSpend() { // 跟我的花費的紀錄是同一種表單，所以欄�
 // 只能記自己給出去的錢，所以給錢的人一定是自己
 function newRepay(to) {
   const first = data.debts.find(d => d.from === me);
-  return { id: newId(), amount: '', currency: seeIn(), from: me, to: to || (first && first.to) || data.names.find(n => n !== me), picks: [], method: data.methods[0], other: '', date: today() };
+  return { id: newId(), amount: '', currency: seeIn(), from: me, to: to || (first && first.to) || data.names.find(n => n !== me), picks: [], method: data.methods[0], other: '', date: today(), auto: true };
 }
 function choose(name) {
   me = name;
@@ -208,6 +204,12 @@ function offerUndo(text, undo) {
   document.body.append(h('div', { class: 'undo', role: 'status' }, h('span', {}, text), h('button', { type: 'button', onclick: () => { hideUndo(); undo(); } }, '復原')));
   undoTimer = setTimeout(hideUndo, 6000);
 }
+// 在畫面下面說一句話，幾秒後不見
+function say(text) {
+  hideUndo();
+  document.body.append(h('div', { class: 'undo', role: 'status' }, h('span', {}, text)));
+  undoTimer = setTimeout(hideUndo, 3000);
+}
 // 只有圖示的按鈕，name 給看不到畫面的人聽
 const ICONS = { share: 'M12 15V4M8 7.5 12 3.5l4 4M7 11H5.5v9.5h13V11H17' };
 function iconButton(icon, name, onclick) {
@@ -258,8 +260,8 @@ function amountBox(form, label, refresh, convert) {
     data.currencies.map(x => x.name).map(c => h('button', { type: 'button', 'aria-pressed': String(form.currency === c), onclick: () => { switchCurrency(form, c, convert); draw(true); } }, c))));
 }
 function dateField(form) {
-  const input = h('input', { id: 'date', class: 'text', type: 'date', value: form.date });
-  input.addEventListener('change', () => { form.date = input.value; });
+  const input = h('input', { id: 'date', class: 'text', type: 'date', value: form.date, max: lastDay(form) });
+  input.addEventListener('change', () => { form.date = input.value; form.auto = false; });
   return h('div', { class: 'field' }, h('label', { for: 'date' }, '哪一天'), input);
 }
 const field = (label, ...kids) => h('div', { class: 'field', role: 'group', 'aria-label': label }, h('span', {}, label), kids);
@@ -367,8 +369,7 @@ function expenseForm(f, at) {
   const item = h('input', { id: 'item', class: 'text', maxlength: '40', autocomplete: 'off', placeholder: '例如：拉麵晚餐', value: f.item });
   item.addEventListener('input', () => { f.item = item.value; refresh(); });
   const date = dateField(f);
-  let where = stopField(f);
-  date.addEventListener('change', () => { f.stop = ''; const now = stopField(f); where.replaceWith(now); where = now; refresh(); });
+  date.addEventListener('change', () => { f.stop = stopOn(f); showWhen(f); refresh(); });
   const alone = onlyMe(f, me), all = names.every(n => f.share.includes(n));
   refresh();
   return [h('section', { class: 'card' }, sum, about),
@@ -377,7 +378,7 @@ function expenseForm(f, at) {
       field('類別', chips(data.types, f.type, v => { f.type = v; }, 4)),
       h('section', { class: 'box' }, h('h2', {}, '我付了'), mine.box,
         h('div', { class: 'grid pay' },
-          field('怎麼付', chips(PAYS, f.pay, v => { f.pay = v; f.rate = 0; f.kept = null; }, 2)), date), where),
+          field('怎麼付', chips(PAYS, f.pay, v => { f.pay = v; f.rate = 0; f.kept = null; }, 2)), date), stopField(f)),
       names.length > 0 && h('section', { class: 'box' }, h('div', { class: 'line' }, h('h2', {}, '誰要一起分'),
         h('button', { type: 'button', class: 'link', onclick: () => { f.share = alone || !all ? names.slice() : [me]; draw(true); } }, alone || !all ? '所有人' : '只有我')),
         chips(names, f.share, v => { f.share = f.share.includes(v) ? f.share.filter(n => n !== v) : names.filter(n => n === v || f.share.includes(n)); }, row(names), true),
@@ -387,6 +388,7 @@ function expenseForm(f, at) {
       at.more)];
 }
 function spendView() {
+  followNow(spend);
   const total = h('div', { class: 'total', 'aria-live': 'polite' });
   return [h('header', {}, h('h1', {}, '記一筆消費'), backLink()),
     expenseForm(spend, { me, names: data.names, total }),
@@ -395,7 +397,7 @@ function spendView() {
 function saveSpend() {
   if (isPrivate(spend, me)) return saveOwn(spend);
   const s = spend, part = !s.settled && s.paid === '一部分';
-  error = !num(s.amount) ? '請先填金額。' : !s.item.trim() ? '請填買了什麼。' : !s.settled && paidByMe(s) > num(s.amount) * 1.001 ? '你付的錢超過總金額了。' : !s.date ? '請選哪一天。' : !s.share.length ? '請選誰要一起分。' : '';
+  error = !num(s.amount) ? '請先填金額。' : !s.item.trim() ? '請填買了什麼。' : !s.settled && paidByMe(s) > num(s.amount) * 1.001 ? '你付的錢超過總金額了。' : !s.date ? '請選哪一天。' : tooEarly(s) ? EARLY : !s.share.length ? '請選誰要一起分。' : '';
   if (error) { draw(true); document.querySelector('.error').scrollIntoView({ block: 'center' }); return; }
   send(async () => {
     const open = !s.settled && s.paid !== '全部';
@@ -461,12 +463,7 @@ function orderView() {
   const lines = o.open ? [] : owingOf(o).filter(l => l.from === me || l.to === me), left = lines.filter(l => l.left), giving = left.filter(l => l.from === me), people = new Set(left.map(l => l.from)).size;
   const netBox = lines.length > 0 && h('section', { class: 'box' }, lines.map(l => owedLine(l, line)));
 
-  // 在哪一站花的：付錢的人可以改，其他人只能看
-  const own = payments.length ? payments.some(p => p.name === me) : o.share.includes(me);
-  const at = { date: o.date, stop: o.stop || '' }, where = stopField(at);
-  where.querySelector('select').addEventListener('change', () => orderCall('webSetStop', at.stop, me));
-  if (busy) where.querySelector('select').disabled = true;
-  const whereBox = own ? where : o.stop && field('在哪一站花的', h('p', {}, o.stop));
+  const whereBox = o.stop && stopField(o);
 
   // 還沒有別人認領的時候，可以整筆拿回來改
   const canEdit = o.open && payments.map(p => p.name).concat(extras).every(n => n === me);
@@ -475,7 +472,7 @@ function orderView() {
     const linked = records.find(r => r.opened && r.opened.trip === trip.id && isMine(o, r.opened)) || {}; // 連在一起的退稅資料也帶回來改
     if (linked.id) forget(linked.id);
     const all = o.payments.length === 1 ? o.payments[0] : { amount: fmt(o.payments.reduce((t, p) => t + inOrder(o, p), 0), c), currency: c };
-    spend = { ...newSpend(), ...Object.fromEntries(['refund', 'store', 'tax', 'low', 'fee', 'feeUnit'].filter(k => k in linked).map(k => [k, linked[k]])), amount: typed(String(o.amount)), currency: c, item: o.item, type: o.type, pay: PAYS.includes(o.pay) ? o.pay : PAYS[0], date: o.date, stop: o.stop || '', share: o.share, flag: o.flag || extras.length > 0,
+    spend = { ...newSpend(), ...Object.fromEntries(['refund', 'store', 'tax', 'low', 'fee', 'feeUnit'].filter(k => k in linked).map(k => [k, linked[k]])), amount: typed(String(o.amount)), currency: c, item: o.item, type: o.type, pay: PAYS.includes(o.pay) ? o.pay : PAYS[0], date: o.date, auto: false, stop: o.stop || '', share: o.share, flag: o.flag || extras.length > 0,
       paid: !everyone ? '全部' : o.payments.length ? '一部分' : '還沒付', changed: everyone, settled: !everyone && o.payer !== me, mine: o.payments.length ? typed(String(all.amount)) : '', mineCurrency: o.payments.length ? all.currency : '' };
     view = 'spend';
   }) }, '改這筆');
@@ -591,7 +588,7 @@ function repayView() {
 }
 function saveRepay() {
   const r = repay, method = r.method === OTHER ? r.other.trim() : r.method;
-  error = !num(r.amount) ? '請先填金額。' : !method ? '請寫下用什麼方式給。' : !r.date ? '請選哪一天。' : '';
+  error = !num(r.amount) ? '請先填金額。' : !method ? '請寫下用什麼方式給。' : !r.date ? '請選哪一天。' : tooEarly(r) ? EARLY : '';
   if (error) { draw(true); return; }
   send(async () => {
     const items = owing().filter(l => l.from === me && l.to === r.to && r.picks.includes(lineKey(l))).map(({ row, item, date }) => ({ row, item, date }));
@@ -678,6 +675,7 @@ function seePhone() {
   return (seeing = checkPhone().then(p => { if (trip === at) { phone = p; if (view === 'mine') draw(true); } }).catch(() => {}));
 }
 function start() {
+  showDev();
   returning = lastPlace();
   if (!returning) history.replaceState({ depth: 0 }, '', location.href);
   const back = backFromGoogle(), query = new URLSearchParams(location.search), id = query.get('s');

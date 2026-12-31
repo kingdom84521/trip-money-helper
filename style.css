@@ -116,6 +116,9 @@ header .links{flex:none}
 .tabs button[aria-selected=true]{background:#fff;color:#1d3f72}
 
 .tabs button{font-size:15px;white-space:nowrap}
+/* 開發人員模式解除限制的時候，上面的那一條 */
+.dev{max-width:480px;margin:0 auto;padding:4px 20px;display:flex;align-items:center;justify-content:space-between;background:#ffe08a;font-size:14px}
+.dev button{min-height:44px;padding:0 4px;font-weight:700}
 .offline{padding:10px 20px;background:#16233a;color:#fff;font-size:15px;text-align:center}
 .done-order>span:first-child{min-width:0}
 .done-order b,.done-order .muted{display:block}

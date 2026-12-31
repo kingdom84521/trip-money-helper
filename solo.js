@@ -212,9 +212,9 @@ function groupsView() {
       s && h('span', { class: 'muted' }, (at.solo ? '只有我' : s.names.length + ' 個人') + (sum ? '，我花了 ' + sum : ''))),
       iconButton('share', '分享' + at.title, () => { sharing = at; notice = ''; into('share'); }));
   };
-  return [h('header', {}, h('h1', {}, '我的團')),
+  return [h('header', {}, h('h1', { onclick: tapDev }, '我的團')),
     h('main', {}, errorBox(), notice && h('p', { class: 'note' }, notice),
-      !connected() && !trips().length && connectBox(), trips().map(card), installButton()),
+      !connected() && !trips().length && connectBox(), trips().map(card), installButton(), devSwitch()),
     h('footer', {}, h('button', { type: 'button', class: 'half back', onclick: () => into('join') }, '加入別人的團'),
       h('button', { type: 'button', class: 'go half', onclick: openNew }, '開新的團'))];
 }
@@ -327,7 +327,7 @@ function turnShared(from, found, state) {
   const move = r => (r.trip === from.id ? { ...r, trip: found.id, at: Date.now() } : r);
   records = records.map(move); saveRecords();
   buys = buys.map(move); saveBuys();
-  done = { ...done, [found.id]: done[from.id] || {} }; store.set('split_done', JSON.stringify(done));
+  done = { ...done, [found.id]: done[from.id] || {} }; store.set(doneKey(), JSON.stringify(done));
   if ((link.files || {})[old]) {
     link.files[id] = link.files[old]; delete link.files[old];
     link.turned = { ...link.turned, [old]: id };
@@ -410,13 +410,14 @@ function soloView() {
 
 // ----- 記一筆：當下只要填金額 -----
 function newRecord() {
-  return { id: newId(), amount: '', currency: foreign(), out: foreign(), item: '', type: '', pay: PAYS[0], date: today(), rate: 0,
+  return { id: newId(), amount: '', currency: foreign(), out: foreign(), item: '', type: '', pay: PAYS[0], date: today(), auto: true, rate: 0,
     split: false, trip: trip.id, paid: '全部', mine: '', mineCurrency: '', changed: false, settled: false, share: data.names.slice(), flag: false, opened: null, stop: stopNow(),
     refund: false, store: '', tax: TAXES[0], low: '', fee: '', feeUnit: '%', customs: false };
 }
 const convertNow = r => (n, c) => byRate(n, c, r.pay);
 function quickView() {
   const r = quick;
+  followNow(r);
   const item = h('input', { id: 'item', class: 'text', maxlength: '40', autocomplete: 'off', placeholder: '可以之後再填', value: r.item });
   item.addEventListener('input', () => { r.item = item.value; });
   const mark = (text, key, on) => h('button', { type: 'button', class: 'chip name', style: 'min-height:56px', 'aria-pressed': String(r[key]), onclick: () => { on(!r[key]); draw(true); } }, text);
@@ -427,16 +428,17 @@ function quickView() {
         data.names.length > 0 && mark('要分帳', 'split', v => { r.split = v; }),
         foreign() === YEN && mark('要退稅', 'refund', v => { r.refund = v; r.type = v && !r.type && data.types.includes('購物') ? '購物' : r.type; }))),
     h('footer', {}, h('button', { type: 'button', class: 'go half', onclick: () => {
-      if (!num(r.amount)) { error = '請先填金額。'; draw(true); return; }
+      error = !num(r.amount) ? '請先填金額。' : tooEarly(r) ? EARLY : '';
+      if (error) { draw(true); return; }
       if (!r.split && r.share.length) r.share = [me];
       store1(r); renew(); if (trail.length) leave(); else solo('solo');
     } }, '記下來'))];
 }
-function store1(r) { r.item = r.item.replace(/\s+/g, ' ').trim(); r.rate = r.rate || data.rates[r.pay] || 0; delete r.kept; put(r); }
+function store1(r) { r.item = r.item.replace(/\s+/g, ' ').trim(); r.rate = r.rate || data.rates[r.pay] || 0; delete r.kept; delete r.auto; put(r); }
 
 // 在團裡記一筆消費，但是只有自己分：不送到團裡，留在我的花費
 function saveOwn(s) {
-  error = !num(s.amount) ? '請先填金額。' : !s.date ? '請選哪一天。' : '';
+  error = !num(s.amount) ? '請先填金額。' : !s.date ? '請選哪一天。' : tooEarly(s) ? EARLY : '';
   if (error) { draw(true); document.querySelector('.error').scrollIntoView({ block: 'center' }); return; }
   store1({ ...s, split: false });
   renew();
@@ -492,7 +494,7 @@ function changeTrip(r, t) { // 記錯團：整個畫面換到另一團，存了�
   trail.forEach(x => { if (x.view !== 'groups') x.view = 'solo'; }); // 進來的那一頁是另一團的，改成回到這一團的我的花費
   if (t.solo) { saveTrip(); history.replaceState(history.state, '', address()); soloRates(t); } else choose(me);
   document.title = data.title;
-  r.trip = t.id; r.rate = 0; r.kept = null; r.stop = '';
+  r.trip = t.id; r.rate = 0; r.kept = null; r.stop = stopOn(r);
   r.share = alone && me ? [me] : data.names.slice();
   if (!data.currencies.some(c => c.name === r.currency)) r.currency = foreign();
   if (!data.currencies.some(c => c.name === (r.mineCurrency || r.currency))) r.mineCurrency = '';
@@ -532,7 +534,7 @@ async function putIn(r) {
 function saveEdit(opening) {
   const r = edit, old = records.find(x => x.id === r.id);
   const need = opening && [!r.item.trim() && '請填買了什麼。', !r.type && '請選類別。', !r.settled && paidByMe(r) > num(r.amount) * 1.001 && '你付的錢超過總金額了。', !r.share.length && '請選誰要一起分。'].find(Boolean);
-  error = !num(r.amount) ? '請先填金額。' : !r.date ? '請選哪一天。' : need || '';
+  error = !num(r.amount) ? '請先填金額。' : !r.date ? '請選哪一天。' : tooEarly(r) ? EARLY : need || '';
   if (error) { draw(true); document.querySelector('.error').scrollIntoView({ block: 'center' }); return; }
   renew();
   if (!r.refund) { r.customs = false; delete r.got; }

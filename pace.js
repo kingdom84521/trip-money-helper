@@ -4,19 +4,18 @@
 //   還沒到原本要離開的時間，就不會提早離開（怕店還沒開）。
 //   可以休息的地方（rest）會先縮短，用來追回時間；其他地方照原本要待的時間。
 //   搭車一定是時刻表上的班次，挑最早到的那一班。跟原本差不到 3 分鐘就搭原本的那一班。
-let done = parsed('split_done', {}); // { 哪一團: { 日期: { 行程名稱: '09:30' } } }
+let done = parsed(doneKey(), {}); // { 哪一團: { 日期: { 行程名稱: '09:30' } } }
 let following = ''; // 正在照現在的時間重新排的那一天
-const marksOf = date => (done[trip.id] || {})[date] || {};
+const marksOf = date => (opened(date) && (done[trip.id] || {})[date]) || {}; // 還沒到那天就當作都沒有打勾
 function mark(date, name, time) {
   const all = { ...marksOf(date) };
   if (time) all[name] = time; else delete all[name];
   done = { ...done, [trip.id]: { ...done[trip.id], [date]: all } };
-  store.set('split_done', JSON.stringify(done));
+  store.set(doneKey(), JSON.stringify(done));
 }
 const toMin = t => { const m = /^(\d+):(\d+)$/.exec(t || ''); return m ? m[1] * 60 + Number(m[2]) : null; };
 const toClock = n => String(Math.floor(n / 60) % 24).padStart(2, '0') + ':' + String(Math.round(n) % 60).padStart(2, '0');
 const keyOf = s => s.key || s.name;
-const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 
 // 「9:03 07|10:00」變成 [543, 547, 600]
 const departures = text => text.split('|').flatMap(part => { const [hour, rest] = part.split(':'); return rest.split(' ').map(m => hour * 60 + Number(m)); });
@@ -46,4 +45,3 @@ function pace(date, steps, marks, now) {
     return { plan, at: here, leave, ride };
   });
 }
-setInterval(() => { if (view === 'day' && !document.hidden && !busy) draw(true); }, 60000);

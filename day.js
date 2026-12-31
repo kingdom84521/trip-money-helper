@@ -23,12 +23,19 @@ function pointsOf(date) {
 }
 const usedAt = (date, key) => entries().filter(e => e.date === date && e.stop === key);
 const buysAt = (date, key) => itemsHere().filter(b => b.date === date && b.stop === key);
-// 現在應該在哪一站：今天的行程裡，時間已經到了的最後一個點
-function stopNow() {
-  const passed = pointsOf(today()).filter(p => p.time && toMin(p.time) <= nowMin());
-  return passed.length ? passed[passed.length - 1].key : '';
+// 現在在哪一站，看打勾和現在的時間：打勾是離開那裡了，還沒打勾就是還在那裡，不管預定幾點離開。
+// 離開之後、還沒到下一站以前，算在剛離開的那一站（常常是打勾完才記帳）。整天都沒有打勾，就只看時間。
+function stopNow(date = today()) {
+  const steps = pointsOf(date), marks = marksOf(date), last = steps.reduce((n, p, i) => (marks[p.key] ? i : n), -1);
+  const ticking = last >= 0 || following === date, current = steps.findIndex((p, i) => i > last && p.kind !== 'via'), now = nowMin();
+  let at = last;
+  pace(date, steps, marks, ticking ? now : null).forEach((t, i) => {
+    const here = ticking || t.plan === null ? t.at : t.plan;
+    if (i > last && here !== null && here <= now && !(ticking && current >= 0 && i > current)) at = i;
+  });
+  return at < 0 ? '' : steps[at].key;
 }
-// 選哪一站的選單，記消費和代購共用
+// 選哪一站的選單，只有代購要用：那是先決定要去哪裡買
 function stopSelect(form, id) {
   const list = form.date ? pointsOf(form.date) : [], lost = form.stop && !list.some(p => p.key === form.stop);
   const el = h('select', { id, class: 'text', disabled: !list.length && !lost, onchange: e => { form.stop = e.target.value; } },
@@ -36,7 +43,8 @@ function stopSelect(form, id) {
   el.value = form.stop || '';
   return el;
 }
-const stopField = form => h('div', { class: 'field' }, h('label', { for: 'stop' }, '在哪一站花的'), stopSelect(form, 'stop'));
+// 記帳是自動抓的，只給看。沒有就先留一個空的位置，時間到了才放得進來（見 clock.js）
+const stopField = form => h('div', { class: 'field where', style: form.stop ? '' : 'display:none' }, h('span', {}, '在哪一站花的'), h('p', {}, form.stop || ''));
 
 const long = n => (n < 60 ? n + ' 分鐘' : Math.floor(n / 60) + ' 小時' + (n % 60 ? ' ' + n % 60 + ' 分鐘' : ''));
 // 一個點要寫的每一行：備註、待多久、怎麼去下一站
@@ -66,9 +74,9 @@ function dayView() {
       draw(true);
       scrollBy(0, top() - was); // 上面的提醒會出現或消失，手指按的這一站不要跟著跳
     };
-    // 打勾是左邊自己的一塊，右邊的卡片整張點了都是打開那一站
+    // 打勾是左邊自己的一塊，還沒到那天就不顯示。右邊的卡片整張點了都是打開那一站
     return h('div', { class: 'step' },
-      h('button', { type: 'button', role: 'checkbox', class: 'tick-box', 'aria-label': p.key + '完成了', 'aria-checked': String(Boolean(marks[p.key])), onclick: check }, h('span', { class: 'tick', 'aria-hidden': 'true' })),
+      opened(dayAt) && h('button', { type: 'button', role: 'checkbox', class: 'tick-box', 'aria-label': p.key + '完成了', 'aria-checked': String(Boolean(marks[p.key])), onclick: check }, h('span', { class: 'tick', 'aria-hidden': 'true' })),
       h('section', { class: 'box point' + (marks[p.key] ? ' past' : ''), onclick: e => { if (!e.target.closest('button')) openStop(p); } }, h('button', { type: 'button', class: 'about', onclick: () => openStop(p) },
         h('b', {}, late ? [h('s', {}, p.time), ' ', h('span', { class: 'late' }, toClock(t.at))] : p.time || '時間還沒決定'), h('b', {}, p.label),
         pointLines(p, t).map(x => h('span', {}, x)), used.length > 0 && h('span', { class: 'tag calm' }, '花了 ' + sumText(spentIn(used)))),
@@ -79,7 +87,7 @@ function dayView() {
       buys.length > 0 && h('button', { type: 'button', class: 'small', onclick: () => solo('buy') }, wait.length ? '代購預期 ' + localMoney(wait.reduce((n, b) => n + itemCost(b), 0)) : '代購都買了')),
     h('main', { class: 'tight' }, errorBox(), !steps.length && h('p', { class: 'note' }, '這天還沒有行程。'), planLink(), lateBox(steps, marks, times, live), steps.map(point),
       loose.length > 0 && [h('h2', {}, '還沒決定在哪裡買'), loose.map(buy)]),
-    h('footer', {}, h('button', { type: 'button', class: 'go half', disabled: busy, onclick: () => spendAt(live ? stopNow() : '') }, '記一筆'))];
+    opened(dayAt) && h('footer', {}, h('button', { type: 'button', class: 'go half', disabled: busy, onclick: () => (dayAt === today() ? spendNow() : spendAt(dayAt, stopIf(dayAt))) }, '記一筆'))]; // 還沒到那天就不能記
 }
 // 只有自己的團，行程寫在自己的試算表裡，可以直接打開來填
 function planLink() {
@@ -98,7 +106,8 @@ function lateBox(steps, marks, times, live) {
   return h('section', { class: 'box ask' }, h('p', {}, h('b', {}, steps[i].label), '還沒打勾，比預定晚了 ' + long(late) + '。'),
     h('div', { class: 'pair' }, small('早就完成了', 'small', () => mark(dayAt, steps[i].key, toClock(plain.leave))), small('照現在重新排', 'small solid', () => { following = dayAt; })));
 }
-function spendAt(stop) { quick = { ...newRecord(), date: dayAt, stop }; solo('quick'); }
+function spendNow() { quick = newRecord(); solo('quick'); }
+function spendAt(date, stop) { quick = { ...newRecord(), date, stop, auto: false }; solo('quick'); }
 function openCosts(date) { solo('solo'); const el = document.getElementById('on-' + date); if (el) el.scrollIntoView(); }
 function openDay(date) { dayAt = date; toTab('day'); }
 
@@ -120,7 +129,7 @@ function stopView() {
       (p.map || p.info) && h('div', { class: 'pair' }, out('地圖', p.map), out('查班次', p.info))),
       used.length > 0 && field('在這裡花的', used.map(e => row(e.item || '還沒填名稱', e.split ? '總共 ' + money(e.amount, e.currency) : e.pay, money(partIn(e), e.currency), () => openEntry(e)))),
       buys.length > 0 && field('要幫別人買的' + holdHint(buys), buys.map(b => [row(b.name + howMany(b), [b.who, wishText(b)].filter(Boolean).join('，'), b.none ? '都沒有賣' : (num(b.real) ? '花了 ' : '預期 ') + localMoney(itemCost(b)), pressBuy(b), thumb(b)), ...otherWishes(b)]))),
-    h('footer', {}, h('button', { type: 'button', class: 'half back', onclick: () => openBuy(null, p.key) }, '加一樣代購'), h('button', { type: 'button', class: 'go half', disabled: busy, onclick: () => spendAt(p.key) }, '記一筆'))];
+    h('footer', {}, h('button', { type: 'button', class: 'half back', onclick: () => openBuy(null, p.key) }, '加一樣代購'), opened(f.date) && h('button', { type: 'button', class: 'go half', disabled: busy, onclick: () => spendAt(f.date, p.key) }, '記一筆'))];
 }
 // 「只有我」的團：行程就寫在自己的試算表，欄位跟一起的團的「分帳行程」一樣。在試算表填的、改的、刪的，每次同步都會讀回來
 const SHEET_PLAN_PAGE = {
