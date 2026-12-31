@@ -85,8 +85,9 @@ button:disabled {
   outline-offset: 2px;
 }
 
-/* 整個 app 都不能選到文字，長按才不會跳出反白。可能要複製的才開放：輸入框、店名、備註、錯誤訊息 */
-body {
+/* 整個 app 都不能選到文字，長按才不會跳出反白。可能要複製的才開放：輸入框、店名、備註、錯誤訊息。
+   直接寫在每一個元素上，因為 Safari 不一定會照外層的設定。 */
+* {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
