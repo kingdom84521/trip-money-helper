@@ -33,9 +33,8 @@ export async function startServer(root = DIST) {
     const { pathname } = new URL(request.url, 'http://localhost');
     const name = pathname.endsWith('/') ? `${pathname}index.html` : pathname;
     try {
-      response
-        .writeHead(200, { 'Content-Type': TYPES[extname(name)] || 'application/octet-stream' })
-        .end(await readFile(folder + decodeURIComponent(name)));
+      const content = await readFile(folder + decodeURIComponent(name)); // 先讀到，才知道要不要回 404
+      response.writeHead(200, { 'Content-Type': TYPES[extname(name)] || 'application/octet-stream' }).end(content);
     } catch {
       response.writeHead(404).end();
     }
