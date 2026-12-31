@@ -277,16 +277,18 @@ function whoView() {
 }
 
 // 選好自己是誰之後：第一次進這一團，而且通知還可以打開，就先問通知，不然就看行程
-function welcome() {
-  const first = trip.first;
+async function welcome() {
+  const first = trip.first, at = trip;
   delete trip.first; saveTrip(); // 只問一次
+  if (first && phone === 'unknown' && seeing) await Promise.race([seeing, new Promise(ok => setTimeout(ok, 3000))]); // 手腳快的人選完了，瀏覽器還沒回答，等它一下
+  if (trip !== at || !['who', 'keep'].includes(view)) return; // 等的時候已經離開了
   if (first && ['ask', 'install'].includes(phone)) go('notify'); else solo('day');
 }
 function notifyView() {
   const next = text => wide(text, phone === 'install' ? 'solid' : '', () => solo('day'));
   return [h('header', {}, h('h1', {}, '收錢通知')),
     h('main', {}, errorBox(), phone === 'install' ? [installSteps(), next('繼續')]
-      : [phone === 'ask' && allowButton(() => { if (view === 'notify') solo('day'); }), phone === 'blocked' && blockedNote(), next('之後再說')])]; // 剛剛按了不允許，再問也不會跳出來
+      : [h('p', {}, '有人給你錢的時候告訴你。'), phone === 'ask' && allowButton(() => { if (view === 'notify') solo('day'); }), phone === 'blocked' && blockedNote(), next('之後再說')])]; // 剛剛按了不允許，再問也不會跳出來
 }
 
 // ----- 我：換人、收錢通知 -----
@@ -657,7 +659,7 @@ async function openTrip(which) {
   // 先用上次的資料打開畫面，再在背後換成最新的
   try { data = JSON.parse(store.get('split_state_' + trip.id)); } catch (e) { data = null; }
   const fresh = !data;
-  if (data) enter(); else go('wait');
+  if (data) { seePhone(); enter(); } else go('wait');
   try {
     await call('webLoad');
     if (trip !== which) return;
@@ -667,8 +669,13 @@ async function openTrip(which) {
     if (trip === which && (fresh || /網址/.test(e.message))) { error = e.message; view = 'wait'; draw(); }
   }
   if (!data || trip !== which) return;
-  phone = await checkPhone();
-  if (view === 'mine') draw(true);
+  await seePhone();
+}
+// 通知現在的狀態。有上次的資料就先問瀏覽器，不等試算表回來，選完名字才來得及決定要不要問通知
+let seeing = null;
+function seePhone() {
+  const at = trip;
+  return (seeing = checkPhone().then(p => { if (trip === at) { phone = p; if (view === 'mine') draw(true); } }).catch(() => {}));
 }
 function start() {
   returning = lastPlace();
