@@ -32,7 +32,8 @@ jobs:
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npm run lint
       - run: npm run test:unit
-      - run: npm run test:bdd
+      - run: npm run test:bdd -- --format pretty # 卡住的時候看得到停在哪一句
+        timeout-minutes: 8
         env:
           BROWSER: ${{ matrix.browser }}
       - if: failure()
