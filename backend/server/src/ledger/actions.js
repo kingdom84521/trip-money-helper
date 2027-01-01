@@ -6,7 +6,7 @@ const sumOf = list => list.reduce((sum, each) => sum + each, 0);
 
 /**
  * 網站可以要求後端做的每一件事。這裡檢查送來的內容，再交給帳本。
- * 每一個的第一個參數是這次的 { book, people, orders, owing, asked, notices }，後面是網站送來的。
+ * 每一個的第一個參數是這次的 { book, people, orders, owing, asked, locks, notices }，後面是網站送來的。
  */
 export const WRITES = {
   async webSaveExpense({ book, people, orders, asked }, sent) {
@@ -136,7 +136,12 @@ export const WRITES = {
   webJoin: ({ people }, data) => people.join(Object(data)),
 
   /** 改自己的名字，以前記過的也一起改。member 是只有自己的手機知道的 id。 */
-  webRename: ({ people }, member, name) => people.rename(member, name)
+  webRename: ({ people }, member, name) => people.rename(member, name),
+
+  /** 鎖定那一天的行程。secret 是開團的時候只給開團的人的通行碼。 */
+  webLockDay: ({ locks }, date, secret) => locks.lock(cleanDate(date), secret),
+
+  webUnlockDay: ({ locks }, date, secret) => locks.unlock(cleanDate(date), secret)
 };
 
 /** 誰付的錢。當場結清的，每個人都算付錢的人。 */

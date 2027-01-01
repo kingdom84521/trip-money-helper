@@ -492,3 +492,27 @@ pre {
 .notice .qr {
   width: 280px;
 }
+
+/* 鎖定行程 */
+.locked {
+  min-height: 44px;
+  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--navy);
+}
+
+.locked b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.issue {
+  padding: 10px 0;
+  border-top: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}

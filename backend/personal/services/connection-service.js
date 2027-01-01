@@ -19,7 +19,7 @@ function currencyLabels(currencies) {
 export class ConnectionService {
   #deps;
 
-  /** deps 是 { accounts, account, grants, trips, members, turning, sync, files, photos } */
+  /** deps 是 { accounts, account, grants, trips, members, turning, sync, files, photos, locks } */
   constructor(deps) {
     this.#deps = deps;
   }
@@ -50,7 +50,7 @@ export class ConnectionService {
 
   /** 「只有我」的團變成一起的團：同一份公開的試算表變成大家共用的，只有自己看得到的紀錄留在私人的那一份。 */
   async invite(tripId) {
-    const { accounts, account, grants, trips, members, turning, sync } = this.#deps;
+    const { accounts, account, grants, trips, members, turning, sync, locks } = this.#deps;
     await accounts.authorize();
     await sync.waitUntilIdle();
     const solo = trips.find(tripId);
@@ -59,6 +59,7 @@ export class ConnectionService {
     const currencies = currencyLabels(trips.currenciesOf(tripId));
     const link = await grants.createGroup({ grant, sheet: files[publicKey(solo)], currencies });
     const { id } = await trips.join(link);
+    await locks.moveTrip(tripId, id);
     await members.join(id, { name: nameFrom(name) });
     await sync.waitUntilIdle();
     turning.turn(tripId, id);

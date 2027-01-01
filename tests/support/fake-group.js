@@ -56,7 +56,8 @@ export async function openGroup({
     });
   let group = createGroup();
   const key = createId();
-  const create = () => group.create({ key, sheet: FILE, kind, grant: 'grant', prepare: preparing(kind, currencies) });
+  const owner = createId();
+  const create = () => group.create({ key, owner, sheet: FILE, kind, grant: 'grant', prepare: preparing(kind, currencies) });
   await create();
   const sheet = title => file.sheets.find(each => each.title === title) ?? null;
   const [memberSheet, firstMember] = kind === 'new-trip' ? ['分帳設定', 2] : ['分帳', 3];
@@ -75,6 +76,7 @@ export async function openGroup({
   };
   return {
     key,
+    owner,
     create,
     file,
     storage,

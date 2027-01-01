@@ -1,5 +1,5 @@
 /** 網站要的整份資料。 */
-export async function describeState({ book, people, orders, owing, asked, pushKey }) {
+export async function describeState({ book, people, orders, owing, asked, locks, pushKey }) {
   const expenses = book.expenses();
   const isWaiting = orders.waiting(expenses);
   return {
@@ -19,6 +19,7 @@ export async function describeState({ book, people, orders, owing, asked, pushKe
     repays: book.repayments(),
     plan: book.plan(),
     rides: book.rides(),
+    locks: locks.saved,
     pushKey,
     ...book.options,
     ...(await book.rates())

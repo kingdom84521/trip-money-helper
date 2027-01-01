@@ -4,8 +4,9 @@ import { currentTrip } from '../../../../entities/trip/index.js';
 import { errand } from '../../../../features/choose-wish/index.js';
 import { api, formatDuration, shortDate, toClock, weekdayOf } from '../../../../shared/api/index.js';
 import { flag, h } from '../../../../shared/lib/index.js';
-import { box, button, heading, highlightBox, linkButton, note, tag } from '../../../../shared/ui/index.js';
+import { box, button, heading, highlightBox, icon, linkButton, note, tag } from '../../../../shared/ui/index.js';
 import { tripLayout } from '../../../../widgets/trip-layout/index.js';
+import { lockBox } from './lock-box.js';
 
 /** 沒有選過哪一天，或是那一天已經不在行程裡，就看今天；不在旅行中就看第一天。 */
 function shownDate(page, days) {
@@ -26,11 +27,11 @@ function daySwitch(page, days, date) {
         {
           type: 'button',
           'aria-pressed': flag(day === date),
-          'aria-label': `${Number(day.slice(5, 7))}月${dayNumber(day)}日`,
+          'aria-label': `${Number(day.slice(5, 7))}月${dayNumber(day)}日${api.planLocks.isLocked(currentTrip.id, day) ? '，已鎖定' : ''}`,
           onclick: () => page.replace('itinerary', { date: day })
         },
         h('b', {}, isAcrossMonths ? shortDate(day) : dayNumber(day)),
-        h('span', {}, weekdayOf(day))
+        h('span', {}, weekdayOf(day), api.planLocks.isLocked(currentTrip.id, day) && icon('lock', 11))
       )
     )
   );
@@ -77,7 +78,7 @@ function stepRow(page, day, step, index) {
   return h(
     'div',
     { class: 'step' },
-    day.isOpen && tickBox(page, day, { ...step, index }),
+    day.isAssisted && tickBox(page, day, { ...step, index }),
     h(
       'section',
       { class: `box point${step.isDone ? ' past' : ''}`, onclick: event => !event.target.closest('button') && open() },
@@ -130,7 +131,7 @@ function delayBox(page, { date, delay }) {
   );
 }
 
-/** 只有自己的團，行程寫在自己的試算表裡，可以直接打開來填。 */
+/** 行程寫在試算表裡，自己開的團可以直接打開來填。 */
 function sheetLink() {
   const url = api.sheetLinks.itinerary(currentTrip.info);
   return url && linkButton('在試算表填行程', url);
@@ -139,7 +140,7 @@ function sheetLink() {
 export const itineraryPage = {
   name: 'itinerary',
   isLive: true,
-  start: ({ date = '' }) => ({ date }),
+  start: ({ date = '' }) => ({ date, isLater: false }),
   onTick: page => page.redraw(),
   render: page => {
     const { id, money } = currentTrip;
@@ -154,6 +155,7 @@ export const itineraryPage = {
       main: [
         !day.steps.length && note('這天還沒有行程。'),
         sheetLink(),
+        day.steps.length > 0 && lockBox(page, day),
         delayBox(page, day),
         day.steps.map((step, index) => stepRow(page, day, step, index)),
         day.unplaced.length > 0 && [heading('還沒決定在哪裡買'), day.unplaced.map(purchase => errandFor(page, purchase, money))]

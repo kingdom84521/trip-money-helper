@@ -41,6 +41,10 @@ export class TripController {
     return this.#trips.refresh(id);
   }
 
+  keepFresh(id) {
+    return this.#trips.keepFresh(id);
+  }
+
   refreshOthers(openId) {
     return this.#trips.refreshOthers(openId);
   }

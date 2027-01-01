@@ -80,6 +80,15 @@ export class LedgerService {
     return this.#write(tripId, 'webRename', member, name);
   }
 
+  /** owner 是開團的時候拿到的通行碼。 */
+  lockDay(tripId, date, owner) {
+    return this.#write(tripId, 'webLockDay', date, owner);
+  }
+
+  unlockDay(tripId, date, owner) {
+    return this.#write(tripId, 'webUnlockDay', date, owner);
+  }
+
   savePhone(tripId, me, subscription) {
     return this.#call(tripId, 'webSavePhone', me, subscription);
   }

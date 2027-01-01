@@ -20,6 +20,7 @@ import { SpreadsheetRepository } from './repositories/google/spreadsheet-reposit
 import { TabWriter } from './repositories/google/tab-writer.js';
 import { LedgerGateway } from './repositories/ledger-gateway.js';
 import { LocalDatabase } from './repositories/local-database.js';
+import { LockRepository } from './repositories/lock-repository.js';
 import { MarkRepository } from './repositories/mark-repository.js';
 import { PhotoRepository } from './repositories/photo-repository.js';
 import { PreferenceRepository } from './repositories/preference-repository.js';
@@ -38,6 +39,7 @@ import { ItineraryService } from './services/itinerary-service.js';
 import { LedgerService } from './services/ledger-service.js';
 import { MemberService } from './services/member-service.js';
 import { Membership } from './services/membership.js';
+import { PlanLockService } from './services/plan-lock-service.js';
 import { PhotoService } from './services/photo-service.js';
 import { PurchaseService } from './services/purchase-service.js';
 import { RefundService } from './services/refund-service.js';
@@ -69,6 +71,7 @@ function createRepositories(window, { serverUrl, now }) {
     trips: new TripRepository(database),
     records: new CollectionRepository(database, 'solo'),
     purchases: new CollectionRepository(database, 'buys'),
+    locks: new LockRepository(database),
     marks: new MarkRepository(database, () => Boolean(developer.get().on)),
     preferences: new PreferenceRepository(database),
     photos: new PhotoRepository(window.indexedDB),
@@ -85,6 +88,7 @@ function createTripServices(repositories, { clock, createId }) {
   const { account, trips, records, purchases, marks, preferences, drive, photos: photoStore, gateway, rates } = repositories;
   const contexts = new TripContexts({ trips, records, purchases });
   const ledger = new LedgerService({ gateway, trips, membership: new Membership({ trips, records }), createId });
+  const locks = new PlanLockService({ contexts, locks: repositories.locks, ledger });
   const members = new MemberService({ trips, ledger, createSecret: newSecret });
   const photos = new PhotoService({ photos: photoStore, drive, account, purchases, trips, createId, clock });
   const sharing = new ExpenseSharing({ contexts, records, ledger, createId });
@@ -93,6 +97,7 @@ function createTripServices(repositories, { clock, createId }) {
   return {
     contexts,
     ledger,
+    locks,
     members,
     photos,
     expenses,
@@ -101,7 +106,7 @@ function createTripServices(repositories, { clock, createId }) {
     buyers: new BuyerService({ contexts, purchases, goods, createId }),
     turning: new TripTurning({ trips, contexts, records, purchases, marks, account }),
     debts: new DebtService({ contexts, ledger, preferences, createId }),
-    itinerary: new ItineraryService({ contexts, marks, clock }),
+    itinerary: new ItineraryService({ contexts, locks, marks, clock }),
     trips: new TripService({ trips, contexts, records, purchases, ledger, account, rates, members, createId })
   };
 }
@@ -126,7 +131,7 @@ function createGoogleServices(repositories, { services, clock, createId, isOnlin
     clock,
     isOnline
   });
-  const { trips: library, members, turning } = services;
+  const { trips: library, members, turning, locks } = services;
   const connection = new ConnectionService({
     accounts,
     account,
@@ -136,7 +141,8 @@ function createGoogleServices(repositories, { services, clock, createId, isOnlin
     turning,
     sync,
     files,
-    photos
+    photos,
+    locks
   });
   return { accounts, sync, connection };
 }
@@ -169,6 +175,7 @@ export function createBackend({ window, serverUrl, isDeveloperBuild = false, now
     photos: services.photos,
     seats: new SeatService({ gateway: repositories.seats, database, account, now, createId: newSecret }),
     itinerary: services.itinerary,
+    planLocks: services.locks,
     sheetLinks: new SheetLinks(account),
     developer: new DeveloperService({ developer, contributors, account: accounts, isAlwaysOn: isDeveloperBuild }),
     trips: new TripController({ trips: services.trips, connection, contexts }),

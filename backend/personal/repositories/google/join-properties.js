@@ -6,17 +6,24 @@ const PARTS = [0, 1, 2, 3];
 const PART_LENGTH = 100;
 const MAX_NAME_BYTES = 110;
 
-export function joinProperties({ id, key, me, member, tag }) {
+export function joinProperties({ id, key, me, member, tag, owner }) {
   const text = `${id} ${key}`;
   if (text.length > PARTS.length * PART_LENGTH) return null;
   const fits = new TextEncoder().encode(me).length < MAX_NAME_BYTES;
   const parts = PARTS.map(part => [`join${part}`, text.slice(part * PART_LENGTH, (part + 1) * PART_LENGTH) || null]);
-  return { me: (fits && me) || null, member: member && tag ? `${member} ${tag}` : null, ...Object.fromEntries(parts) };
+  return {
+    me: (fits && me) || null,
+    member: member && tag ? `${member} ${tag}` : null,
+    owner: owner || null,
+    ...Object.fromEntries(parts)
+  };
 }
 
 export function readJoin(properties) {
   const text = PARTS.map(part => properties[`join${part}`] || '').join('');
   const [id, key] = text.split(' ');
   const [member, tag] = (properties.member || '').split(' ');
-  return key ? { id, key, me: properties.me || '', ...(tag && { member, tag }) } : null;
+  return key
+    ? { id, key, me: properties.me || '', ...(tag && { member, tag }), ...(properties.owner && { owner: properties.owner }) }
+    : null;
 }

@@ -41,17 +41,32 @@ const ROUTES = {
 
   /** 「只有我」的團變成一起的團。sheet 是開團的人自己的試算表。 */
   async 'POST /groups'(env, { grant, sheet, currencies }) {
-    const [id, key] = [createId(), createId()];
-    const details = { key, sheet: text(sheet), kind: 'new-trip', currencies, grant: await grantsOf(env).open(text(grant)) };
+    const [id, key, owner] = [createId(), createId(), createId()];
+    const details = {
+      key,
+      owner,
+      sheet: text(sheet),
+      kind: 'new-trip',
+      currencies,
+      grant: await grantsOf(env).open(text(grant))
+    };
     unwrap(await roomOf(env, id).create(details));
-    return { id, key };
+    return { id, key, owner };
   },
 
   /** 大阪那一團從 Apps Script 搬過來，代號和通行碼都不變，大家的手機就不用做任何事。 */
   async 'POST /groups/move'(env, { grant, sheet, id, key }) {
     if (!OLD_SCRIPT.test(id)) throw new RequestError(INCOMPLETE);
-    const details = { key: text(key), sheet: text(sheet), kind: 'osaka-kyoto', grant: await grantsOf(env).open(text(grant)) };
-    return unwrap(await roomOf(env, id).create(details));
+    const owner = createId();
+    const details = {
+      key: text(key),
+      owner,
+      sheet: text(sheet),
+      kind: 'osaka-kyoto',
+      grant: await grantsOf(env).open(text(grant))
+    };
+    unwrap(await roomOf(env, id).create(details));
+    return { owner };
   }
 };
 

@@ -1,5 +1,6 @@
 import { Asked } from '../ledger/asked.js';
 import { findRenamedItems, fingerprints } from '../ledger/item-renames.js';
+import { Locks } from '../ledger/locks.js';
 import { Orders } from '../ledger/orders.js';
 import { Owing } from '../ledger/owing.js';
 import { People } from '../ledger/people.js';
@@ -15,7 +16,7 @@ export class Session {
   #done;
 
   /** saved 是上次 toSave 的內容。 */
-  constructor({ workbook, book, saved = {}, push, pushKeys, createId, now }) {
+  constructor({ workbook, book, saved = {}, push, pushKeys, createId, now, isOwner = () => false }) {
     this.workbook = workbook;
     this.book = book;
     this.loadedAt = now;
@@ -24,6 +25,7 @@ export class Session {
     this.orders = new Orders(book);
     this.owing = new Owing(book, this.orders);
     this.asked = new Asked({ book, people: this.people, list: saved.asked });
+    this.locks = new Locks({ book, days: saved.locks, isOwner });
     this.phones = new Phones({ push, keys: pushKeys, list: saved.phones });
     this.notices = new Notices();
     this.#done = recentOnly(saved.done ?? {}, now);
@@ -52,6 +54,7 @@ export class Session {
     return {
       people: this.people.saved,
       asked: this.asked.saved,
+      locks: this.locks.saved,
       phones: this.phones.saved,
       items: fingerprints(this.book.expenses()),
       done: this.#done

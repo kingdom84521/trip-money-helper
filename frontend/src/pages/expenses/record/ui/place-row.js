@@ -5,6 +5,7 @@ import { h, locateOnce } from '../../../../shared/lib/index.js';
 import { icon } from '../../../../shared/ui/index.js';
 
 const NOWHERE = '不在行程裡';
+const UNPICKED = '還沒選地點'; // 沒有行程助手的日子不會自動抓，要自己選
 
 /** 打勾和時間猜的那一站有座標、但是人不在附近，就不是在那裡。沒有座標的不知道，先留著。 */
 function isElsewhere(record, date) {
@@ -27,6 +28,12 @@ export async function locatePlace(page) {
   if (page.isShown) page.touch();
 }
 
+function emptyText({ date, auto }) {
+  const { itinerary } = api;
+  const { id } = currentTrip;
+  return auto && itinerary.isPlanned(id, date) && !itinerary.isAssisted(id, date) ? UNPICKED : NOWHERE;
+}
+
 function whenText(record, nearby = []) {
   const time = record.auto && record.date === api.clock.today() ? toClock(api.clock.minutes()) : '';
   const place = nearby.find(({ key }) => key === record.stop);
@@ -41,7 +48,12 @@ export const placeRow = page =>
       'button',
       { type: 'button', class: 'row place', onclick: () => page.open('place', {}) },
       icon('pin', 22),
-      h('span', { class: 'what' }, h('b', {}, record.stop || NOWHERE), h('span', { class: 'muted' }, whenText(record, nearby))),
+      h(
+        'span',
+        { class: 'what' },
+        h('b', {}, record.stop || emptyText(record)),
+        h('span', { class: 'muted' }, whenText(record, nearby))
+      ),
       icon('next', 18)
     );
   });

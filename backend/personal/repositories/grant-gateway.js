@@ -27,7 +27,7 @@ export class GrantGateway {
     return this.#ask('/google/token', { grant });
   }
 
-  /** 把自己的一份試算表變成大家共用的。currencies 像 ['日圓（JPY）', '台幣（TWD）']。回傳 { id, key }。 */
+  /** 把自己的一份試算表變成大家共用的。currencies 像 ['日圓（JPY）', '台幣（TWD）']。回傳 { id, key, owner }。 */
   createGroup({ grant, sheet, currencies }) {
     return this.#ask('/groups', { grant, sheet, currencies });
   }

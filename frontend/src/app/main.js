@@ -5,7 +5,7 @@ import { api } from '../shared/api/index.js';
 import { allowsComputer, isDeveloperBuild } from '../shared/config/index.js';
 import { isComputer, isInstalled, isIPhone, Screen } from '../shared/lib/index.js';
 import { hideToast } from '../shared/ui/index.js';
-import { catchUp, startBackground } from './background.js';
+import { catchUp, freshen, startBackground } from './background.js';
 import { createBanner } from './banner.js';
 import { computerNotice } from './computer-notice.js';
 import { pages } from './pages.js';
@@ -54,6 +54,7 @@ function resume(screen, query) {
   if (place.trip) currentTrip.select(place.trip);
   if (!screen.resume(place.stack)) return false;
   if (currentTrip.isOpen) document.title = currentTrip.info.title;
+  freshen();
   return true;
 }
 

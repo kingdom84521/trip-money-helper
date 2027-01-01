@@ -67,6 +67,35 @@ function planTab(world) {
   return { rows: ledger.tab(title).rows, put: (row, column, value) => ledger.type(title, row, column, value) };
 }
 
+const dateOf = text => {
+  const [month, day] = text.split('/').map(Number);
+  return `2027-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+};
+
+Given(/^(\d+\/\d+) 的行程鎖定了$/, function (day) {
+  return this.draft.api.planLocks.lock(this.trip.id, dateOf(day));
+});
+
+When(/^開團的人鎖定了 (\d+\/\d+) 的行程$/, async function (day) {
+  const { ledger } = this.group;
+  await ledger.post('webLockDay', `lock ${day}`, dateOf(day), ledger.owner);
+});
+
+Given('這一團是我開的', function () {
+  const { id, owner } = this.group.ledger;
+  this.draft.setOwner(id, owner);
+});
+
+Then(/^(\d+)\/(\d+) 的日期上有鎖頭$/, async function (month, day) {
+  await this.app.getByRole('button', { name: `${month}月${day}日，已鎖定` }).waitFor();
+});
+
+When('試算表的行程把 {string} 改成 {string}', function (from, to) {
+  const { rows } = planTab(this);
+  const row = rows.find(cells => cells.includes(from));
+  row[row.indexOf(from)] = to;
+});
+
 /** 一起的團的行程，日期在試算表裡是日期，不是文字。 */
 Given('行程是', async function (table) {
   const tab = planTab(this);

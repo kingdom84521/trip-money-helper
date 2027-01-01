@@ -3,6 +3,7 @@ import { placePage } from '../pages/expenses/place/index.js';
 import { recordPage } from '../pages/expenses/record/index.js';
 import { refundPage } from '../pages/expenses/refund/index.js';
 import { itineraryPage } from '../pages/itinerary/itinerary/index.js';
+import { planCheckPage } from '../pages/itinerary/plan-check/index.js';
 import { stopPage } from '../pages/itinerary/stop/index.js';
 import { boughtPage } from '../pages/purchases/bought/index.js';
 import { buyerPage } from '../pages/purchases/buyer/index.js';
@@ -46,6 +47,7 @@ export const pages = [
   newTripPage,
   joinTripPage,
   itineraryPage,
+  planCheckPage,
   stopPage,
   expensesPage,
   recordPage,

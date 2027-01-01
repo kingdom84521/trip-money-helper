@@ -70,10 +70,10 @@ export class TripService {
     return { id, key, slot: /^\d+$/.test(slot) ? Number(slot) : null, member: KEY.test(member) ? member : '' };
   }
 
-  /** 先確定真的連得到那份試算表，才加進我的團。 */
-  async join({ id, key }) {
+  /** 先確定真的連得到那份試算表，才加進我的團。owner 是自己開的團才有。 */
+  async join({ id, key, owner }) {
     const known = this.#trips.find(id);
-    const trip = { me: '', title: '', ...known, id, key };
+    const trip = { me: '', title: '', ...known, id, key, ...(owner && { owner }) };
     const state = await this.#ledger.probe(trip);
     if (!state.names.length && !state.people)
       throw new ApiError(ErrorKind.REJECTED, '試算表還沒有填成員，請先在「分帳設定」填名字。');
@@ -136,6 +136,11 @@ export class TripService {
     if (trip.solo) return this.#refreshRates(trip);
     await this.#ledger.load(id);
     return this.#members.claimKnown(id).catch(() => {}); // 沒有認領到，下次讀的時候再試
+  }
+
+  /** 一直開著的時候也跟著更新。「只有我」的團自己會同步；還在用 Apps Script 的團比較慢，打開的時候才讀。 */
+  async keepFresh(id) {
+    if (this.#trips.stateOf(id)?.locks && !this.#trips.find(id).solo) await this.refresh(id);
   }
 
   /** 把每一團換成最新的，自己分擔的金額才會對。連不上的留著上次的。 */

@@ -38,8 +38,8 @@ export class Group {
     return this.#storage.get('group').then(Boolean);
   }
 
-  /** grant 是開團的人的授權，sheet 是哪一份試算表，prepare 看有哪些分頁，回傳要先建立的。 */
-  create({ key, sheet, kind, grant, prepare = () => [] }) {
+  /** key 給同團的人，owner 只給開團的人。grant 是他的授權，sheet 是哪一份試算表，prepare 看有哪些分頁，回傳要先建立的。 */
+  create({ key, owner, sheet, kind, grant, prepare = () => [] }) {
     return this.#inOrder(async () => {
       if (await this.exists()) throw new RequestError('這一團已經開好了。');
       const { sheets, vault, signIn } = this.#deps;
@@ -47,7 +47,7 @@ export class Group {
       const tabs = await sheets.listTabs(this.#token.value, sheet);
       const requests = prepare(tabs);
       if (requests.length) await sheets.write(this.#token.value, sheet, requests);
-      const group = { key, sheet, kind, grant: await vault.lock(grant) };
+      const group = { key, owner, sheet, kind, grant: await vault.lock(grant) };
       await this.#load(group); // 確定真的讀得懂
       await this.#storage.put('group', group);
       await this.#commit(group);
@@ -123,7 +123,8 @@ export class Group {
       push,
       pushKeys: await pushKeys(),
       createId,
-      now: now()
+      now: now(),
+      isOwner: secret => Boolean(secret) && secret === group.owner
     });
     await session.tidy();
     this.#session = session;

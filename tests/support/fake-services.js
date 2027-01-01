@@ -18,11 +18,12 @@ class SharedLedger {
   #worker;
   #file;
 
-  constructor({ worker, file, id, key }) {
+  constructor({ worker, file, id, key, owner }) {
     this.#worker = worker;
     this.#file = file;
     this.id = id;
     this.key = key;
+    this.owner = owner;
   }
 
   async post(name, ...args) {
@@ -67,10 +68,10 @@ export class FakeServices {
   /** 開一趟一起的旅行，回傳加入用的 { id, key }。 */
   async openLedger(names) {
     const file = this.google.addOthers('測試旅行');
-    const [id, key] = [GROUP_ID, createId()];
-    const { error } = await this.worker.groups.get(id).create({ key, sheet: file.id, kind: 'new-trip', grant: 'forever' });
+    const [id, key, owner] = [GROUP_ID, createId(), createId()];
+    const { error } = await this.worker.groups.get(id).create({ key, owner, sheet: file.id, kind: 'new-trip', grant: 'forever' });
     if (error) throw new Error(error);
-    const ledger = new SharedLedger({ worker: this.worker, file, id, key });
+    const ledger = new SharedLedger({ worker: this.worker, file, id, key, owner });
     names.forEach((name, i) => ledger.type(SETTING, i + 1, 0, name));
     this.ledgers.set(id, ledger);
     return { id, key, ledger };

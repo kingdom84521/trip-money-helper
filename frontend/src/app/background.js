@@ -1,7 +1,7 @@
 import { currentTrip } from '../entities/trip/index.js';
 import { watchInstall } from '../features/install-app/index.js';
 import { api } from '../shared/api/index.js';
-import { dataChanged } from '../shared/lib/index.js';
+import { dataChanged, repeat } from '../shared/lib/index.js';
 
 const SYNC_EVERY_MS = 60_000;
 const CHECK_CLOCK_MS = 1000;
@@ -16,6 +16,13 @@ function syncRegularly(screen) {
     await api.sync.syncIfChanged(openTrip());
     screen.refresh(); // 「幾分鐘前同步」也要更新
   }, SYNC_EVERY_MS);
+}
+
+/** 同團的人記的帳、鎖定的行程，最慢一分鐘看得到。回到 app 的時候也會更新。 */
+export async function freshen() {
+  if (!currentTrip.isOpen) return;
+  await api.trips.keepFresh(currentTrip.id).catch(() => {}); // 連不上就先看上次的
+  dataChanged.send();
 }
 
 /** 每秒看一次分鐘有沒有變，這樣手機睡著再打開、換時區、改時間都會馬上更新。 */
@@ -50,6 +57,7 @@ export function startBackground(screen, { replaceBanner }) {
   watchClock(screen);
   watchNetwork(replaceBanner);
   syncRegularly(screen);
+  repeat(freshen, SYNC_EVERY_MS);
 }
 
 /** 打開 app 之後在背後做的事。 */

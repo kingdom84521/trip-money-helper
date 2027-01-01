@@ -19,8 +19,8 @@ function randomFrom(seed) {
 const plain = value => JSON.parse(JSON.stringify(value));
 const round = value =>
   JSON.parse(JSON.stringify(value), (_, each) => (typeof each === 'number' ? Number(each.toPrecision(10)) : each));
-// 每個人的代號是隨機的，通知的鑰匙每一份都不一樣，地點的位置另外做
-const comparable = ({ people, pushKey, places, rides, ...state }) => round(state);
+// 每個人的代號是隨機的，通知的鑰匙每一份都不一樣，地點的位置和鎖定是新的
+const comparable = ({ people, pushKey, places, rides, locks, ...state }) => round(state);
 
 /** 隨機的內容。 */
 function createPicker(random) {

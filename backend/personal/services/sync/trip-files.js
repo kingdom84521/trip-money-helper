@@ -87,13 +87,18 @@ export class TripFiles {
     await this.#drive.reassign(file, key, old);
     const { files, folders } = this.#account.get();
     const shared = publicKey({ id: old });
-    if (files[shared]) await this.#drive.reassign(files[shared], `${key}:group`);
+    const group = `${key}:group`;
+    if (files[shared]) await this.#drive.reassign(files[shared], group);
     if (folders[old]) await this.#drive.tag(folders[old], { photos: key });
     this.#account.update(account => {
       const { [shared]: file_, ...otherFiles } = account.files;
       const { [old]: folder, ...otherFolders } = account.folders;
       const { [old]: done, ...otherTurned } = account.turned;
-      return { files: otherFiles, folders: folder ? { ...otherFolders, [key]: folder } : otherFolders, turned: otherTurned };
+      return {
+        files: file_ ? { ...otherFiles, [group]: file_ } : otherFiles,
+        folders: folder ? { ...otherFolders, [key]: folder } : otherFolders,
+        turned: otherTurned
+      };
     });
   }
 

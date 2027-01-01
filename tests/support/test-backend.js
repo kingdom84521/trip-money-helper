@@ -38,6 +38,12 @@ export function createPhone(services = new FakeServices(), start = '2027-02-23T1
     setTime: text => {
       now = Date.parse(text);
     },
+    /** 這支手機是開團的人的。 */
+    setOwner: (id, owner) => {
+      const trips = JSON.parse(window.localStorage.getItem('split_trips'));
+      const change = trip => (trip.id === id ? { ...trip, owner } : trip);
+      window.localStorage.setItem('split_trips', JSON.stringify(trips.map(change)));
+    },
     reopen: () => {
       phone.api = createBackend({ window, serverUrl: SERVER_URL, now: () => now });
       return phone.api;
