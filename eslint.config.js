@@ -25,7 +25,7 @@ const layer = (files, forbidden, message) => ({
 });
 
 export default [
-  { ignores: ['node_modules', 'dist', 'frontend/public', 'backend/ledger'] },
+  { ignores: ['node_modules', 'dist', 'frontend/public', 'backend/ledger', '**/.wrangler'] },
   js.configs.recommended,
   { files: ['**/*.js'], languageOptions: { ecmaVersion: 'latest', sourceType: 'module' }, rules: cleanCode },
   {
