@@ -22,6 +22,7 @@ import { LocalDatabase } from './repositories/local-database.js';
 import { MarkRepository } from './repositories/mark-repository.js';
 import { PhotoRepository } from './repositories/photo-repository.js';
 import { PreferenceRepository } from './repositories/preference-repository.js';
+import { SeatGateway } from './repositories/seat-gateway.js';
 import { TripRepository } from './repositories/trip-repository.js';
 import { AccountService } from './services/account-service.js';
 import { BuyerService } from './services/buyer-service.js';
@@ -38,6 +39,7 @@ import { Membership } from './services/membership.js';
 import { PhotoService } from './services/photo-service.js';
 import { PurchaseService } from './services/purchase-service.js';
 import { RefundService } from './services/refund-service.js';
+import { SeatService } from './services/seat-service.js';
 import { SheetLinks } from './services/sheet-links.js';
 import { SyncService } from './services/sync/sync-service.js';
 import { TripFiles } from './services/sync/trip-files.js';
@@ -128,7 +130,7 @@ function createGoogleServices(repositories, { services, clock, createId, isOnlin
  * 私人的後端：我的花費、代購和自己的試算表，跑在使用者的瀏覽器裡。
  * 前端只能用這裡回傳的東西，不知道資料存在哪裡。
  */
-export function createBackend({ window, isDeveloperBuild = false, now = Date.now }) {
+export function createBackend({ window, serverUrl = '', isDeveloperBuild = false, now = Date.now }) {
   const createId = () => newId(now());
   const repositories = createRepositories(window);
   const { developer, account, database, contributors, preferences, records, purchases } = repositories;
@@ -141,6 +143,7 @@ export function createBackend({ window, isDeveloperBuild = false, now = Date.now
     isOnline: () => window.navigator.onLine
   });
   const { contexts } = services;
+  const seatGateway = new SeatGateway(window.fetch.bind(window), serverUrl);
 
   return {
     clock,
@@ -150,6 +153,7 @@ export function createBackend({ window, isDeveloperBuild = false, now = Date.now
     account: accounts,
     ledger: services.ledger,
     photos: services.photos,
+    seats: new SeatService({ gateway: seatGateway, database, now, createId: newSecret }),
     itinerary: services.itinerary,
     sheetLinks: new SheetLinks(account),
     developer: new DeveloperService({ developer, contributors, account: accounts, isAlwaysOn: isDeveloperBuild }),

@@ -1,4 +1,5 @@
 import { RequestError } from './errors.js';
+export { Door } from './door.js';
 export { TripRoom } from './trip-room.js';
 
 const room = (env, id) => env.TRIPS.get(env.TRIPS.idFromName(id));
@@ -21,7 +22,14 @@ const ACTIONS = {
   join: (env, { id, key, name }) => room(env, text(id, '網址不完整。')).join(key, text(name, '請填你的名字。'))
 };
 
+async function takeSeat(request, env) {
+  const { id, isInside } = await request.json();
+  const door = env.DOOR.get(env.DOOR.idFromName('door'));
+  return { value: await door.take(text(id, '網站的版本太舊了，請重新整理。'), isInside === true) };
+}
+
 async function run(request, env) {
+  if (request.method === 'POST' && new URL(request.url).pathname === '/seats') return takeSeat(request, env);
   const action = new URL(request.url).pathname.replace('/trial/', '');
   if (request.method !== 'POST' || !Object.hasOwn(ACTIONS, action)) return { error: '沒有這個功能。', status: 404 };
   return ACTIONS[action](env, await request.json());
@@ -37,6 +45,6 @@ export default {
       if (!problem.status) console.error(problem.stack);
       return { error: problem.status ? problem.message : '後端出錯了，請再試一次。', status: problem.status || 500 };
     });
-    return Response.json(error ? { error } : { value }, { status });
+    return Response.json(error ? { error } : { value }, { status, headers: { 'Access-Control-Allow-Origin': env.SITE_ORIGIN } });
   }
 };

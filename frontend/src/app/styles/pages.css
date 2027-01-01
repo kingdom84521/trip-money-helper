@@ -472,13 +472,13 @@ pre {
   overflow-wrap: anywhere;
 }
 
-/* 電腦打開的時候 */
-.computer {
+/* 不能用的時候：電腦、人數滿了 */
+.notice {
   align-items: center;
   justify-content: center;
   text-align: center;
 }
 
-.computer .qr {
+.notice .qr {
   width: 280px;
 }

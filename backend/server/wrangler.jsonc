@@ -7,9 +7,20 @@
   "workers_dev": true,
   "assets": { "directory": "public" },
   // 每一團有自己的一個，所以一團忙不會卡到別團
-  "durable_objects": { "bindings": [{ "name": "TRIPS", "class_name": "TripRoom" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TripRoom"] }],
+  "durable_objects": {
+    "bindings": [
+      { "name": "TRIPS", "class_name": "TripRoom" },
+      { "name": "DOOR", "class_name": "Door" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["TripRoom"] },
+    { "tag": "v2", "new_sqlite_classes": ["Door"] }
+  ],
   "vars": {
+    // 最多幾個人同時使用。試算表每分鐘只能讀 300 次，一個人最多用 3 次，再留一些給開新的團
+    "SEAT_LIMIT": 80,
+    "SITE_ORIGIN": "https://kingdom84521.github.io",
     "GOOGLE_CLIENT_ID": "411746910999-23og4i0jllhbevq2rqln809s1eun5130.apps.googleusercontent.com",
     "TOKEN_URL": "https://oauth2.googleapis.com/token",
     "SHEETS_URL": "https://sheets.googleapis.com/v4/spreadsheets"

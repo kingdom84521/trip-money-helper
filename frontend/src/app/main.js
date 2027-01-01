@@ -8,6 +8,7 @@ import { catchUp, startBackground } from './background.js';
 import { createBanner } from './banner.js';
 import { computerNotice } from './computer-notice.js';
 import { pages } from './pages.js';
+import { enter, keepSeat } from './seats.js';
 import { isReload, lastPlace, watchPlace } from './resume.js';
 import './styles/index.css';
 
@@ -96,6 +97,7 @@ async function start() {
   chooseManifest();
   if (isComputer && !allowsComputer) return root.replaceChildren(computerNotice());
   if ('serviceWorker' in navigator && !isDeveloperBuild) navigator.serviceWorker.register('sw.js').catch(() => {}); // 網路不好時也打得開
+  await enter(root);
   api.adoptOldRecords();
   const screen = createScreen(root);
   const query = new URLSearchParams(location.search);
@@ -103,6 +105,7 @@ async function start() {
   if (!canResume) api.developer.hideIfOff(); // 關掉再打開的，開發人員選項要重新點
   if (!(await finishRedirect(screen)) && !(canResume && resume(screen, query))) await openByAddress(screen, query);
   watchPlace(screen);
+  keepSeat(root);
   startBackground(screen, { replaceBanner: () => screen.drawBanner() });
   return catchUp(screen);
 }

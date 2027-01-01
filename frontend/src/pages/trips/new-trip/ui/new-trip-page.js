@@ -1,7 +1,7 @@
 import { openTrip } from '../../../../features/open-trip/index.js';
 import { api } from '../../../../shared/api/index.js';
 import { baseUrl } from '../../../../shared/config/index.js';
-import { actions, button, pageHeader, selectField, textField } from '../../../../shared/ui/index.js';
+import { actions, button, note, pageHeader, selectField, textField } from '../../../../shared/ui/index.js';
 
 const YEN = '日圓（JPY）';
 const CURRENCY = /^(.+)（([A-Z]{3})）$/;
@@ -38,6 +38,7 @@ export const newTripPage = {
   render: page => ({
     header: pageHeader(page, '開新的團'),
     main: [
+      api.seats.isCrowded && note('現在使用的人很多。人數到上限的時候，你的朋友可能不能加入你的團。'),
       textField('名稱', {
         id: 'title',
         value: page.state.title,

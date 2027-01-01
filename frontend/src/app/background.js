@@ -19,11 +19,12 @@ function syncRegularly(screen) {
 
 /** 每秒看一次分鐘有沒有變，這樣手機睡著再打開、換時區、改時間都會馬上更新。 */
 function watchClock(screen) {
-  let shown = '';
+  const currentMinute = () => `${api.clock.today()} ${api.clock.minutes()}`;
+  let shown = currentMinute();
   const check = () => {
-    const now = `${api.clock.today()} ${api.clock.minutes()}`;
+    const now = currentMinute();
     if (document.hidden || screen.isBusy || now === shown) return;
-    if (shown) screen.tick();
+    screen.tick();
     shown = now;
   };
   setInterval(check, CHECK_CLOCK_MS);

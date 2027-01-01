@@ -6,7 +6,7 @@ import { muted, qrCode } from '../shared/ui/index.js';
 export const computerNotice = () =>
   h(
     'main',
-    { class: 'computer' },
+    { class: 'notice' },
     h('h1', {}, '請用手機打開'),
     h('p', {}, `${APP_NAME}只能在手機上用。用手機的相機掃這個 QR code：`),
     qrCode(location.href, '這個網站的 QR code'),

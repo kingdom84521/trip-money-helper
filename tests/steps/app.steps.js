@@ -109,7 +109,7 @@ Given('手機在 {float}, {float}，誤差 {int} 公尺', function (latitude, lo
 const openApp = async (world, name, { address = '', ...options } = {}) => {
   const app = await world.usePhone(name, { position: world.position, ...options });
   await app.goto(world.phone.url + address);
-  await app.locator('header, .computer').first().waitFor();
+  await app.locator('header, .notice').first().waitFor();
   await settle(app);
 };
 
@@ -156,6 +156,19 @@ When('用別人分享的網址打開 app', function () {
 
 When('在電腦打開 app', function () {
   return openApp(this, '電腦', { platform: 'Win32' });
+});
+
+Given('現在有 {int} 個人在用', function (count) {
+  this.services.fillSeats(count);
+});
+
+Given('後端壞掉了', function () {
+  this.services.isServerBroken = true;
+});
+
+When('回到 app', async function () {
+  await this.app.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await settle(this.app);
 });
 
 When('重新整理', async function () {

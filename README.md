@@ -186,6 +186,7 @@ backend/
     services/          做事的步驟
     domain/            規則和計算，不碰儲存和網路
     repositories/      存在哪裡：手機、Google 試算表、雲端硬碟、匯率、GitHub
+  server/              放在 Cloudflare Workers 的後端：同時使用的人數上限，以及還在試驗的一起的團
   ledger/              一起的團的後端，跑在那趟旅行的 Apps Script，同樣分 controllers、services、repositories
   common/              兩邊都會用到的：幣別、日期、數字、錯誤
 tests/
