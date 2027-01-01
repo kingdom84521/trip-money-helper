@@ -1,5 +1,6 @@
 import { createId } from '../../backend/server/src/ids.js';
 import { FakeGoogle } from './fake-google.js';
+import { FakePlaces } from './fake-places.js';
 import { FakeWorker, SERVER_URL } from './fake-worker.js';
 import { fakeAppsScript } from './fake-apps-script.js';
 
@@ -8,7 +9,7 @@ export const CONTRIBUTOR = 'danny@example.com';
 export const GROUP_ID = 'f00d'.repeat(8);
 const SCRIPT = /^https:\/\/script\.google\.com\/macros\/s\/([\w-]+)\/exec$/;
 const GROUP = /\/groups\/([\w-]{16,})$/;
-const LIMITS = { SOLO_LIMIT: 40, GROUP_LIMIT: 80 };
+const LIMITS = { SOLO_LIMIT: 40, GROUP_LIMIT: 80, PLACE_LIMIT: 100 };
 const PAGE_SIZE = 100;
 const SETTING = '分帳設定';
 
@@ -52,6 +53,7 @@ export class FakeServices {
   constructor({ rate = 0.21, spotRate = 0.215 } = {}) {
     this.google = new FakeGoogle({ email: CONTRIBUTOR });
     this.worker = new FakeWorker({ outside: (...request) => this.#outside(...request), limits: LIMITS });
+    this.places = new FakePlaces();
     this.quote = { date: '2027-02-19', cash_sell: rate, spot_sell: spotRate };
     this.ledgers = new Map();
     this.calls = []; // 送到一起的團的每一次呼叫
@@ -119,6 +121,7 @@ export class FakeServices {
   /** 手機和後端都會連到的地方。 */
   async #outside(url, method, body) {
     if (this.google.handles(url)) return this.google.handle(url, method, body);
+    if (this.places.handles(url)) return this.places.handle(url, body);
     if (url.startsWith('https://api.finmindtrade.com/')) return { status: 200, json: { data: [this.quote] } };
     if (url.startsWith('https://api.github.com/')) return { status: 200, json: this.commits.slice(0, PAGE_SIZE) };
     if (url.startsWith('https://fcm.googleapis.com/')) return { status: 200, json: {} };

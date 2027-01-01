@@ -8,12 +8,16 @@ export class PlanLockService {
   #contexts;
   #locks;
   #ledger;
+  #places;
+  #clock;
   #kept = new Map(); // 看過改了什麼，選了先不要的
 
-  constructor({ contexts, locks, ledger }) {
+  constructor({ contexts, locks, ledger, places, clock }) {
     this.#contexts = contexts;
     this.#locks = locks;
     this.#ledger = ledger;
+    this.#places = places;
+    this.#clock = clock;
   }
 
   isLocked(tripId, date) {
@@ -32,7 +36,7 @@ export class PlanLockService {
 
   /** 那一天要照哪一份行程：鎖定的那一份，沒有鎖定就是試算表現在的。 */
   dayOf(tripId, date) {
-    return this.#lockOf(tripId, date) ?? this.#currentDay(tripId, date);
+    return this.#withPositions(tripId, this.#lockOf(tripId, date) ?? this.#currentDay(tripId, date));
   }
 
   /** 鎖定之後試算表改了什麼：{ added, removed }。沒有改，或是選過先不要，就是 null。 */
@@ -50,7 +54,7 @@ export class PlanLockService {
 
   /** 鎖定之前要注意的地方：[{ label, problem }]。 */
   issues(tripId, date) {
-    return findIssues(this.#currentDay(tripId, date));
+    return findIssues(this.#withPositions(tripId, this.#currentDay(tripId, date)));
   }
 
   stepCount(tripId, date) {
@@ -61,7 +65,9 @@ export class PlanLockService {
   async lock(tripId, date) {
     const { trip } = this.#contexts.of(tripId);
     if (!trip.solo) return this.#ledger.lockDay(tripId, date, trip.owner);
-    return this.#locks.save(tripId, { ...this.#locks.of(tripId), [date]: this.#currentDay(tripId, date) });
+    this.#locks.save(tripId, { ...this.#locks.of(tripId), [date]: this.#currentDay(tripId, date) });
+    this.findPlaces(tripId).catch(() => {}); // 鎖定的是今天的話，馬上要用
+    return undefined;
   }
 
   async unlock(tripId, date) {
@@ -71,11 +77,24 @@ export class PlanLockService {
     return this.#locks.save(tripId, others);
   }
 
+  /** 去問還不知道的地點。一起的團由後端問。 */
+  async findPlaces(tripId) {
+    const { trip, state } = this.#contexts.of(tripId);
+    if (!trip.solo) return;
+    const locked = Object.values(this.#locks.of(tripId)).flatMap(day => day.steps);
+    const find = [...(state.plan || []).flatMap(day => day.steps), ...locked];
+    await this.#places.refresh({ find, locate: this.#lockOf(tripId, this.#clock.today())?.steps ?? [] });
+  }
+
   /** 「只有我」的團變成一起的團，鎖定過的那幾天也跟著鎖定。沒有成功的再鎖定一次就好。 */
   async moveTrip(from, to) {
     const days = Object.keys(this.#locks.of(from));
     this.#locks.remove(from);
     for (const date of days) await this.lock(to, date).catch(() => {});
+  }
+
+  #withPositions(tripId, day) {
+    return this.#contexts.of(tripId).trip.solo ? { ...day, steps: this.#places.describe(day.steps) } : day;
   }
 
   #isSupported(tripId) {

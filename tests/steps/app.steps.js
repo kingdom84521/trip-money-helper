@@ -145,6 +145,18 @@ Given('手機在 {float}, {float}，誤差 {int} 公尺', function (latitude, lo
   this.position = { latitude, longitude, accuracy };
 });
 
+Given('Google 地圖上有', function (table) {
+  const places = table.hashes().map(({ 地點: name, 座標: text }) => {
+    const [lat, lng] = text.split(',').map(Number);
+    return [name, { lat, lng }];
+  });
+  this.services.places.known = Object.fromEntries(places);
+});
+
+Then('還沒有問過任何地點的座標', function () {
+  assert.deepEqual(this.services.places.located, []);
+});
+
 // ---------- 打開 ----------
 
 const openApp = async (world, name, { address = '', ...options } = {}) => {

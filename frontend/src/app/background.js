@@ -21,7 +21,7 @@ function syncRegularly(screen) {
 /** 同團的人記的帳、鎖定的行程，最慢一分鐘看得到。回到 app 的時候也會更新。 */
 export async function freshen() {
   if (!currentTrip.isOpen) return;
-  await api.trips.keepFresh(currentTrip.id).catch(() => {}); // 連不上就先看上次的
+  await Promise.allSettled([api.trips.keepFresh(currentTrip.id), api.planLocks.findPlaces(currentTrip.id)]); // 連不上就先看上次的
   dataChanged.send();
 }
 
@@ -68,5 +68,6 @@ export async function catchUp(screen) {
   await api.trips.refreshOthers(currentTrip.id);
   screen.refresh();
   if (api.account.isConnected) await api.sync.sync(openTrip());
+  if (currentTrip.isOpen) await api.planLocks.findPlaces(currentTrip.id).catch(() => {});
   screen.refresh();
 }

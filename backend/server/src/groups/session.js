@@ -16,7 +16,7 @@ export class Session {
   #done;
 
   /** saved 是上次 toSave 的內容。 */
-  constructor({ workbook, book, saved = {}, push, pushKeys, createId, now, isOwner = () => false }) {
+  constructor({ workbook, book, saved = {}, push, pushKeys, createId, now, isOwner = () => false, places }) {
     this.workbook = workbook;
     this.book = book;
     this.loadedAt = now;
@@ -28,6 +28,7 @@ export class Session {
     this.locks = new Locks({ book, days: saved.locks, isOwner });
     this.phones = new Phones({ push, keys: pushKeys, list: saved.phones });
     this.notices = new Notices();
+    this.places = places;
     this.#done = recentOnly(saved.done ?? {}, now);
     this.seenItems = saved.items ?? [];
   }

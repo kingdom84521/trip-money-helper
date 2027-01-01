@@ -516,3 +516,12 @@ pre {
   flex-direction: column;
   gap: 2px;
 }
+
+.maps-credit {
+  display: block;
+  color: #5e5e5e;
+  font:
+    400 12px/1.5 Roboto,
+    Arial,
+    sans-serif;
+}

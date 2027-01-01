@@ -23,6 +23,8 @@ import { LocalDatabase } from './repositories/local-database.js';
 import { LockRepository } from './repositories/lock-repository.js';
 import { MarkRepository } from './repositories/mark-repository.js';
 import { PhotoRepository } from './repositories/photo-repository.js';
+import { PlaceGateway } from './repositories/place-gateway.js';
+import { PlaceRepository } from './repositories/place-repository.js';
 import { PreferenceRepository } from './repositories/preference-repository.js';
 import { SeatGateway } from './repositories/seat-gateway.js';
 import { ServerClient } from './repositories/server-client.js';
@@ -39,6 +41,7 @@ import { ItineraryService } from './services/itinerary-service.js';
 import { LedgerService } from './services/ledger-service.js';
 import { MemberService } from './services/member-service.js';
 import { Membership } from './services/membership.js';
+import { PlaceService } from './services/place-service.js';
 import { PlanLockService } from './services/plan-lock-service.js';
 import { PhotoService } from './services/photo-service.js';
 import { PurchaseService } from './services/purchase-service.js';
@@ -78,6 +81,8 @@ function createRepositories(window, { serverUrl, now }) {
     gateway: new LedgerGateway({ fetch, server, now }),
     seats: new SeatGateway(server),
     grants: new GrantGateway(server),
+    places: new PlaceRepository(database),
+    placeGateway: new PlaceGateway(server),
     rates: new ExchangeRateGateway(fetch),
     contributors: new ContributorGateway(fetch)
   };
@@ -88,7 +93,8 @@ function createTripServices(repositories, { clock, createId }) {
   const { account, trips, records, purchases, marks, preferences, drive, photos: photoStore, gateway, rates } = repositories;
   const contexts = new TripContexts({ trips, records, purchases });
   const ledger = new LedgerService({ gateway, trips, membership: new Membership({ trips, records }), createId });
-  const locks = new PlanLockService({ contexts, locks: repositories.locks, ledger });
+  const places = new PlaceService({ gateway: repositories.placeGateway, places: repositories.places, account, clock });
+  const locks = new PlanLockService({ contexts, locks: repositories.locks, ledger, places, clock });
   const members = new MemberService({ trips, ledger, createSecret: newSecret });
   const photos = new PhotoService({ photos: photoStore, drive, account, purchases, trips, createId, clock });
   const sharing = new ExpenseSharing({ contexts, records, ledger, createId });

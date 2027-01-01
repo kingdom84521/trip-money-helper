@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { answer } from '../answer.js';
 import { doorOf } from '../door.js';
+import { PlacesGateway } from '../google/places-gateway.js';
 import { SheetsGateway } from '../google/sheets-gateway.js';
 import { SignIn } from '../google/sign-in.js';
 import { Vault } from '../google/vault.js';
@@ -24,9 +25,16 @@ export class GroupRoom extends DurableObject {
       bank: new BankRates({ fetch }),
       push: new WebPush({ fetch, site: env.SITE_ORIGIN }),
       pushKeys: () => doorOf(env).pushKeys(),
+      maps: new PlacesGateway({ fetch, key: env.MAPS_API_KEY }),
+      takeLookups: count => doorOf(env).takeLookups(count),
       createId,
       now: Date.now
     });
+  }
+
+  /** Cloudflare 到了設定的時間會叫這一個。 */
+  alarm() {
+    return this.#group.forgetOldPlaces();
   }
 
   // 錯誤跨過房間時只剩下訊息，所以先變成資料再傳

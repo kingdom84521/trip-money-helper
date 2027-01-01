@@ -3,6 +3,7 @@ import { WRITES } from '../ledger/actions.js';
 import { NewTripBook } from '../ledger/books/new-trip-book.js';
 import { OsakaBook } from '../ledger/books/osaka-book.js';
 import { describeState } from '../ledger/state.js';
+import { PlaceKeeper } from '../places/place-keeper.js';
 import { Session } from './session.js';
 
 const BOOKS = { 'new-trip': NewTripBook, 'osaka-kyoto': OsakaBook };
@@ -25,13 +26,15 @@ export class Group {
   #token = null;
   #tabs = null;
   #session = null;
+  #places;
   #lastSaved = '';
   #queue = Promise.resolve();
 
-  /** deps 是 { signIn, sheets, vault, bank, push, pushKeys, createId, now } */
+  /** deps 是 { signIn, sheets, vault, bank, push, pushKeys, maps, takeLookups, createId, now } */
   constructor(storage, deps) {
     this.#storage = storage;
     this.#deps = deps;
+    this.#places = new PlaceKeeper(storage, deps);
   }
 
   exists() {
@@ -55,6 +58,11 @@ export class Group {
     });
   }
 
+  /** 座標放滿 30 天的時候。 */
+  forgetOldPlaces() {
+    return this.#places.forgetOld();
+  }
+
   /** 網站要做的一件事。寫入都會順便回傳整團最新的資料。 */
   call(key, name, args = []) {
     return this.#inOrder(async () => {
@@ -69,6 +77,7 @@ export class Group {
   async #read(group) {
     await this.#fresh(group, READ_AGAIN_MS);
     await this.#commit(group);
+    await this.#places.prepare({ ...this.#session, today: todayOf(this.#deps.now()) });
     return describeState(this.#session);
   }
 
@@ -78,12 +87,14 @@ export class Group {
     const done = session.resultOf(requestId);
     if (done) return { ...done, state: await describeState(session) };
     const { version } = session.workbook;
+    const locked = session.locks.saved;
     try {
       const result = (await action(session, ...args)) ?? {};
       await session.book.refresh();
       session.remember(requestId, result, this.#deps.now());
       await this.#commit(group);
       const after = session.book.constructor.hasFormulas ? await this.#fresh(group, 0) : session;
+      if (after.locks.saved !== locked) await this.#places.prepare({ ...after, today: todayOf(this.#deps.now()) });
       const notice = await session.notices.send({ ...after });
       await this.#save(after.toSave); // 關掉通知的手機已經拿掉了
       return { ...result, ...(notice && { notice }), state: await describeState(after) };
@@ -124,7 +135,8 @@ export class Group {
       pushKeys: await pushKeys(),
       createId,
       now: now(),
-      isOwner: secret => Boolean(secret) && secret === group.owner
+      isOwner: secret => Boolean(secret) && secret === group.owner,
+      places: await this.#places.open()
     });
     await session.tidy();
     this.#session = session;

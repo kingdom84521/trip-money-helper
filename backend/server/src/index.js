@@ -3,13 +3,17 @@ import { doorOf } from './door.js';
 import { RequestError } from './errors.js';
 import { Grants } from './google/grants.js';
 import { SignIn } from './google/sign-in.js';
+import { PlacesGateway } from './google/places-gateway.js';
 import { Vault } from './google/vault.js';
 import { createId } from './ids.js';
+import { Places } from './places/places.js';
+import { placeQuery } from './places/place-query.js';
 export { Door } from './door.js';
 export { GroupRoom } from './groups/group-room.js';
 
 const MAX_TEXT = 4000;
 const OLD_SCRIPT = /^AKfycb[\w-]{20,200}$/; // 原本用 Apps Script 的團，搬過來還是用一樣的代號
+const MAX_PLACES = 40;
 const INCOMPLETE = '網站的版本太舊了，請重新整理。';
 
 const roomOf = (env, id) => env.GROUPS.get(env.GROUPS.idFromName(id));
@@ -38,6 +42,25 @@ const ROUTES = {
   'POST /google/connect': (env, { code, redirect }) => grantsOf(env).connect(text(code), redirect),
 
   'POST /google/token': (env, { grant }) => grantsOf(env).renew(text(grant)),
+
+  /**
+   * 「只有我」的團的地點。find 是只要確定找得到的，locate 是今天要用座標的，都是 [{ map, label }]。
+   * 照順序回傳 { position }、找不到的 { isMissing: true }、
+   * 找得到但是還沒有座標的 { isFound: true }，或是還沒問到的 {}。手機自己留著。
+   */
+  async 'POST /places'(env, { grant, find = [], locate = [] }) {
+    await grantsOf(env).open(text(grant)); // 有連接過 Google 的人才能問
+    const places = new Places({
+      gateway: new PlacesGateway({ fetch: globalThis.fetch.bind(globalThis), key: env.MAPS_API_KEY }),
+      budget: count => doorOf(env).takeLookups(count),
+      now: Date.now
+    });
+    const queryOf = ({ map, label }) => placeQuery(String(map ?? ''), text(label));
+    const [found, located] = [find, locate].map(list => list.slice(0, MAX_PLACES).map(queryOf));
+    await places.find(found);
+    await places.locate(located);
+    return { find: found.map(query => places.describe(query)), locate: located.map(query => places.describe(query)) };
+  },
 
   /** 「只有我」的團變成一起的團。sheet 是開團的人自己的試算表。 */
   async 'POST /groups'(env, { grant, sheet, currencies }) {

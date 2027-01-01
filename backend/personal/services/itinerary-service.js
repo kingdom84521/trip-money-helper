@@ -122,6 +122,7 @@ export class ItineraryService {
       name: step.key,
       source: PlaceSource.ITINERARY,
       position: step.position || null,
+      isFromGoogle: step.isFromGoogle,
       from: times[index].at ?? undefined,
       to: times[index].leave ?? undefined
     }));

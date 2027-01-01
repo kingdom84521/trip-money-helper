@@ -12,6 +12,7 @@ class FakeStorage {
   get = async key => structuredClone(this.data.get(key));
   put = async (key, value) => void this.data.set(key, structuredClone(value));
   delete = async key => this.data.delete(key);
+  setAlarm = async time => void Object.assign(this, { alarm: time });
 }
 
 /** Cloudflare 幫每個名字保留一個物件，重新啟動之後存過的東西還在。 */
@@ -61,6 +62,7 @@ export class FakeWorker {
       GOOGLE_CLIENT_ID: 'id',
       GOOGLE_CLIENT_SECRET: 'secret',
       TOKEN_URL,
+      MAPS_API_KEY: 'maps',
       SHEETS_URL: 'https://sheets.googleapis.com/v4/spreadsheets',
       GROUPS: new FakeNamespace(ctx => new GroupRoom(ctx, this.#env)),
       DOOR: new FakeNamespace(ctx => new Door(ctx, this.#env))

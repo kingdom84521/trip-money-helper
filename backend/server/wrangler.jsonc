@@ -22,11 +22,13 @@
     // 自己記帳的人一分鐘最多讀 3 次（手機直接讀自己的試算表），一起記帳的平均不到 1.5 次（同一團一起讀）
     "SOLO_LIMIT": 40,
     "GROUP_LIMIT": 80,
+    // 一個月最多問幾個地點的位置。Google 每個月前 10,000 次不用錢
+    "PLACE_LIMIT": 9500,
     "SITE_ORIGIN": "https://kingdom84521.github.io",
     "GOOGLE_CLIENT_ID": "411746910999-23og4i0jllhbevq2rqln809s1eun5130.apps.googleusercontent.com",
     "TOKEN_URL": "https://oauth2.googleapis.com/token",
     "SHEETS_URL": "https://sheets.googleapis.com/v4/spreadsheets"
   },
-  // 密碼不放在這裡。GOOGLE_CLIENT_SECRET 在 Cloudflare 的「變數和密碼」設定
+  // 密碼不放在這裡。GOOGLE_CLIENT_SECRET 和 MAPS_API_KEY 在 Cloudflare 的「變數和密碼」設定
   "observability": { "enabled": true }
 }

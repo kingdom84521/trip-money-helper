@@ -1,4 +1,4 @@
-import { distanceText } from '../../../../entities/place/index.js';
+import { distanceText, mapsCredit } from '../../../../entities/place/index.js';
 import { currentTrip } from '../../../../entities/trip/index.js';
 import { api, PlaceSource, toClock } from '../../../../shared/api/index.js';
 import { button, muted, pageHeader, row } from '../../../../shared/ui/index.js';
@@ -38,6 +38,7 @@ export const placePage = {
         candidates(page.parentState).map(({ key, sub, right }) =>
           row(key, { sub, right, onclick: () => pick(page, key), look: key === record.stop ? 'chosen' : '' })
         ),
+        page.parentState.nearby?.some(({ isFromGoogle }) => isFromGoogle) && mapsCredit(),
         button('都不是', () => pick(page, ''))
       ]
     };

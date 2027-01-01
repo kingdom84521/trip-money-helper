@@ -1,4 +1,4 @@
-import { distanceText } from '../../../../entities/place/index.js';
+import { distanceText, mapsCredit } from '../../../../entities/place/index.js';
 import { currentTrip } from '../../../../entities/trip/index.js';
 import { api, longDate, toClock } from '../../../../shared/api/index.js';
 import { h, locateOnce } from '../../../../shared/lib/index.js';
@@ -23,7 +23,7 @@ export async function locatePlace(page) {
   const { reliable, best, nearby } = api.itinerary.locate(currentTrip.id, record.date, located);
   if (!reliable) return;
   const stop = best ? best.key : isElsewhere(page.state.record, record.date) ? '' : page.state.record.stop;
-  const places = nearby.map(({ key, name, source, distance, from, to }) => ({ key, name, source, distance, from, to }));
+  const places = nearby.map(({ position, ...place }) => place); // 座標不留下來
   Object.assign(page.state, { nearby: places, accuracy: located.accuracy, record: { ...page.state.record, stop } });
   if (page.isShown) page.touch();
 }
@@ -52,7 +52,8 @@ export const placeRow = page =>
         'span',
         { class: 'what' },
         h('b', {}, record.stop || emptyText(record)),
-        h('span', { class: 'muted' }, whenText(record, nearby))
+        h('span', { class: 'muted' }, whenText(record, nearby)),
+        nearby?.some(({ isFromGoogle }) => isFromGoogle) && mapsCredit()
       ),
       icon('next', 18)
     );

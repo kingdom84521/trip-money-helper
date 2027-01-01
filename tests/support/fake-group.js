@@ -4,7 +4,9 @@ import { SheetsGateway } from '../../backend/server/src/google/sheets-gateway.js
 import { Vault } from '../../backend/server/src/google/vault.js';
 import { createId } from '../../backend/server/src/ids.js';
 import { BankRates } from '../../backend/server/src/ledger/bank-rates.js';
+import { PlacesGateway } from '../../backend/server/src/google/places-gateway.js';
 import { createPushKeys, WebPush } from '../../backend/server/src/push/web-push.js';
+import { FakePlaces } from './fake-places.js';
 import { FakeSheet, FakeSpreadsheets } from './fake-spreadsheets.js';
 
 /** 用假的 Google 開一個一起的團，跑的是真的後端。 */
@@ -14,10 +16,12 @@ const NOW = Date.parse('2027-02-21T04:00:00Z');
 let pushKeys;
 
 class FakeStorage {
+  alarm = Infinity;
   data = new Map();
   get = async key => structuredClone(this.data.get(key));
   put = async (key, value) => void this.data.set(key, structuredClone(value));
   delete = async key => this.data.delete(key);
+  setAlarm = async time => void Object.assign(this, { alarm: time });
 }
 
 export async function openGroup({
@@ -32,10 +36,15 @@ export async function openGroup({
   const clock = { now: NOW };
   const sent = [];
   const storage = new FakeStorage();
-  const answers = { push: 201 };
+  const answers = { push: 201, lookups: 100 };
+  const places = new FakePlaces();
   pushKeys ??= await createPushKeys();
   const fetch = async (url, init) => {
     if (spreadsheets.handles(url)) return spreadsheets.handle(url, init);
+    if (places.handles(url)) {
+      const { status, json } = places.handle(url, init.body);
+      return Response.json(json, { status });
+    }
     if (url.includes('finmind')) {
       if (!bankRows) throw new Error('連不上');
       return Response.json({ data: bankRows });
@@ -51,6 +60,8 @@ export async function openGroup({
       bank: new BankRates({ fetch, now: () => clock.now }),
       push: new WebPush({ fetch, site: 'https://site.test', now: () => clock.now }),
       pushKeys: async () => pushKeys,
+      maps: new PlacesGateway({ fetch, key: 'maps' }),
+      takeLookups: async count => Math.min(count, answers.lookups),
       createId,
       now: () => clock.now
     });
@@ -81,6 +92,7 @@ export async function openGroup({
     file,
     storage,
     spreadsheets,
+    places,
     sent,
     answers,
     clock,
@@ -89,6 +101,11 @@ export async function openGroup({
     load,
     sheet,
     write: (name, ...args) => post(name, `w${++count}`, ...args),
+    /** 時間到了，Cloudflare 會叫它起來。 */
+    ring: () => {
+      clock.now = Math.max(clock.now, storage.alarm);
+      return group.forgetOldPlaces();
+    },
     restart: () => (group = createGroup()),
     call: (...args) => group.call(...args),
     spend: details =>
