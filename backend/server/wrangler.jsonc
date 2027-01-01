@@ -1,0 +1,18 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // 一起的團的後端，放在 Cloudflare Workers。推到 GitHub 就會自動部署。
+  "name": "trip-money-helper",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "public" },
+  // 每一團有自己的一個，所以一團忙不會卡到別團
+  "durable_objects": { "bindings": [{ "name": "TRIPS", "class_name": "TripRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TripRoom"] }],
+  "vars": {
+    "GOOGLE_CLIENT_ID": "411746910999-23og4i0jllhbevq2rqln809s1eun5130.apps.googleusercontent.com",
+    "TOKEN_URL": "https://oauth2.googleapis.com/token",
+    "SHEETS_URL": "https://sheets.googleapis.com/v4/spreadsheets"
+  },
+  // 密碼不放在這裡。GOOGLE_CLIENT_SECRET 在 Cloudflare 的「變數和密碼」設定
+  "observability": { "enabled": true }
+}

@@ -2,3 +2,5 @@
 node_modules/
 dist/
 tests/failures
+.wrangler/
+.dev.vars
