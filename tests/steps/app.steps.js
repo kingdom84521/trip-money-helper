@@ -17,7 +17,7 @@ export async function settle(app) {
 // ---------- 準備 ----------
 
 /** 問過權限、連接過 Google 的手機。 */
-async function connectedPhone(world) {
+export async function connectedPhone(world) {
   const phone = createPhone(world.services, localTime(world));
   phone.api.preferences.markIntroduced();
   await phone.api.connection.connect();
@@ -52,7 +52,7 @@ function usedPhone(world) {
   return phone;
 }
 
-async function joinAs(phone, { id, key }, me) {
+export async function joinAs(phone, { id, key }, me) {
   const { trips, members } = phone.api;
   await trips.join(`https://example.com/?s=${id}&k=${key}`);
   members.choose(id, me);

@@ -1,7 +1,7 @@
 /**
  * 開發人員模式：解除時間限制、清空紀錄。只有這個專案在 GitHub 的 contributor 打得開。
  * 不用登入：連接試算表的 Google 信箱，跟公開的 commit 紀錄裡的作者信箱一樣就是。
- * 這裡沒有伺服器，所以只是不讓其他人看到開關，不是保護資料的鎖。
+ * 在手機上比對，所以只是不讓其他人看到開關，不是保護資料的鎖。
  */
 export class DeveloperService {
   #developer;
@@ -18,7 +18,7 @@ export class DeveloperService {
   }
 
   get isVisible() {
-    return this.#isAlwaysOn || (this.#isContributor && this.#developer.get().email === this.#account.email);
+    return this.#isAlwaysOn || (this.isContributor && this.#developer.get().email === this.#account.email);
   }
 
   get isUnlocked() {
@@ -41,7 +41,7 @@ export class DeveloperService {
 
   /** 連點 7 下。不是 contributor 就什麼都不會發生，回傳 false。 */
   reveal() {
-    if (!this.#isContributor) return false;
+    if (!this.isContributor) return false;
     if (!this.isVisible) this.#developer.save({ email: this.#account.email, on: false });
     return true;
   }
@@ -55,7 +55,7 @@ export class DeveloperService {
     if (!this.isUnlocked) this.#developer.save({});
   }
 
-  get #isContributor() {
+  get isContributor() {
     const { email } = this.#account;
     return Boolean(email) && this.#developer.contributor === email;
   }
