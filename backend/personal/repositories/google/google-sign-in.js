@@ -3,9 +3,11 @@ import { ApiError, ErrorKind } from '../../../common/api-error.js';
 const CLIENT_ID = '411746910999-23og4i0jllhbevq2rqln809s1eun5130.apps.googleusercontent.com'; // 公開的代號，不是密碼
 const SCOPE = 'https://www.googleapis.com/auth/drive.file'; // 只碰得到這個網站自己建立的檔案
 const SCRIPT = 'https://accounts.google.com/gsi/client';
-const REDIRECT = 'https://accounts.google.com/o/oauth2/v2/auth';
+const LEAVE_TO = 'https://accounts.google.com/o/oauth2/v2/auth';
+const DENIED = '沒有允許，所以還沒有連接。';
+const PROBLEMS = { popup_closed: '還沒連接，請再按一次。' };
 
-/** 問使用者要不要讓網站存取自己的 Google 雲端硬碟。 */
+/** 問使用者要不要讓網站存取自己的 Google 雲端硬碟。拿到的 code 交給後端換成授權。 */
 export class GoogleSignIn {
   #window;
   #loading = null;
@@ -20,46 +22,57 @@ export class GoogleSignIn {
     return this.#loading;
   }
 
-  /** 要在按下按鈕時呼叫。不能跳出視窗的瀏覽器回傳 null。 */
-  requestToken(email) {
+  /** 要在按下按鈕時馬上呼叫。回傳 { code }，不能跳出視窗的瀏覽器回傳 null。 */
+  requestCode(email) {
     const oauth2 = this.#window.google?.accounts?.oauth2;
     if (!oauth2) return Promise.reject(new ApiError(ErrorKind.UNAVAILABLE, 'Google 還沒載入好，請再按一次。'));
     return new Promise((resolve, reject) => {
+      const fail = message => reject(new ApiError(ErrorKind.UNAUTHORIZED, message));
       oauth2
-        .initTokenClient({
+        .initCodeClient({
           client_id: CLIENT_ID,
           scope: SCOPE,
-          prompt: '',
+          ux_mode: 'popup',
           login_hint: email || undefined,
-          callback: response => settle(() => readToken(response), { resolve, reject }),
-          error_callback: ({ type }) => {
-            if (type === 'popup_failed_to_open') resolve(null);
-            else
-              reject(
-                new ApiError(
-                  ErrorKind.UNAUTHORIZED,
-                  type === 'popup_closed' ? '還沒連接，請再按一次。' : '打不開 Google 的視窗，請再按一次。'
-                )
-              );
-          }
+          callback: ({ code }) => (code ? resolve({ code }) : fail(DENIED)),
+          error_callback: ({ type }) =>
+            type === 'popup_failed_to_open' ? resolve(null) : fail(PROBLEMS[type] ?? '打不開 Google 的視窗，請再按一次。')
         })
-        .requestAccessToken();
+        .requestCode();
     });
   }
 
   /** 整頁過去 Google，允許之後再回來。 */
-  leave(state) {
-    const { origin, pathname } = this.#window.location;
-    const params = { client_id: CLIENT_ID, redirect_uri: origin + pathname, response_type: 'token', scope: SCOPE, state };
-    this.#window.location.href = `${REDIRECT}?${new URLSearchParams(params)}`;
+  leave({ state, email }) {
+    const params = {
+      client_id: CLIENT_ID,
+      redirect_uri: this.#home,
+      response_type: 'code',
+      scope: SCOPE,
+      access_type: 'offline',
+      prompt: 'consent', // 不寫的話，以前允許過的人拿不到可以一直用的授權
+      state,
+      ...(email && { login_hint: email })
+    };
+    this.#window.location.href = `${LEAVE_TO}?${new URLSearchParams(params)}`;
   }
 
-  /** 整頁回來時，權限寫在網址的 # 後面。不是從 Google 回來的就回傳 null。 */
+  /** 整頁回來時，code 寫在網址裡。不是從 Google 回來的就回傳 null。 */
   readReturn(expectedState) {
-    const answer = new URLSearchParams(this.#window.location.hash.slice(1));
+    const answer = new URLSearchParams(this.#window.location.search);
     if (!expectedState || answer.get('state') !== expectedState) return null;
-    this.#window.history.replaceState(null, '', this.#window.location.pathname);
-    return readToken(Object.fromEntries(answer));
+    return { code: answer.get('code') ?? '', redirect: this.#home, problem: answer.get('code') ? '' : DENIED };
+  }
+
+  /** 現在的網址後面那一段，回來之後要放回去。 */
+  get address() {
+    const { search, hash } = this.#window.location;
+    return search + hash;
+  }
+
+  get #home() {
+    const { origin, pathname } = this.#window.location;
+    return origin + pathname;
   }
 
   #loadScript() {
@@ -77,17 +90,4 @@ export class GoogleSignIn {
     loading.catch(() => {}); // 按下連接的時候才需要告訴使用者
     return loading;
   }
-}
-
-function settle(work, { resolve, reject }) {
-  try {
-    resolve(work());
-  } catch (error) {
-    reject(error);
-  }
-}
-
-function readToken({ access_token: token, expires_in: seconds, scope }) {
-  if (!token || !String(scope).includes(SCOPE)) throw new ApiError(ErrorKind.UNAUTHORIZED, '沒有允許，所以還不能同步。');
-  return { token, seconds: Number(seconds) };
 }

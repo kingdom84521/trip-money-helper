@@ -87,7 +87,7 @@ export const purchasesPage = {
     return {
       header,
       top: tabs(TABS, { value: page.state.tab, onPick: tab => page.set({ tab }) }),
-      isTight: true,
+      look: 'tight',
       main: page.state.tab === 'shopping' ? shoppingView(page) : moneyView(page),
       bottom
     };

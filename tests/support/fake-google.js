@@ -6,18 +6,55 @@ const MAX_PROPERTY_BYTES = 124;
 const A_CODE = 64;
 
 const columnIndex = letters => [...letters].reduce((n, letter) => n * 26 + letter.charCodeAt(0) - A_CODE, 0) - 1;
+const SERIAL_START = Date.UTC(1899, 11, 30);
+const MS_PER_DAY = 86_400_000;
+const SLASHED_DATE = /^(\d{4})\/(\d{1,2})\/(\d{1,2})$/;
 const plain = value => (typeof value === 'string' && value.startsWith("'") ? value.slice(1) : value);
 const clone = value => JSON.parse(JSON.stringify(value));
+
+/** 日期在假的試算表裡存成「2027/2/23」，真的 API 給的是從 1899 年算起的天數。 */
+function serialOf(text) {
+  const [, year, month, day] = SLASHED_DATE.exec(text);
+  return (Date.UTC(Number(year), Number(month) - 1, Number(day)) - SERIAL_START) / MS_PER_DAY;
+}
+
+const slashed = serial => {
+  const date = new Date(SERIAL_START + serial * MS_PER_DAY);
+  return [date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()].join('/');
+};
+
+/** 後端讀到的一格。 */
+function typedCell(value) {
+  if (value === '' || value === undefined || value === null) return {};
+  const formattedValue = typeof value === 'boolean' ? String(value).toUpperCase() : String(value);
+  if (typeof value === 'number') return { formattedValue, effectiveValue: { numberValue: value } };
+  if (typeof value === 'boolean') return { formattedValue, effectiveValue: { boolValue: value } };
+  if (SLASHED_DATE.test(value)) return { formattedValue, effectiveValue: { numberValue: serialOf(value) } };
+  return { formattedValue, effectiveValue: { stringValue: value } };
+}
+
+/** 寫進去的一格，存成看到的樣子。 */
+function contentOf({ userEnteredValue = {}, userEnteredFormat }) {
+  const { numberValue, stringValue, boolValue, formulaValue } = userEnteredValue;
+  if (formulaValue) return 0.2;
+  const isDate = userEnteredFormat?.numberFormat?.type === 'DATE';
+  return isDate ? slashed(numberValue) : (numberValue ?? boolValue ?? stringValue ?? '');
+}
 
 class FakeTab {
   constructor({ id, title, height = 1000 }) {
     Object.assign(this, { id, title, height, rows: [], marks: [], formats: 0 });
   }
 
+  /** 跟在試算表打字一樣，單引號開頭的是文字。 */
   put(row, column, value) {
+    this.set(row, column, plain(value));
+  }
+
+  set(row, column, content) {
     while (this.rows.length <= row) this.rows.push([]);
     while (this.rows[row].length <= column) this.rows[row].push('');
-    this.rows[row][column] = plain(value);
+    this.rows[row][column] = content;
   }
 
   get about() {
@@ -34,8 +71,9 @@ class FakeTab {
 }
 
 export class FakeGoogle {
-  constructor({ email = 'danny@example.com' } = {}) {
+  constructor({ email = 'danny@example.com', name = 'Danny Huang' } = {}) {
     this.email = email;
+    this.name = name;
     this.files = new Map();
     this.nextId = 1;
     this.requests = [];
@@ -61,18 +99,25 @@ export class FakeGoogle {
     if (this.isDown) return { status: 503, json: {} };
     const { pathname, searchParams } = new URL(url);
     const input = body && body.startsWith('{') ? JSON.parse(body) : {};
-    if (pathname.endsWith('/about')) return ok({ user: { emailAddress: this.email } });
+    if (pathname.endsWith('/about')) return ok({ user: { emailAddress: this.email, displayName: this.name } });
     if (pathname.endsWith('/files')) return method === 'POST' ? ok(this.#create(input)) : ok(this.#list(searchParams.get('q')));
     const file = /\/files\/([^/]+)$/.exec(pathname);
     if (file) return this.#file(file[1], method, input);
+    const ranges = searchParams.getAll('ranges');
     const sheet = /\/spreadsheets\/([^/:]+)(.*)$/.exec(decodeURIComponent(pathname));
-    if (sheet) return this.#spreadsheet(sheet[1], sheet[2], input);
+    if (sheet) return this.#spreadsheet(sheet[1], sheet[2], { ...input, ranges });
     throw new Error(`假的 Google 沒有這個網址：${method} ${url}`);
   }
 
-  /** 沒有丟掉的檔案。 */
+  /** 沒有丟掉的檔案，不包含別人的。 */
   get active() {
-    return [...this.files.values()].filter(file => !file.trashed);
+    return [...this.files.values()].filter(file => !file.trashed && !file.isOthers);
+  }
+
+  /** 別人雲端硬碟裡的一份空白試算表。 */
+  addOthers(name) {
+    const { id } = this.#create({ name });
+    return Object.assign(this.files.get(id), { isOthers: true });
   }
 
   tab(fileName, title) {
@@ -126,7 +171,7 @@ export class FakeGoogle {
   #spreadsheet(id, action, input) {
     const file = this.files.get(id);
     if (!file) return { status: 404, json: {} };
-    if (action === '') return ok(this.#describe(file));
+    if (action === '') return input.ranges.length ? this.#readTyped(file, input.ranges) : ok(this.#describe(file));
     if (action === ':batchUpdate') input.requests.forEach(request => this.#apply(file, request));
     else if (action === '/values:batchGetByDataFilter') return ok(this.#readMarked(file));
     else if (action === '/values:batchUpdate') input.data.forEach(({ range, values }) => this.#write(file, range, values));
@@ -142,6 +187,17 @@ export class FakeGoogle {
       developerMetadata: clone(marks)
     }));
     return { sheets };
+  }
+
+  /** 一起的團的後端一次把需要的分頁全部讀走。 */
+  #readTyped(file, ranges) {
+    const tabs = ranges.map(range => file.tabs.find(({ title }) => range === `'${title}'`));
+    if (tabs.includes(undefined)) return { status: 400, json: { error: 'Unable to parse range' } };
+    const sheets = tabs.map(({ id, title, height, rows }) => ({
+      properties: { sheetId: id, title, gridProperties: { rowCount: height } },
+      data: [{ rowData: rows.map(row => ({ values: row.map(typedCell) })) }]
+    }));
+    return ok({ properties: { title: file.name }, developerMetadata: clone(file.marks ?? []), sheets });
   }
 
   #readMarked({ tabs }) {
@@ -178,11 +234,17 @@ export class FakeGoogle {
       updateSheetProperties: ({ properties, fields }) => {
         if (fields.includes('title')) tabOf(properties.sheetId).title = properties.title;
       },
-      createDeveloperMetadata: ({ developerMetadata: { metadataKey, metadataValue, location } }) =>
-        tabOf(location.sheetId).marks.push({ metadataId: this.nextId++, metadataKey, metadataValue }),
+      createDeveloperMetadata: ({ developerMetadata: { metadataKey, metadataValue, location } }) => {
+        const place = location.spreadsheet ? file : tabOf(location.sheetId);
+        place.marks = [...(place.marks ?? []), { metadataId: this.nextId++, metadataKey, metadataValue }];
+      },
       updateDeveloperMetadata: ({ dataFilters, developerMetadata }) => {
-        tabOf(dataFilters[0].developerMetadataLookup.metadataLocation.sheetId).marks[0].metadataValue =
-          developerMetadata.metadataValue;
+        const { metadataKey } = dataFilters[0].developerMetadataLookup;
+        const ofFile = file.marks?.find(mark => mark.metadataKey === metadataKey);
+        if (ofFile) return Object.assign(ofFile, developerMetadata);
+        return Object.assign(tabOf(dataFilters[0].developerMetadataLookup.metadataLocation.sheetId).marks[0], {
+          metadataValue: developerMetadata.metadataValue
+        });
       },
       deleteDeveloperMetadata: ({ dataFilter }) => {
         const { metadataId } = dataFilter.developerMetadataLookup;
@@ -191,11 +253,7 @@ export class FakeGoogle {
       updateCells: ({ start, rows }) =>
         rows.forEach((row, y) =>
           row.values.forEach((cell, x) =>
-            tabOf(start.sheetId).put(
-              (start.rowIndex || 0) + y,
-              (start.columnIndex || 0) + x,
-              Object.values(cell.userEnteredValue)[0]
-            )
+            tabOf(start.sheetId).set((start.rowIndex || 0) + y, (start.columnIndex || 0) + x, contentOf(cell))
           )
         ),
       insertDimension: ({ range }) => this.#insert(tabOf(range.sheetId), range),
@@ -209,6 +267,7 @@ export class FakeGoogle {
       'addConditionalFormatRule',
       'mergeCells',
       'addChart',
+      'setDataValidation',
       'updateChartSpec'
     ].includes(name);
     if (!actions[name] && !isLook) throw new Error(`假的試算表不認得 ${name}`);

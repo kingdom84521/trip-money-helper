@@ -1,26 +1,26 @@
 import assert from 'node:assert/strict';
 import { Given, Then, When } from '@cucumber/cucumber';
-import { FakeServices } from '../support/fake-services.js';
+import { FakeServices, GROUP_ID } from '../support/fake-services.js';
 import { createPhone } from '../support/test-backend.js';
 
-const LEDGER_ID = 'AKfycb'.padEnd(72, 'x');
+const BROKEN = { status: 500, json: { error: '後端出錯了，請再試一次。' } };
 const MATCHING_CENTS = 0.01;
 
 Given('{string} 和 {string} 在同一團，匯率是 {float}', async function (first, second, rate) {
   const services = new FakeServices({ rate, spotRate: rate });
-  const { key } = services.openLedger(LEDGER_ID, [first, second]);
+  const { key } = await services.openLedger([first, second]);
   this.services = services;
   this.phones = {};
   for (const name of [first, second]) {
     const phone = createPhone(services);
-    await phone.api.trips.join(`https://example.com/?s=${LEDGER_ID}&k=${key}`);
-    phone.api.members.choose(LEDGER_ID, name);
+    await phone.api.trips.join(`https://example.com/?s=${GROUP_ID}&k=${key}`);
+    phone.api.members.choose(GROUP_ID, name);
     this.phones[name] = phone;
   }
 });
 
 const apiOf = (world, name) => world.phones[name].api;
-const refresh = (world, name) => apiOf(world, name).trips.refresh(LEDGER_ID);
+const refresh = (world, name) => apiOf(world, name).trips.refresh(GROUP_ID);
 
 async function latest(world, name) {
   await refresh(world, name);
@@ -38,7 +38,7 @@ async function attempt(world, work) {
 }
 
 const draftFor = (api, { item, amount, ...rest }) => ({
-  ...api.expenses.draft(LEDGER_ID),
+  ...api.expenses.draft(GROUP_ID),
   split: true,
   item,
   amount: String(amount),
@@ -47,9 +47,9 @@ const draftFor = (api, { item, amount, ...rest }) => ({
 });
 const share = (world, name, content) =>
   attempt(world, () => apiOf(world, name).expenses.saveAndShare(draftFor(apiOf(world, name), content)));
-const entryNamed = (api, item) => api.expenses.list(LEDGER_ID).find(entry => entry.item === item);
+const entryNamed = (api, item) => api.expenses.list(GROUP_ID).find(entry => entry.item === item);
 const orderNamed = (api, item) =>
-  [...api.debts.waitingOrders(LEDGER_ID), ...api.debts.closedOrders(LEDGER_ID)].find(order => order.item === item);
+  [...api.debts.waitingOrders(GROUP_ID), ...api.debts.closedOrders(GROUP_ID)].find(order => order.item === item);
 const refOf = ({ row, item, date, amount }) => ({ row, item, date, amount });
 
 Given('{string} 記一筆 {string} {int} 日圓，兩個人分', function (name, item, amount) {
@@ -62,14 +62,13 @@ When('{string} 記一筆 {string} {int} 日圓，只有自己', function (name, 
 
 /** 試算表記好了，但是回答沒有送到手機。 */
 async function loseAnswer(world, work) {
-  const ledger = world.services.ledgers.get(LEDGER_ID).context;
-  const { doPost } = ledger;
-  ledger.doPost = event => {
-    doPost(event);
+  const ledger = world.services.ledgers.get(GROUP_ID);
+  ledger.intercept = async call => {
+    await call();
     throw new TypeError('Failed to fetch');
   };
   await assert.rejects(work(), /網路可能不穩/);
-  ledger.doPost = doPost;
+  ledger.intercept = null;
 }
 
 When('{string} 記一筆 {string} {int} 日圓，兩個人分，第一次斷線了又再按一次', async function (name, item, amount) {
@@ -132,7 +131,7 @@ When('{string} 把 {string} 改成在 {string} 花的', function (name, item, st
 
 When('{string} 認領 {string} 付了 {int} 日圓', async function (name, item, amount) {
   const api = await latest(this, name);
-  await api.debts.claimPayment(LEDGER_ID, refOf(orderNamed(api, item)), {
+  await api.debts.claimPayment(GROUP_ID, refOf(orderNamed(api, item)), {
     amount: String(amount),
     currency: '日圓',
     pay: '現金'
@@ -143,7 +142,7 @@ When('{string} 取消認領 {string}', async function (name, item) {
   const api = await latest(this, name);
   const order = orderNamed(api, item);
   await api.debts.undoPayment(
-    LEDGER_ID,
+    GROUP_ID,
     refOf(order),
     order.payments.find(payment => payment.name === name)
   );
@@ -151,24 +150,24 @@ When('{string} 取消認領 {string}', async function (name, item) {
 
 When('{string} 在 {string} 多出 {int} 日圓', async function (name, item, amount) {
   const api = await latest(this, name);
-  await api.debts.claimExtra(LEDGER_ID, refOf(orderNamed(api, item)), { amount: String(amount), currency: '日圓', more: false });
+  await api.debts.claimExtra(GROUP_ID, refOf(orderNamed(api, item)), { amount: String(amount), currency: '日圓', more: false });
 });
 
 When('{string} 說 {string} 沒有人要多出', async function (name, item) {
   const api = await latest(this, name);
-  await api.debts.dropExtra(LEDGER_ID, refOf(orderNamed(api, item)));
+  await api.debts.dropExtra(GROUP_ID, refOf(orderNamed(api, item)));
 });
 
 When('{string} 把 {string} 整筆拿回來改', async function (name, item) {
   const api = await latest(this, name);
   const order = orderNamed(api, item);
   assert.ok(order.canReopen);
-  this.draft = await api.expenses.reopenOrder(LEDGER_ID, order);
+  this.draft = await api.expenses.reopenOrder(GROUP_ID, order);
 });
 
 When('{string} 給 {string} {int} 日圓，結 {string}', async function (name, to, amount, item) {
   const api = await latest(this, name);
-  const draft = { ...api.debts.draftRepayment(LEDGER_ID, to), amount: String(amount) };
+  const draft = { ...api.debts.draftRepayment(GROUP_ID, to), amount: String(amount) };
   const picks = api.debts
     .previewRepayment(draft)
     .lines.filter(line => line.item === item)
@@ -179,29 +178,29 @@ When('{string} 給 {string} {int} 日圓，結 {string}', async function (name, 
 When('{string} 說 {string} 的還錢記錯了', async function (name, item) {
   const api = await latest(this, name);
   const { repayment } = orderNamed(api, item).lines.find(line => line.from === name);
-  await api.debts.undoRepayment(LEDGER_ID, repayment);
+  await api.debts.undoRepayment(GROUP_ID, repayment);
 });
 
 When('{string} 在海關確認了', function (name) {
-  apiOf(this, name).refunds.confirmAll(LEDGER_ID);
+  apiOf(this, name).refunds.confirmAll(GROUP_ID);
 });
 
 When('{string} 收到 {string} 的退稅 {int} 日圓', async function (name, store, amount) {
   const { refunds } = apiOf(this, name);
-  const shop = refunds.shops(LEDGER_ID).find(item => item.store === store);
-  await refunds.receive(LEDGER_ID, shop.key, String(amount));
+  const shop = refunds.shops(GROUP_ID).find(item => item.store === store);
+  await refunds.receive(GROUP_ID, shop.key, String(amount));
 });
 
 Then('{string} 要給 {string} {int} 日圓', async function (from, to, amount) {
   const api = await latest(this, from);
-  const debt = api.debts.summary(LEDGER_ID).iOwe.find(item => item.to === to);
+  const debt = api.debts.summary(GROUP_ID).iOwe.find(item => item.to === to);
   assert.ok(Math.abs(debt.amounts['日圓'] - amount) < MATCHING_CENTS, `${JSON.stringify(debt)} 應該是 ${amount}`);
 });
 
 Then('沒有人欠錢', async function () {
   const [name] = Object.keys(this.phones);
   const api = await latest(this, name);
-  assert.deepEqual(api.debts.summary(LEDGER_ID), { iOwe: [], theyOwe: [] });
+  assert.deepEqual(api.debts.summary(GROUP_ID), { iOwe: [], theyOwe: [] });
 });
 
 Then('{string} 我花了 {string}', async function (name, text) {
@@ -218,13 +217,13 @@ Then('{string} 看不到 {string}', async function (name, item) {
 Then('團裡有 {int} 筆 {string}', async function (count, item) {
   const [name] = Object.keys(this.phones);
   const api = await latest(this, name);
-  assert.equal(api.trips.context(LEDGER_ID).sharedExpenses.filter(order => order.item === item).length, count);
+  assert.equal(api.trips.context(GROUP_ID).sharedExpenses.filter(order => order.item === item).length, count);
 });
 
 Then('{string} 的清單有 {int} 筆 {string}', function (name, count, item) {
   assert.equal(
     apiOf(this, name)
-      .expenses.list(LEDGER_ID)
+      .expenses.list(GROUP_ID)
       .filter(entry => entry.item === item).length,
     count
   );
@@ -273,7 +272,7 @@ Given('{string} 記一筆 {string} {int} 日圓，兩個人分，還沒有人付
 When('{string} 認領 {string} 付了 {int} 日圓，斷線了又再按一次', async function (name, item, amount) {
   const api = await latest(this, name);
   const ref = refOf(orderNamed(api, item));
-  const claim = () => api.debts.claimPayment(LEDGER_ID, ref, { amount: String(amount), currency: '日圓', pay: '現金' });
+  const claim = () => api.debts.claimPayment(GROUP_ID, ref, { amount: String(amount), currency: '日圓', pay: '現金' });
   await loseAnswer(this, claim);
   await claim();
 });
@@ -303,19 +302,19 @@ When('{string} 刪掉 {string}，斷線了，改成重新開放分攤', async fu
 
 When('{string} 把 {string} 整筆拿回來改，斷線了，重新整理後刪掉', async function (name, item) {
   const api = await latest(this, name);
-  await loseAnswer(this, () => api.expenses.reopenOrder(LEDGER_ID, orderNamed(api, item)));
+  await loseAnswer(this, () => api.expenses.reopenOrder(GROUP_ID, orderNamed(api, item)));
   await refresh(this, name);
   await api.expenses.remove(entryNamed(api, item).record.id);
 });
 
 const shopNamed = (world, name, store) =>
   apiOf(world, name)
-    .refunds.shops(LEDGER_ID)
+    .refunds.shops(GROUP_ID)
     .find(shop => shop.store === store);
 
 When('{string} 收到 {string} 的退稅 {int} 日圓，斷線了', async function (name, store, amount) {
   const { refunds } = apiOf(this, name);
-  await loseAnswer(this, () => refunds.receive(LEDGER_ID, shopNamed(this, name, store).key, String(amount)));
+  await loseAnswer(this, () => refunds.receive(GROUP_ID, shopNamed(this, name, store).key, String(amount)));
 });
 
 Then('{string} 在 {string} 的退稅是「{}」', function (name, store, state) {
@@ -325,14 +324,13 @@ Then('{string} 在 {string} 的退稅是「{}」', function (name, store, state)
 When('{string} 刪掉 {string}，試算表刪了但是說出錯，又再按一次', async function (name, item) {
   const { expenses } = apiOf(this, name);
   const { id } = entryNamed(apiOf(this, name), item).record;
-  const ledger = this.services.ledgers.get(LEDGER_ID).context;
-  const { doPost } = ledger;
-  ledger.doPost = event => {
-    doPost(event);
-    return { error: 'Exceeded maximum execution time' };
+  const ledger = this.services.ledgers.get(GROUP_ID);
+  ledger.intercept = async call => {
+    await call();
+    return BROKEN;
   };
   await assert.rejects(expenses.remove(id), /試算表那邊出錯了/);
-  ledger.doPost = doPost;
+  ledger.intercept = null;
   await refresh(this, name);
   await expenses.remove(id);
 });

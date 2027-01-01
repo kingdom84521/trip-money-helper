@@ -1,6 +1,6 @@
 /**
- * @typedef {{ id: string, key: string, me: string, title: string, solo?: boolean, local?: boolean | 'ask', first?: boolean, member?: string, tag?: string }} Trip
- * solo 是「只有我」的團；local 是私人的帳只存在這支手機，'ask' 是還沒問；first 是第一次進這一團；member 和 tag 見 member-service.js。
+ * @typedef {{ id: string, key: string, me: string, title: string, solo?: boolean, first?: boolean, member?: string, tag?: string }} Trip
+ * solo 是「只有我」的團；first 是第一次進這一團；member 和 tag 見 member-service.js。
  */
 export class TripRepository {
   #database;

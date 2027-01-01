@@ -1,6 +1,5 @@
 import { expectedAmount } from '../../../../entities/purchase/index.js';
 import { currentTrip } from '../../../../entities/trip/index.js';
-import { renewInBackground } from '../../../../features/connect-google/index.js';
 import { activeWishIndex, api, longDate, MAX_WISHES, wishLabel } from '../../../../shared/api/index.js';
 import { h } from '../../../../shared/lib/index.js';
 import { actions, button, card, confirmButton, pageHeader, selectField, textField } from '../../../../shared/ui/index.js';
@@ -42,7 +41,6 @@ function whereFields(page) {
 }
 
 async function save(page) {
-  renewInBackground();
   if (await page.run(() => api.purchases.save(page.state.purchase))) page.back();
 }
 

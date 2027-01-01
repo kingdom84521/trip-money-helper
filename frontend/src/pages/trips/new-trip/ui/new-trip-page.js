@@ -1,7 +1,8 @@
 import { openTrip } from '../../../../features/open-trip/index.js';
 import { api } from '../../../../shared/api/index.js';
 import { baseUrl } from '../../../../shared/config/index.js';
-import { actions, button, note, pageHeader, selectField, textField } from '../../../../shared/ui/index.js';
+import { h } from '../../../../shared/lib/index.js';
+import { actions, button, highlightBox, pageHeader, selectField, textField } from '../../../../shared/ui/index.js';
 
 const YEN = '日圓（JPY）';
 const CURRENCY = /^(.+)（([A-Z]{3})）$/;
@@ -31,14 +32,11 @@ async function create(page) {
 export const newTripPage = {
   name: 'new-trip',
   start: () => ({ title: '', currency: YEN }),
-  onShow: page => {
-    api.account.prepare();
-    loadCurrencies(page);
-  },
+  onShow: loadCurrencies,
   render: page => ({
     header: pageHeader(page, '開新的團'),
     main: [
-      api.seats.isCrowded && note('現在使用的人很多。人數到上限的時候，你的朋友可能不能加入你的團。'),
+      api.seats.isCrowded && highlightBox(h('p', {}, '現在一起記帳的人很多。人數到上限的時候，你的朋友可能不能加入你的團。')),
       textField('名稱', {
         id: 'title',
         value: page.state.title,
@@ -54,7 +52,7 @@ export const newTripPage = {
       })
     ],
     footer: actions(
-      button(page.isBusy ? '建立試算表中' : api.account.isConnected ? '開團' : '連接 Google 試算表並開團', () => create(page), {
+      button(page.isBusy ? '開團中' : '開團', () => create(page), {
         kind: 'go',
         disabled: page.isBusy
       })

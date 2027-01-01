@@ -49,14 +49,6 @@ export class TripController {
     return this.#trips.finishWelcome(id);
   }
 
-  needsStorageChoice(id) {
-    return this.#trips.needsStorageChoice(id);
-  }
-
-  setLocal(id, local) {
-    return this.#trips.setLocal(id, local);
-  }
-
   canRemove(id) {
     return this.#trips.canRemove(id);
   }
@@ -76,17 +68,13 @@ export class TripController {
   }
 
   async join(link) {
-    return this.#trips.join(this.#parse(link));
-  }
-
-  /** 「只有我」的團變成一起的團。 */
-  async turnShared(tripId, link) {
-    return this.#connection.turnShared(tripId, this.#parse(link));
-  }
-
-  #parse(link) {
     const parsed = this.#trips.parseLink(link);
     requireValid(!parsed && BAD_LINK);
-    return parsed;
+    return this.#trips.join(parsed);
+  }
+
+  /** 「只有我」的團變成一起的團，回傳新的團。 */
+  async invite(tripId) {
+    return this.#connection.invite(tripId);
   }
 }

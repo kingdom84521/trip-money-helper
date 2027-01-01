@@ -5,9 +5,9 @@ import { currentTrip } from '../entities/trip/index.js';
  * 離開網頁的那一刻把每一層頁面記在 sessionStorage，關掉就沒有了。
  */
 const PLACE = 'split_place';
-const PASSING = ['hello', 'loading', 'member', 'storage', 'notice-welcome']; // 打開時自己會決定要不要出現的頁面，不用記
+const PASSING = ['hello', 'loading', 'member', 'storage', 'full', 'notice-welcome']; // 打開時自己會決定要不要出現的頁面，不用記
 
-function keepPlace(screen) {
+export function keepPlace(screen) {
   const { stack, current } = screen;
   if (!current || PASSING.includes(current.entry.name)) return;
   Object.assign(current.entry, { scroll: scrollY });

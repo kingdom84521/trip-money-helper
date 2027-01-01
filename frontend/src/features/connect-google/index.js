@@ -1,1 +1,1 @@
-export { connect, renewInBackground, restoreBox, storageBoxes, syncText } from './ui/connect-google.js';
+export { connect, connectBox, syncText } from './ui/connect-google.js';

@@ -12,6 +12,7 @@ const openTrip = () => (currentTrip.isOpen ? currentTrip.info : null);
 function syncRegularly(screen) {
   setInterval(async () => {
     if (document.hidden || !api.account.isConnected) return;
+    await api.connection.renewIfExpiring();
     await api.sync.syncIfChanged(openTrip());
     screen.refresh(); // 「幾分鐘前同步」也要更新
   }, SYNC_EVERY_MS);
@@ -55,6 +56,7 @@ export function startBackground(screen, { replaceBanner }) {
 export async function catchUp(screen) {
   api.photos.cleanUp().catch(() => {});
   if (await api.developer.refresh()) screen.refresh();
+  await api.connection.renewIfExpiring();
   await api.trips.refreshOthers(currentTrip.id);
   screen.refresh();
   if (api.account.isConnected) await api.sync.sync(openTrip());

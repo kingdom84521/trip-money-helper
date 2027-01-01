@@ -10,6 +10,7 @@ import { CollectionRepository } from './repositories/collection-repository.js';
 import { ContributorGateway } from './repositories/contributor-gateway.js';
 import { DeveloperRepository } from './repositories/developer-repository.js';
 import { ExchangeRateGateway } from './repositories/exchange-rate-gateway.js';
+import { GrantGateway } from './repositories/grant-gateway.js';
 import { GoogleAccountRepository } from './repositories/google-account-repository.js';
 import { DriveRepository } from './repositories/google/drive-repository.js';
 import { GoogleClient } from './repositories/google/google-client.js';
@@ -23,6 +24,7 @@ import { MarkRepository } from './repositories/mark-repository.js';
 import { PhotoRepository } from './repositories/photo-repository.js';
 import { PreferenceRepository } from './repositories/preference-repository.js';
 import { SeatGateway } from './repositories/seat-gateway.js';
+import { ServerClient } from './repositories/server-client.js';
 import { TripRepository } from './repositories/trip-repository.js';
 import { AccountService } from './services/account-service.js';
 import { BuyerService } from './services/buyer-service.js';
@@ -47,8 +49,9 @@ import { TripContexts } from './services/trip-contexts.js';
 import { TripService } from './services/trip-service.js';
 import { TripTurning } from './services/trip-turning.js';
 
-function createRepositories(window) {
+function createRepositories(window, { serverUrl, now }) {
   const fetch = window.fetch.bind(window);
+  const server = new ServerClient(fetch, serverUrl);
   const database = new LocalDatabase(window.localStorage);
   const developer = new DeveloperRepository(database);
   const account = new GoogleAccountRepository(database);
@@ -69,7 +72,9 @@ function createRepositories(window) {
     marks: new MarkRepository(database, () => Boolean(developer.get().on)),
     preferences: new PreferenceRepository(database),
     photos: new PhotoRepository(window.indexedDB),
-    gateway: new LedgerGateway(fetch),
+    gateway: new LedgerGateway({ fetch, server, now }),
+    seats: new SeatGateway(server),
+    grants: new GrantGateway(server),
     rates: new ExchangeRateGateway(fetch),
     contributors: new ContributorGateway(fetch)
   };
@@ -103,9 +108,9 @@ function createTripServices(repositories, { clock, createId }) {
 
 /** 跟使用者自己的 Google 帳號有關的。 */
 function createGoogleServices(repositories, { services, clock, createId, isOnline }) {
-  const { account, sheets, drive, tabs, overview, trips, records, purchases, signIn } = repositories;
+  const { account, sheets, drive, tabs, overview, trips, records, purchases, signIn, grants } = repositories;
   const { contexts, photos } = services;
-  const accounts = new AccountService({ signIn, account, clock, createId });
+  const accounts = new AccountService({ signIn, grants, account, clock, createId });
   const files = new TripFiles({ drive, sheets, account, library: services.trips });
   const sync = new SyncService({
     contexts,
@@ -121,8 +126,18 @@ function createGoogleServices(repositories, { services, clock, createId, isOnlin
     clock,
     isOnline
   });
-  const { trips: library, turning } = services;
-  const connection = new ConnectionService({ accounts, account, trips: library, turning, sync, files, photos });
+  const { trips: library, members, turning } = services;
+  const connection = new ConnectionService({
+    accounts,
+    account,
+    grants,
+    trips: library,
+    members,
+    turning,
+    sync,
+    files,
+    photos
+  });
   return { accounts, sync, connection };
 }
 
@@ -130,9 +145,9 @@ function createGoogleServices(repositories, { services, clock, createId, isOnlin
  * 私人的後端：我的花費、代購和自己的試算表，跑在使用者的瀏覽器裡。
  * 前端只能用這裡回傳的東西，不知道資料存在哪裡。
  */
-export function createBackend({ window, serverUrl = '', isDeveloperBuild = false, now = Date.now }) {
+export function createBackend({ window, serverUrl, isDeveloperBuild = false, now = Date.now }) {
   const createId = () => newId(now());
-  const repositories = createRepositories(window);
+  const repositories = createRepositories(window, { serverUrl, now });
   const { developer, account, database, contributors, preferences, records, purchases } = repositories;
   const clock = new Clock({ now, isUnlocked: () => Boolean(developer.get().on) });
   const services = createTripServices(repositories, { clock, createId });
@@ -143,7 +158,6 @@ export function createBackend({ window, serverUrl = '', isDeveloperBuild = false
     isOnline: () => window.navigator.onLine
   });
   const { contexts } = services;
-  const seatGateway = new SeatGateway(window.fetch.bind(window), serverUrl);
 
   return {
     clock,
@@ -153,7 +167,7 @@ export function createBackend({ window, serverUrl = '', isDeveloperBuild = false
     account: accounts,
     ledger: services.ledger,
     photos: services.photos,
-    seats: new SeatService({ gateway: seatGateway, database, now, createId: newSecret }),
+    seats: new SeatService({ gateway: repositories.seats, database, account, now, createId: newSecret }),
     itinerary: services.itinerary,
     sheetLinks: new SheetLinks(account),
     developer: new DeveloperService({ developer, contributors, account: accounts, isAlwaysOn: isDeveloperBuild }),

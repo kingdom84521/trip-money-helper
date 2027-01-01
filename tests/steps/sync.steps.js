@@ -2,11 +2,10 @@ import assert from 'node:assert/strict';
 import { Given, Then, When } from '@cucumber/cucumber';
 import { createPhone } from '../support/test-backend.js';
 
-const LEDGER_ID = 'AKfycb'.padEnd(72, 'x');
-
 Given('手機上開了「{word}」這一團，已經連接 Google', async function (title) {
   this.phone = createPhone();
   this.api = this.phone.api;
+  await this.api.connection.connect();
   this.trip = await this.api.trips.create({ title, currency: { name: '日圓', code: 'JPY' } });
   this.google = this.phone.services.google;
 });
@@ -81,12 +80,21 @@ When('刪掉這一團', function () {
   this.api.trips.remove(this.trip.id);
 });
 
-When('變成跟 {string} 一起的團，我是 {string}', async function (names, me) {
-  const { key } = this.phone.services.openLedger(LEDGER_ID, names.split(' '));
-  this.trip = await this.api.trips.turnShared(this.trip.id, `https://example.com/?s=${LEDGER_ID}&k=${key}`);
-  this.api.members.choose(this.trip.id, me);
+When('找朋友一起，{string} 也加入了', async function (name) {
+  this.trip = await this.api.trips.invite(this.trip.id);
+  const friend = createPhone(this.phone.services);
+  await friend.api.trips.join(`https://example.com/?s=${this.trip.id}&k=${this.trip.key}`);
+  await friend.api.members.join(this.trip.id, name);
   await this.api.trips.refresh(this.trip.id);
-  assert.equal(this.api.trips.needsStorageChoice(this.trip.id), false);
+});
+
+Given('手機上開了「{word}」這一團，當地的錢是 {string}', async function (title, money) {
+  const [name, code] = money.split(' ');
+  this.trip = await this.api.trips.create({ title, currency: { name, code } });
+});
+
+Then('這一團用的錢是 {string}', function (names) {
+  assert.equal(this.api.trips.context(this.trip.id).money.names.join('、'), names);
 });
 
 Then('雲端有 {string} 和 {string} 兩份試算表', function (first, second) {
@@ -160,22 +168,6 @@ Then('雲端只有 {int} 份私人的試算表', function (count) {
   assert.ok(privateFile(this));
 });
 
-Given('本來就在 {string} 的團裡，我是 {string}', async function (names, me) {
-  const { key } = this.phone.services.openLedger(LEDGER_ID, names.split(' '));
-  this.link = `https://example.com/?s=${LEDGER_ID}&k=${key}`;
-  await this.api.trips.join(this.link);
-  this.api.members.choose(LEDGER_ID, me);
-});
-
-When('用韓元的團去變成那一團，沒有成功', async function () {
-  const { id } = await this.api.trips.create({ title: '首爾', currency: { name: '韓元', code: 'KRW' } });
-  await assert.rejects(this.api.trips.turnShared(id, this.link), /要選跟這一團一樣的幣別/);
-});
-
-Then('還在那一團裡，我是 {string}', function (me) {
-  assert.equal(this.api.trips.find(LEDGER_ID)?.me, me);
-});
-
 Given('分了一筆 {string} {int} 日圓', function (item, amount) {
   const { expenses } = this.api;
   return expenses.saveAndShare({
@@ -187,11 +179,10 @@ Given('分了一筆 {string} {int} 日圓', function (item, amount) {
   });
 });
 
-Given('分了一筆 {string} {int} 日圓，{string} 多出 {int} 日圓', async function (item, amount, name, extra) {
+Given('分了一筆 {string} {int} 日圓，我多出 {int} 日圓', async function (item, amount, extra) {
   const { expenses, debts } = this.api;
   const draft = { ...expenses.draft(this.trip.id), type: '餐飲', split: true, flag: true, item, amount: String(amount) };
   await expenses.saveAndShare(draft);
-  assert.equal(this.api.trips.find(this.trip.id).me, name);
   const [order] = debts.waitingOrders(this.trip.id);
   await debts.claimExtra(this.trip.id, order, { amount: String(extra), currency: '日圓', more: false });
 });

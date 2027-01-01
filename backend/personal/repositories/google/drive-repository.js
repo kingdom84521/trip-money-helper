@@ -4,7 +4,7 @@ import { joinProperties, readJoin } from './join-properties.js';
 
 const FILES = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id';
-const ABOUT = 'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)';
+const ABOUT = 'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress,displayName)';
 const SPREADSHEET = 'application/vnd.google-apps.spreadsheet';
 const FOLDER = 'application/vnd.google-apps.folder';
 
@@ -79,8 +79,10 @@ export class DriveRepository {
     }
   }
 
-  async email() {
-    return (await this.#client.json(ABOUT)).user.emailAddress;
+  /** 這個 Google 帳號的 { email, name }。 */
+  async owner() {
+    const { user } = await this.#client.json(ABOUT);
+    return { email: user.emailAddress, name: user.displayName ?? '' };
   }
 
   async photoFolder(key, name) {

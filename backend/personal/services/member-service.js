@@ -79,7 +79,7 @@ export class MemberService {
     return this.#trips.stateOf(tripId)?.people;
   }
 
-  /** 第一次進這一團就記著，之後要問私人的帳存在哪裡、要不要通知。 */
+  /** 第一次進這一團就記著，之後要打開通知。 */
   #become(tripId, { name, tag, member }) {
     if (!name) throw new ApiError(ErrorKind.REJECTED, '沒有加入成功，請再按一次。');
     const { member: _, ...trip } = this.#trips.find(tripId);
@@ -89,7 +89,7 @@ export class MemberService {
       me: name,
       ...(tag && { tag }),
       ...(member && { member }),
-      ...(isFirst && { first: true, local: trip.local ?? 'ask' })
+      ...(isFirst && { first: true })
     });
   }
 }

@@ -87,6 +87,11 @@ export class TripService {
     return this.addSolo({ id: `solo-${this.#createId()}`, title: title.trim(), currencies });
   }
 
+  /** 這一團用的錢，當地的在前面。 */
+  currenciesOf(id) {
+    return this.#contexts.of(id).state.currencies;
+  }
+
   addSolo({ id, title, currencies }) {
     const trip = { id, key: '', me: '', title, solo: true };
     this.#trips.saveState(id, { ...EMPTY_STATE, title, currencies });
@@ -98,7 +103,7 @@ export class TripService {
   async addShared({ title, ...join }) {
     const { id } = join;
     if (this.has(id)) return;
-    this.#trips.update({ ...join, title, local: false });
+    this.#trips.update({ ...join, title });
     await this.refresh(id).catch(() => {});
   }
 
@@ -142,16 +147,6 @@ export class TripService {
   finishWelcome(id) {
     const { first, ...trip } = this.#trips.find(id);
     this.#trips.update(trip);
-  }
-
-  /** 私人的帳：true 只存在這支手機，false 存到自己的試算表。 */
-  setLocal(id, local) {
-    this.#trips.update({ ...this.#trips.find(id), local });
-  }
-
-  needsStorageChoice(id) {
-    const { solo, local } = this.#trips.find(id);
-    return !solo && (local === 'ask' || (local !== true && !this.#account.isConnected));
   }
 
   /** 讀不到匯率就用上次的。等匯率的時候行程可能已經同步過了，所以寫的時候再讀一次。 */

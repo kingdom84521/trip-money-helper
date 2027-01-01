@@ -1,5 +1,4 @@
 import { currentTrip } from '../../../../entities/trip/index.js';
-import { renewInBackground } from '../../../../features/connect-google/index.js';
 import { api, shortDate } from '../../../../shared/api/index.js';
 import { showToast } from '../../../../shared/ui/index.js';
 
@@ -33,7 +32,6 @@ function describeChange(record, isSharing) {
 export async function saveRecord(page, isSharing) {
   const isNew = !page.params.id;
   let saved = null;
-  renewInBackground();
   const isDone = await page.run(async () => {
     saved = await (isSharing ? api.expenses.saveAndShare(page.state.record) : api.expenses.save(page.state.record));
   });

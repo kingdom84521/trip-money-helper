@@ -90,7 +90,7 @@ export class PhotoService {
   }
 
   #waiting() {
-    const synced = this.#trips.all().filter(trip => !trip.local && (trip.solo || trip.me));
+    const synced = this.#trips.all().filter(trip => trip.solo || trip.me);
     return synced.flatMap(trip =>
       this.#purchases.forTrip(trip.id).flatMap(purchase =>
         photosOf(purchase)

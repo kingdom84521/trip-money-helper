@@ -11,7 +11,7 @@ export const boughtPage = {
     const finished = api.purchases.items(id).filter(purchase => !isPending(purchase));
     return {
       header: pageHeader(page, '買了'),
-      isTight: true,
+      look: 'tight',
       main: [
         !finished.length && note('還沒有買好的。'),
         finished.map(purchase =>

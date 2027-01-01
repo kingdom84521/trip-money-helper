@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import { Given, Then, When } from '@cucumber/cucumber';
 import jsQR from 'jsqr';
-import { control, LEDGER_ID, settle } from './app.steps.js';
+import { control, settle } from './app.steps.js';
 
-const shareUrl = world => `https://example.com/?s=${LEDGER_ID}&k=${world.link.key}`;
+const shareUrl = world => `https://example.com/?s=${world.group.id}&k=${world.group.key}`;
 
 When('貼上分享的網址', async function () {
-  const label = (await control(this.app, '或是貼上網址').count()) ? '或是貼上網址' : '試算表給你的網址';
-  await control(this.app, label).fill(shareUrl(this));
+  await control(this.app, '或是貼上網址').fill(shareUrl(this));
   await settle(this.app);
 });
 
@@ -43,9 +42,15 @@ async function readCode(app) {
   return jsQR(Uint8ClampedArray.from(data), width, height).data;
 }
 
+/** 自己開的團，代號是後端給的，記在手機裡。 */
+const openedTrip = app =>
+  app.evaluate(() => JSON.parse(localStorage.split_trips).find(trip => location.search.includes(trip.id)));
+
 Then('畫面上的 QR code 是加入這一團的網址', async function () {
+  await this.app.locator('.qr svg').waitFor();
   const params = new URL(await readCode(this.app)).searchParams;
-  assert.deepEqual([params.get('s'), params.get('k')], [LEDGER_ID, this.link.key]);
+  const { id, key } = this.group ?? (await openedTrip(this.app));
+  assert.deepEqual([params.get('s'), params.get('k')], [id, key]);
   assert.deepEqual([params.has('me'), params.has('p')], [false, false]);
 });
 
@@ -57,12 +62,13 @@ When('用{word}掃那個 QR code', async function (phone) {
   await settle(this.app);
 });
 
-Given('試算表的程式還沒更新', function () {
+Given('「大阪」還在用沒有更新的 Apps Script，有 {string}', function (names) {
+  this.group = this.services.openOldLedger('AKfycb'.padEnd(72, 'x'), names.split(' '));
   this.services.isLegacyLedger = true;
 });
 
-Then('試算表的名單是 {string}', function (names) {
-  assert.equal(this.link.ledger.post('webLoad').names.join(' '), names);
+Then('試算表的名單是 {string}', async function (names) {
+  assert.equal((await this.group.ledger.post('webLoad')).names.join(' '), names);
 });
 
 Then('圓餅圖是 {string}', async function (label) {

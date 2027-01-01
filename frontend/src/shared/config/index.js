@@ -9,4 +9,3 @@ export const baseUrl = BASE_URL;
 export const version = __APP_VERSION__;
 
 export const APP_NAME = '旅遊錢錢助手';
-export const GUIDE_URL = 'https://github.com/kingdom84521/trip-money-helper#開始一趟新的旅行';

@@ -18,8 +18,10 @@
     { "tag": "v3", "new_sqlite_classes": ["GroupRoom"], "deleted_classes": ["TripRoom"] } // TripRoom 只有試驗用過
   ],
   "vars": {
-    // 最多幾個人同時使用。試算表每分鐘只能讀 300 次，一個人最多用 3 次，再留一些給開新的團
-    "SEAT_LIMIT": 80,
+    // 最多幾個人同時使用。試算表每分鐘只能讀 300 次、寫 300 次，留 60 次給開團和臨時多出來的。
+    // 自己記帳的人一分鐘最多讀 3 次（手機直接讀自己的試算表），一起記帳的平均不到 1.5 次（同一團一起讀）
+    "SOLO_LIMIT": 40,
+    "GROUP_LIMIT": 80,
     "SITE_ORIGIN": "https://kingdom84521.github.io",
     "GOOGLE_CLIENT_ID": "411746910999-23og4i0jllhbevq2rqln809s1eun5130.apps.googleusercontent.com",
     "TOKEN_URL": "https://oauth2.googleapis.com/token",

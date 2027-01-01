@@ -1,10 +1,11 @@
 import { api, ApiError, ErrorKind } from '../../../shared/api/index.js';
 import { isInstalled, isIPhone } from '../../../shared/lib/index.js';
 
-/** 通知現在的狀態：可以問、已經打開、要先加到主畫面、被擋住、不支援。 */
+/** 通知現在的狀態：可以問、允許了但是這一團還沒打開、已經打開、要先加到主畫面、被擋住、不支援。 */
 export const NoticeState = Object.freeze({
   UNKNOWN: 'unknown',
   ASK: 'ask',
+  READY: 'ready',
   ON: 'on',
   INSTALL: 'install',
   BLOCKED: 'blocked',
@@ -25,7 +26,7 @@ async function waitForActive(registration) {
   return registration;
 }
 
-/** 每一趟旅行用自己的金鑰送通知，一個登記只能配一把金鑰，所以每一趟各登記一次。 */
+/** 每一趟旅行各登記一次，才能只關掉其中一團的通知。 */
 function workerFor(tripId) {
   if (!('serviceWorker' in navigator)) return Promise.resolve(null);
   if (!workers.has(tripId)) {
@@ -45,7 +46,7 @@ async function readState(tripId) {
     return NoticeState.NONE;
   if (Notification.permission === 'denied') return NoticeState.BLOCKED;
   if (Notification.permission !== 'granted') return NoticeState.ASK;
-  return (await worker.pushManager.getSubscription()) ? NoticeState.ON : NoticeState.ASK;
+  return (await worker.pushManager.getSubscription()) ? NoticeState.ON : NoticeState.READY;
 }
 
 /** 問瀏覽器現在的狀態。「只有我」的團沒有人會給錢，不用問。 */
@@ -73,6 +74,16 @@ export async function savePhone(tripId) {
   const worker = await workerFor(tripId);
   const subscription = (await worker.pushManager.getSubscription()) || (await subscribe(worker, state.pushKey));
   await api.ledger.savePhone(tripId, me, subscription.toJSON());
+  api.preferences.rememberNoticeKey(tripId, state.pushKey);
+}
+
+/** 換了後端，送通知的金鑰就不一樣，以前登記的收不到。打開的時候自動重新登記，不用再問一次。 */
+export async function keepRegistered(tripId) {
+  const { pushKey } = api.trips.context(tripId).state;
+  if (states.get(tripId) !== NoticeState.ON || api.preferences.noticeKeyOf(tripId) === pushKey) return;
+  const worker = await workerFor(tripId);
+  await (await worker.pushManager.getSubscription())?.unsubscribe();
+  await savePhone(tripId);
 }
 
 /** iPhone 規定要在按下按鈕時馬上問，所以前面不能有要等的事。 */
@@ -93,7 +104,7 @@ export async function turnOffNotice(tripId) {
     await api.ledger.removePhone(tripId, subscription.endpoint);
     await subscription.unsubscribe();
   }
-  states.set(tripId, NoticeState.ASK);
+  states.set(tripId, NoticeState.READY);
 }
 
 export const sendTestNotice = tripId => api.ledger.testPush(tripId, api.trips.context(tripId).me);

@@ -1,4 +1,5 @@
 import { currentTrip } from '../entities/trip/index.js';
+import { firstSteps } from '../features/first-steps/index.js';
 import { openTrip } from '../features/open-trip/index.js';
 import { api } from '../shared/api/index.js';
 import { allowsComputer, isDeveloperBuild } from '../shared/config/index.js';
@@ -8,7 +9,7 @@ import { catchUp, startBackground } from './background.js';
 import { createBanner } from './banner.js';
 import { computerNotice } from './computer-notice.js';
 import { pages } from './pages.js';
-import { enter, keepSeat } from './seats.js';
+import { keepSeat } from './seats.js';
 import { isReload, lastPlace, watchPlace } from './resume.js';
 import './styles/index.css';
 
@@ -46,11 +47,6 @@ async function openShortcut(screen, name) {
   return true;
 }
 
-function openFirstPage(screen) {
-  const isNew = !api.trips.list().length && !api.preferences.isIntroduced;
-  screen.reset(isNew ? 'hello' : 'trips');
-}
-
 /** 重新整理的話，回到剛才那一頁。 */
 function resume(screen, query) {
   const place = lastPlace(query.get('s') || '');
@@ -68,28 +64,22 @@ async function openByAddress(screen, query) {
   const target = findTripToOpen(query);
   if (!target) {
     history.replaceState({ depth: 0 }, '', location.pathname);
-    openFirstPage(screen);
+    screen.reset('trips');
   } else if (!target.isKnown) screen.reset('loading', { link: location.search });
   else await openTrip(screen, target.id, { link: location.search, landing: location.hash === DEBTS_HASH ? 'split' : undefined });
 }
 
-/** 整頁去 Google 允許之後回來的，回傳沒有成功的原因。不是從那裡回來的就是 null。 */
-function readRedirect() {
-  try {
-    return api.account.finishRedirect() ? '' : null;
-  } catch (error) {
-    return error.message;
-  }
+/** 整頁去 Google 允許之後回來的：先把離開之前的網址放回去，再把授權收下來。 */
+function takeReturn() {
+  const answer = api.account.readReturn();
+  if (answer) history.replaceState({ depth: 0 }, '', location.pathname + answer.address);
+  return answer;
 }
 
-/** 從 Google 回來，就把以前的團帶回來。 */
-async function finishRedirect(screen) {
-  const failure = readRedirect();
-  if (failure === null) return false;
-  screen.reset('trips');
-  if (failure) screen.current.fail(failure);
-  else await screen.current.run(() => api.connection.connect());
-  return true;
+async function finishConnect(screen, answer, goOn) {
+  screen.reset('storage');
+  if (answer.problem) return screen.current.fail(answer.problem);
+  return (await screen.current.run(() => api.connection.finish(answer))) && firstSteps(screen, goOn);
 }
 
 async function start() {
@@ -97,15 +87,16 @@ async function start() {
   chooseManifest();
   if (isComputer && !allowsComputer) return root.replaceChildren(computerNotice());
   if ('serviceWorker' in navigator && !isDeveloperBuild) navigator.serviceWorker.register('sw.js').catch(() => {}); // 網路不好時也打得開
-  await enter(root);
   api.adoptOldRecords();
   const screen = createScreen(root);
+  const answer = takeReturn();
   const query = new URLSearchParams(location.search);
-  const canResume = isReload();
+  const canResume = !answer && isReload();
   if (!canResume) api.developer.hideIfOff(); // 關掉再打開的，開發人員選項要重新點
-  if (!(await finishRedirect(screen)) && !(canResume && resume(screen, query))) await openByAddress(screen, query);
+  const goOn = async () => (canResume && resume(screen, query)) || openByAddress(screen, query);
+  await (answer ? finishConnect(screen, answer, goOn) : firstSteps(screen, goOn));
   watchPlace(screen);
-  keepSeat(root);
+  keepSeat(screen);
   startBackground(screen, { replaceBanner: () => screen.drawBanner() });
   return catchUp(screen);
 }

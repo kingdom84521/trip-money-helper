@@ -10,7 +10,7 @@ export const shippingPage = {
     const fees = api.purchases.shippingFees(id);
     return {
       header: pageHeader(page, '運費'),
-      isTight: true,
+      look: 'tight',
       main: [
         !fees.length && muted('還沒有運費。有的話，會照每個人買的金額分。'),
         fees.map(fee =>

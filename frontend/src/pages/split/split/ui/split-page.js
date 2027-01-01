@@ -75,7 +75,7 @@ export const splitPage = {
       header,
       top: tabs(TABS, { value: page.state.tab, onPick: tab => page.set({ tab }) }),
       main: page.state.tab === 'debts' ? debtsView(page) : expensesView(page),
-      isTight: true,
+      look: 'tight',
       bottom
     };
   }

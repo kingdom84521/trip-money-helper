@@ -33,7 +33,7 @@ function unwrap({ value, error, status }) {
 }
 
 const ROUTES = {
-  'POST /seats': (env, { id, isInside }) => doorOf(env).take(text(id), isInside === true),
+  'POST /seats': (env, { id, using = '', isInside }) => doorOf(env).take(text(id), { using, isInside: isInside === true }),
 
   'POST /google/connect': (env, { code, redirect }) => grantsOf(env).connect(text(code), redirect),
 

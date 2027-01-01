@@ -1,5 +1,4 @@
 import { currentTrip } from '../../../../entities/trip/index.js';
-import { renewInBackground } from '../../../../features/connect-google/index.js';
 import { api, toNumber } from '../../../../shared/api/index.js';
 import {
   actions,
@@ -17,7 +16,6 @@ const EVERYONE = { key: '', label: '所有人' };
 const COLUMNS = 3;
 
 async function save(page) {
-  renewInBackground();
   if (await page.run(() => api.purchases.save(page.state.fee))) page.back();
 }
 

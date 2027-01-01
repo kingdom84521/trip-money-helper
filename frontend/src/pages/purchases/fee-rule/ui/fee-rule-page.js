@@ -1,7 +1,6 @@
 import { nameWithQuantity } from '../../../../entities/purchase/index.js';
 import { currentTrip } from '../../../../entities/trip/index.js';
 import { currencyChoice, inChosenCurrency } from '../../../../features/choose-currency/index.js';
-import { renewInBackground } from '../../../../features/connect-google/index.js';
 import { api, FeeRule, toNumber } from '../../../../shared/api/index.js';
 import { h } from '../../../../shared/lib/index.js';
 import {
@@ -68,7 +67,6 @@ function moneyField(page, { label, key, money, change, ...props }) {
 }
 
 async function save(page) {
-  renewInBackground();
   if (await page.run(() => api.buyers.saveFeeRule(page.state.rule))) page.back();
 }
 

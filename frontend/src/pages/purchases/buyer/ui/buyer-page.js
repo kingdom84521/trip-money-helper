@@ -1,7 +1,6 @@
 import { nameWithQuantity, thumbnail, wishNote } from '../../../../entities/purchase/index.js';
 import { currentTrip } from '../../../../entities/trip/index.js';
 import { currencyChoice, inChosenCurrency } from '../../../../features/choose-currency/index.js';
-import { renewInBackground } from '../../../../features/connect-google/index.js';
 import { AccountState, api, isPending, toNumber } from '../../../../shared/api/index.js';
 import { h, shareText } from '../../../../shared/lib/index.js';
 import {
@@ -31,7 +30,6 @@ function settleButton(page, { who, state }) {
   const { id } = currentTrip;
   const settle = () => {
     api.buyers.settleAccount(id, who);
-    renewInBackground();
     page.redraw();
   };
   const reopen = () => {

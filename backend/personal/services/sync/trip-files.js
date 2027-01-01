@@ -35,7 +35,8 @@ export class TripFiles {
 
   /** 找這個網站以前建立過的試算表，並且把這支手機沒有的團帶回來。 */
   async list() {
-    const all = await this.#drive.listTripFiles();
+    const turned = Object.keys(this.#account.get().turned).flatMap(id => [id, publicKey({ id })]);
+    const all = (await this.#drive.listTripFiles()).filter(({ key }) => !turned.includes(key)); // 剛變成一起的團，標記還沒換
     const retired = all.filter(file => file.isRetired);
     const current = all.filter(file => !file.isRetired);
     const found = {};
@@ -48,7 +49,7 @@ export class TripFiles {
     await this.#restoreSoloTrips();
     for (const file of current.filter(({ join }) => join))
       await this.#library.addShared({ ...file.join, title: file.name.replace(TITLE_SUFFIX, '') });
-    await this.#rememberEmail();
+    await this.#rememberOwner();
     this.#account.update({ on: true, file: undefined });
     this.#isListed = true;
   }
@@ -140,12 +141,13 @@ export class TripFiles {
     await this.#drive.retire(file);
   }
 
-  async #rememberEmail() {
-    if (this.#account.get().email) return;
+  async #rememberOwner() {
+    const { email, name } = this.#account.get();
+    if (email && name !== undefined) return;
     try {
-      this.#account.update({ email: await this.#drive.email() });
+      this.#account.update(await this.#drive.owner());
     } catch {
-      /* 只是下次少選一次帳號 */
+      /* 只是下次少選一次帳號，還有要自己填名字 */
     }
   }
 }

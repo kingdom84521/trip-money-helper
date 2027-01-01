@@ -4,9 +4,12 @@ const NAME = 'google';
  * 連接 Google 的狀態，以及每一團的試算表在哪裡。
  * @typedef {object} GoogleAccount
  * @property {boolean} [on] 連接過了
+ * @property {string} [grant] 一直可以用的授權，加密過，只有後端解得開
+ * @property {boolean} [phoneOnly] 選了只存在這支手機
  * @property {string} [token] 權限
  * @property {number} [until] 權限到什麼時候
  * @property {string} [email]
+ * @property {string} [name] Google 上的名字，找朋友一起的時候先用它
  * @property {Object<string, string>} files 哪一團: 試算表
  * @property {Object<string, { sheet: number, sent?: object, headers?: string[] }>} tabs 哪一團的哪一頁: 上次寫了什麼
  * @property {Object<string, string>} folders 哪一團: 圖片的資料夾
@@ -39,17 +42,15 @@ export class GoogleAccountRepository {
   }
 
   get isConnected() {
-    const { on, file } = this.get();
-    return Boolean(on || file); // file 是最早的版本留下來的
+    return Boolean(this.get().grant);
   }
 
-  saveOAuthState(value) {
-    this.#database.writeText('google_state', value);
+  /** 整頁去 Google 之前記下的 { state, address }，沒有就是 null。 */
+  leaving() {
+    return this.#database.read('google_leaving', null);
   }
 
-  takeOAuthState() {
-    const value = this.#database.readText('google_state');
-    if (value) this.#database.writeText('google_state', '');
-    return value;
+  saveLeaving(details) {
+    this.#database.write('google_leaving', details);
   }
 }

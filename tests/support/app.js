@@ -16,8 +16,13 @@ const TYPES = {
   '.gs': 'text/plain'
 };
 const SCREEN = { width: 390, height: 844 };
-const SCOPE = 'https://www.googleapis.com/auth/drive.file';
-const SIGN_IN = `window.google={accounts:{oauth2:{initTokenClient:o=>({requestAccessToken(){setTimeout(()=>o.callback({access_token:'token',expires_in:36000,scope:'${SCOPE}'}),10)}})}}}`;
+/** 假的 Google 登入程式。每問一次就通知測試一次。 */
+const signIn = isBlocked => `
+  window.google = { accounts: { oauth2: { initCodeClient: options => ({ requestCode() {
+    if (${isBlocked}) return setTimeout(() => options.error_callback({ type: 'popup_failed_to_open' }), 10);
+    fetch('https://accounts.google.com/asked', { mode: 'no-cors' });
+    setTimeout(() => options.callback({ code: 'code' }), 10);
+  } }) } } };`;
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
 /** 沒有換成假的就連不出去，測試不會碰到真的服務。 */
 const OFFLINE = ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'];
@@ -64,17 +69,29 @@ export async function shutDown() {
 
 export const getBrowser = () => browser;
 
+/** 登入的程式、有沒有問過、整頁過去再回來。 */
+function answerSignIn(route, services) {
+  const { pathname, searchParams } = new URL(route.request().url());
+  if (pathname === '/gsi/client') return route.fulfill({ contentType: 'text/javascript', body: signIn(services.isPopupBlocked) });
+  Object.assign(services, { asked: services.asked + 1 });
+  if (pathname === '/asked') return route.fulfill({ body: '' });
+  const answer = new URLSearchParams({
+    state: searchParams.get('state'),
+    ...(services.isDenied ? { error: 'access_denied' } : { code: 'code' })
+  });
+  const back = `${searchParams.get('redirect_uri')}?${answer}`;
+  return route.fulfill({ contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(back)})</script>` });
+}
+
 async function connectFakes(context, services) {
-  await context.route('https://accounts.google.com/**', route =>
-    route.fulfill({ contentType: 'text/javascript', body: SIGN_IN })
-  );
+  await context.route('https://accounts.google.com/**', route => answerSignIn(route, services));
   await context.route(
     url => services.handles(url.href),
     async route => {
       const request = route.request();
       if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
       try {
-        const { status, json } = services.handle(request.url(), request.method(), request.postData());
+        const { status, json } = await services.handle(request.url(), request.method(), request.postData());
         return await route.fulfill({ status, headers: CORS, json });
       } catch (error) {
         if (error.message !== 'Failed to fetch') services.unknown.push(error.message);

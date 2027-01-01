@@ -23,6 +23,15 @@ export class PreferenceRepository {
     this.#database.writeText(this.#viewKey(where), value ? 'home' : '');
   }
 
+  /** 這一團的通知是用哪一把金鑰登記的。 */
+  noticeKeyOf(tripId) {
+    return this.#database.readText(`notice_key_${tripId}`);
+  }
+
+  rememberNoticeKey(tripId, key) {
+    this.#database.writeText(`notice_key_${tripId}`, key);
+  }
+
   #viewKey(where) {
     return where === 'purchases' ? 'see_buy' : 'see';
   }

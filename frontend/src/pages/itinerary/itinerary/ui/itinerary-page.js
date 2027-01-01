@@ -150,7 +150,7 @@ export const itineraryPage = {
     return {
       header,
       top: daySwitch(page, days, date),
-      isTight: true,
+      look: 'tight',
       main: [
         !day.steps.length && note('這天還沒有行程。'),
         sheetLink(),

@@ -56,9 +56,10 @@ export class SyncService {
   }
 
   /** 同步的狀態，minutes 是幾分鐘以前同步的。 */
-  status(trip) {
+  get status() {
     const { account, clock } = this.#deps;
-    if (!account.isConnected || trip?.local) return { state: SyncState.PHONE_ONLY };
+    if (account.get().phoneOnly) return { state: SyncState.PHONE_ONLY };
+    if (!account.isConnected) return { state: SyncState.RECONNECT, error: this.error };
     if (this.#isSyncing) return { state: SyncState.SYNCING };
     const { until = 0, at = 0 } = account.get();
     if (until < clock.now() || this.error) return { state: SyncState.RECONNECT, error: this.error };
@@ -130,9 +131,9 @@ export class SyncService {
     account.update(({ removed: all }) => ({ removed: all.filter(id => !removed.includes(id)), at: clock.now() }));
   }
 
-  /** 選了只存在手機的，或是還沒選的，不同步。 */
+  /** 還沒選自己是誰的團不同步。 */
   #syncedTrips() {
-    return this.#deps.trips.all().filter(trip => !trip.local && (trip.solo || trip.me) && this.#deps.trips.stateOf(trip.id));
+    return this.#deps.trips.all().filter(trip => (trip.solo || trip.me) && this.#deps.trips.stateOf(trip.id));
   }
 
   #mustListFiles() {

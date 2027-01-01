@@ -1,9 +1,9 @@
 export {
   checkNotice,
+  keepRegistered,
   noticeState,
   NoticeState,
   rememberTripUrl,
-  savePhone,
   sendTestNotice,
   turnOffNotice,
   turnOnNotice

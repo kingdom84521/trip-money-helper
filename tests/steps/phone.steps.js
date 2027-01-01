@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createECDH, randomBytes } from 'node:crypto';
 import { Given, Then, When } from '@cucumber/cucumber';
 import qrcode from 'qrcode-generator';
-import { LEDGER_ID, settle } from './app.steps.js';
+import { settle } from './app.steps.js';
 
 /** 測試用的瀏覽器收不到真的推播，所以手機的通知換成假的：登記、取消和送到試算表的內容還是真的。 */
 function fakeNotice({ answer, keys }) {
@@ -80,7 +80,7 @@ function fakeCamera(rows) {
 
 Given('相機看到的是分享這一團的 QR code', function () {
   const code = qrcode(0, 'M');
-  code.addData(`https://example.com/?s=${LEDGER_ID}&k=${this.link.key}`);
+  code.addData(`https://example.com/?s=${this.group.id}&k=${this.group.key}`);
   code.make();
   const count = code.getModuleCount();
   const rows = Array.from({ length: count }, (_, y) =>
@@ -95,23 +95,21 @@ When('用 iPhone 的 Safari 打開分享的網址', async function () {
     userAgent:
       'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
   });
-  await app.goto(`${this.phone.url}?s=${LEDGER_ID}&k=${this.link.key}`);
+  await app.goto(`${this.phone.url}?s=${this.group.id}&k=${this.group.key}`);
   await app.locator('header').waitFor();
   await settle(app);
 });
 
-const phonesOf = ({ link }, name) => {
-  const { props } = link.ledger.books;
-  const members = link.ledger.post('webLoad').names;
-  return Object.values(props)
-    .filter(value => String(value).startsWith('{"slot"'))
-    .filter(value => members[JSON.parse(value).slot] === name);
-};
+async function phonesOf({ group }, name) {
+  const { people } = await group.ledger.post('webLoad');
+  const { tag } = people.find(person => person.name === name);
+  return group.ledger.phones.filter(phone => phone.tag === tag);
+}
 
-Then('{string} 有登記手機', function (name) {
-  assert.equal(phonesOf(this, name).length, 1);
+Then('{string} 有登記手機', async function (name) {
+  assert.equal((await phonesOf(this, name)).length, 1);
 });
 
-Then('{string} 沒有登記手機', function (name) {
-  assert.equal(phonesOf(this, name).length, 0);
+Then('{string} 沒有登記手機', async function (name) {
+  assert.equal((await phonesOf(this, name)).length, 0);
 });

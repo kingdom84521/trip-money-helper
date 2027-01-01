@@ -12,6 +12,7 @@ const TAP_GAP_MS = 1500;
 const NOTICE_TEXT = {
   [NoticeState.ON]: '開著',
   [NoticeState.ASK]: '關著',
+  [NoticeState.READY]: '關著',
   [NoticeState.INSTALL]: '要先安裝',
   [NoticeState.BLOCKED]: '被關掉了',
   [NoticeState.NONE]: '不能用'
@@ -56,9 +57,9 @@ function tripGroup(page) {
   return group(
     info.title,
     !info.solo && nameRow(page),
-    setting('分享這團', '', () => page.open('share-trip')),
+    setting(info.solo ? '找朋友一起' : '分享這團', '', () => page.open('share-trip')),
     !info.solo && setting('收錢通知', NOTICE_TEXT[noticeState(currentTrip.id)], () => page.open('notice')),
-    setting('我的試算表', syncText(info), () => page.open('my-sheet'))
+    setting('我的試算表', syncText(), () => page.open('my-sheet'))
   );
 }
 
@@ -144,7 +145,6 @@ export const settingsPage = {
   name: 'settings',
   isLive: true,
   onShow: async page => {
-    api.account.prepare();
     if (noticeState(currentTrip.id) !== NoticeState.UNKNOWN) return;
     await checkNotice(currentTrip.id);
     page.redraw();

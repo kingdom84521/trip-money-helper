@@ -32,7 +32,7 @@ export const placePage = {
     const { record, accuracy } = page.parentState;
     return {
       header: pageHeader(page, '在哪裡花的'),
-      isTight: true,
+      look: 'tight',
       main: [
         api.clock.isUnlocked && accuracy && muted(`這次的位置誤差大約 ${Math.round(accuracy)} 公尺`),
         candidates(page.parentState).map(({ key, sub, right }) =>

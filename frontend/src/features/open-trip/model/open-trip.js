@@ -1,7 +1,7 @@
 import { currentTrip } from '../../../entities/trip/index.js';
 import { api } from '../../../shared/api/index.js';
 import { dataChanged } from '../../../shared/lib/index.js';
-import { checkNotice, noticeState, NoticeState, rememberTripUrl } from '../../../entities/notice/index.js';
+import { checkNotice, keepRegistered, NoticeState, rememberTripUrl, turnOnNotice } from '../../../entities/notice/index.js';
 
 const HOME = 'itinerary';
 const NOTICE_WAIT_MS = 3000;
@@ -24,7 +24,9 @@ async function refreshInBackground(id) {
   } catch {
     /* 畫面上面會寫沒有網路 */
   }
-  if (currentTrip.id === id) checkNotice(currentTrip.id);
+  if (currentTrip.id !== id) return;
+  await checkNotice(id);
+  keepRegistered(id).catch(() => {}); // 下次打開再試
 }
 
 /** 網址跟著我是誰變，主畫面的圖示和通知會用到。 */
@@ -33,25 +35,24 @@ export function keepAddress() {
   if (currentTrip.info.me) rememberTripUrl(currentTrip.id);
 }
 
-/** 瀏覽器還沒回答通知的狀態時，等它一下。 */
-async function shouldAskNotice() {
-  if (!currentTrip.info.first) return false;
-  api.trips.finishWelcome(currentTrip.id); // 只問一次
-  if (noticeState(currentTrip.id) === NoticeState.UNKNOWN)
-    await Promise.race([checkNotice(currentTrip.id), new Promise(resolve => setTimeout(resolve, NOTICE_WAIT_MS))]);
-  return [NoticeState.ASK, NoticeState.INSTALL].includes(noticeState(currentTrip.id));
+/** 第一次進這一團：允許過通知就直接登記，iPhone 要先安裝的話回傳 true，要說明一次。 */
+async function mustInstallForNotice({ id, first }) {
+  if (!first) return false;
+  api.trips.finishWelcome(id);
+  const state = await Promise.race([checkNotice(id), new Promise(resolve => setTimeout(resolve, NOTICE_WAIT_MS))]);
+  if (state === NoticeState.READY) turnOnNotice(id).catch(() => {}); // 沒有登記到，設定裡還可以打開
+  return state === NoticeState.INSTALL;
 }
 
 /**
- * 進到這一團之前還沒決定的事，一件一件問：我是誰、私人的帳存在哪裡、要不要通知。都決定了就看行程。
+ * 進到一起的團之前先問我是誰，再看行程。
  * navigation 是可以 reset 的東西（這一頁或整個畫面），landing 是最後要到哪一頁，candidate 是網址說我可能是誰。
  */
 export async function continueOpening(navigation, { landing = HOME, candidate = null } = {}) {
   const { id, info, context } = currentTrip;
   if (!info.solo) {
     if (!context.members.includes(info.me)) return navigation.reset('member', { candidate });
-    if (api.trips.needsStorageChoice(id)) return navigation.reset('storage');
-    if ((await shouldAskNotice()) && currentTrip.id === id) return navigation.reset('notice-welcome');
+    if ((await mustInstallForNotice(info)) && currentTrip.id === id) return navigation.reset('notice-welcome');
   }
   return currentTrip.id === id && navigation.reset(landing);
 }
@@ -77,7 +78,9 @@ async function findCandidate(link) {
 /** 打開一團。先用上次的資料打開畫面，再在背後換成最新的；第一次打開要等讀到資料。link 是打開的網址。 */
 export async function openTrip(navigation, id, { landing, link = '' } = {}) {
   selectTrip(id);
-  if (api.account.isConnected) api.account.prepare(); // 在團裡記帳時，也要能更新權限
+  if (!api.seats.isHeldFor(currentTrip.info) && !(await api.seats.take(currentTrip.info)))
+    return navigation.reset('full', { id, landing, link });
+  if (currentTrip.id !== id) return undefined;
   if (!currentTrip.context.isLoaded) return navigation.reset('loading', { id, landing, link });
   const candidate = await findCandidate(link);
   if (currentTrip.id !== id) return undefined;

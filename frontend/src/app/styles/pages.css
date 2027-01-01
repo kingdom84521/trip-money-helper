@@ -336,6 +336,12 @@
   gap: 6px;
 }
 
+/* 那一種的人數滿了 */
+.trip.full {
+  background: #f4f7fb;
+  color: var(--soft-ink);
+}
+
 .trip b {
   font-size: 17px;
 }
@@ -477,6 +483,10 @@ pre {
   align-items: center;
   justify-content: center;
   text-align: center;
+}
+
+.notice .button {
+  width: 200px;
 }
 
 .notice .qr {

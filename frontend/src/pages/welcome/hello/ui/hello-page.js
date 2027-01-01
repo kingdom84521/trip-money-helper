@@ -1,3 +1,4 @@
+import { nextStep } from '../../../../features/first-steps/index.js';
 import { api } from '../../../../shared/api/index.js';
 import { APP_NAME } from '../../../../shared/config/index.js';
 import { canLocate, h, locateOnce } from '../../../../shared/lib/index.js';
@@ -38,7 +39,7 @@ export const helloPage = {
       muted('不允許也可以用，之後要用到時還能再打開。')
     ],
     footer: actions(
-      button('繼續', async () => (await page.run(askPermissions)) && page.reset('trips'), { kind: 'go', disabled: page.isBusy })
+      button('繼續', async () => (await page.run(askPermissions)) && nextStep(page), { kind: 'go', disabled: page.isBusy })
     )
   })
 };

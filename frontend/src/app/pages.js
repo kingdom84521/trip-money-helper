@@ -27,6 +27,7 @@ import { splitPage } from '../pages/split/split/index.js';
 import { joinTripPage } from '../pages/trips/join-trip/index.js';
 import { newTripPage } from '../pages/trips/new-trip/index.js';
 import { tripsPage } from '../pages/trips/trips/index.js';
+import { fullPage } from '../pages/welcome/full/index.js';
 import { helloPage } from '../pages/welcome/hello/index.js';
 import { loadingPage } from '../pages/welcome/loading/index.js';
 import { memberPage } from '../pages/welcome/member/index.js';
@@ -39,6 +40,7 @@ export const pages = [
   loadingPage,
   memberPage,
   storagePage,
+  fullPage,
   noticeWelcomePage,
   tripsPage,
   newTripPage,

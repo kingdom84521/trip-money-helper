@@ -1,29 +1,17 @@
 const TIMEOUT_MS = 4000;
 
-/** 問後端還有沒有位子，見 backend/server/src/seats.js。 */
+/** 問後端還有沒有位子，見 backend/server/src/door.js。 */
 export class SeatGateway {
-  #fetch;
-  #url;
+  #server;
 
-  constructor(fetch, serverUrl) {
-    this.#fetch = fetch;
-    this.#url = serverUrl && `${serverUrl}/seats`;
+  constructor(server) {
+    this.#server = server;
   }
 
-  /** 沒有設定後端的話就不用問。 */
-  get isUsed() {
-    return Boolean(this.#url);
-  }
-
-  /** 回傳 { isAllowed, isCrowded }。問不到就丟錯誤。 */
-  async take(id, isInside) {
-    const response = await this.#fetch(this.#url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // 用純文字，瀏覽器才不會每次都先多問一次
-      body: JSON.stringify({ id, isInside }),
-      signal: AbortSignal.timeout(TIMEOUT_MS)
-    });
-    if (!response.ok) throw new Error('後端沒有回答');
-    return (await response.json()).value;
+  /** 回傳 { solo: { isAllowed, isCrowded }, group: { … } }。問不到就丟錯誤。 */
+  async take({ id, using, isInside }) {
+    const { value, status } = await this.#server.post('/seats', { id, using, isInside }, { timeout: TIMEOUT_MS });
+    if (!value) throw new Error(`後端沒有回答 ${status}`);
+    return value;
   }
 }

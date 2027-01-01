@@ -4,7 +4,6 @@ import { createPhone } from '../support/test-backend.js';
 
 /** 操作 app 的共用步驟。只看得到、點得到的東西才算，跟人用起來一樣。 */
 
-export const LEDGER_ID = 'AKfycb'.padEnd(72, 'x');
 const JPY = { name: '日圓', code: 'JPY' };
 const SETTLE_MS = 60;
 
@@ -17,42 +16,55 @@ export async function settle(app) {
 
 // ---------- 準備 ----------
 
+/** 問過權限、連接過 Google 的手機。 */
+async function connectedPhone(world) {
+  const phone = createPhone(world.services, localTime(world));
+  phone.api.preferences.markIntroduced();
+  await phone.api.connection.connect();
+  return phone;
+}
+
 Given('我有「{word}」這一團，只有我', async function (title) {
-  this.draft = createPhone(this.services, localTime(this));
+  this.draft = await connectedPhone(this);
   this.trip = await this.draft.api.trips.create({ title, currency: JPY });
   await this.draft.api.trips.refresh(this.trip.id);
-  this.draft.api.preferences.markIntroduced();
 });
 
 Given('我有「{word}」和「{word}」兩團，只有我', async function (first, second) {
-  this.draft = createPhone(this.services, localTime(this));
+  this.draft = await connectedPhone(this);
   await this.draft.api.trips.create({ title: first, currency: JPY });
   this.trip = await this.draft.api.trips.create({ title: second, currency: JPY });
-  this.draft.api.preferences.markIntroduced();
 });
 
 Given('「大阪」有 {string}，我是 {string}', async function (names, me) {
-  this.link = this.services.openLedger(LEDGER_ID, names.split(' '));
+  this.group = await this.services.openLedger(names.split(' '));
   this.me = me;
-  this.draft = createPhone(this.services, localTime(this));
-  await joinAs(this.draft, this.link, me);
-  this.trip = this.draft.api.trips.find(LEDGER_ID);
+  this.draft = usedPhone(this);
+  await joinAs(this.draft, this.group, me);
+  this.trip = this.draft.api.trips.find(this.group.id);
 });
 
+/** 問過權限、選了只存在手機的手機。 */
+function usedPhone(world) {
+  const phone = createPhone(world.services, localTime(world));
+  phone.api.preferences.markIntroduced();
+  phone.api.account.keepOnPhone();
+  return phone;
+}
+
 async function joinAs(phone, { id, key }, me) {
-  const { trips, members, preferences } = phone.api;
+  const { trips, members } = phone.api;
   await trips.join(`https://example.com/?s=${id}&k=${key}`);
   members.choose(id, me);
   await trips.refresh(id); // 選過的人會自動認領那個名字
   trips.finishWelcome(id);
-  trips.setLocal(id, true);
-  preferences.markIntroduced();
 }
 
 function planTab(world) {
   if (world.trip.solo) return world.services.google.active.flatMap(file => file.tabs).find(tab => tab.title === '行程');
-  const sheet = world.link.ledger.sheet('分帳行程');
-  return { rows: sheet.data, put: (row, column, value) => sheet.getRange(row + 1, column + 1).setValue(value) };
+  const { ledger } = world.group;
+  const title = '分帳行程';
+  return { rows: ledger.tab(title).rows, put: (row, column, value) => ledger.type(title, row, column, value) };
 }
 
 /** 一起的團的行程，日期在試算表裡是日期，不是文字。 */
@@ -116,7 +128,7 @@ const openApp = async (world, name, { address = '', ...options } = {}) => {
 Given('我打開 app', async function () {
   await openApp(this, this.me || '我', {
     seed: this.draft ? seedOf(this.draft) : {},
-    address: this.trip ? `?s=${this.trip.id}${this.link ? `&k=${this.link.key}` : ''}` : ''
+    address: this.trip ? `?s=${this.trip.id}${this.group ? `&k=${this.group.key}` : ''}` : ''
   });
 });
 
@@ -129,15 +141,15 @@ When('用捷徑 {string} 打開 app', function (name) {
 });
 
 When('{string} 用自己的手機打開', async function (name) {
-  const phone = createPhone(this.services, localTime(this));
-  await joinAs(phone, this.link, name);
-  await openApp(this, name, { seed: seedOf(phone), address: `?s=${LEDGER_ID}&k=${this.link.key}` });
+  const phone = usedPhone(this);
+  await joinAs(phone, this.group, name);
+  await openApp(this, name, { seed: seedOf(phone), address: `?s=${this.group.id}&k=${this.group.key}` });
 });
 
 When('{string} 用另一支手機打開', async function (name) {
-  const phone = createPhone(this.services, localTime(this));
-  await joinAs(phone, this.link, name);
-  await openApp(this, '另一支手機', { seed: seedOf(phone), address: `?s=${LEDGER_ID}&k=${this.link.key}` });
+  const phone = usedPhone(this);
+  await joinAs(phone, this.group, name);
+  await openApp(this, '另一支手機', { seed: seedOf(phone), address: `?s=${this.group.id}&k=${this.group.key}` });
 });
 
 When('換回 {string} 的手機', async function (name) {
@@ -146,24 +158,80 @@ When('換回 {string} 的手機', async function (name) {
 
 When('用帶著 {string} 的網址打開 app', async function (name) {
   const members = await this.app.evaluate(id => JSON.parse(localStorage[`split_state_${id}`]).names, this.trip.id);
-  await this.app.goto(`${this.phone.url}?s=${this.trip.id}&k=${this.link.key}&me=${members.indexOf(name)}`);
+  await this.app.goto(`${this.phone.url}?s=${this.trip.id}&k=${this.group.key}&me=${members.indexOf(name)}`);
   await settle(this.app);
 });
 
+const shareAddress = ({ group }) => `?s=${group.id}&k=${group.key}`;
+
 When('用別人分享的網址打開 app', function () {
-  return openApp(this, '新朋友', { address: `?s=${LEDGER_ID}&k=${this.link.key}` });
+  return openApp(this, '新朋友', { seed: seedOf(usedPhone(this)), address: shareAddress(this) });
+});
+
+When('用別人分享的網址第一次打開 app', function () {
+  return openApp(this, '新朋友', { address: shareAddress(this) });
+});
+
+Given('我還有「{word}」這一團，只有我', async function (title) {
+  const { connection, trips } = this.draft.api;
+  await connection.connect();
+  await trips.create({ title, currency: JPY });
+  trips.touch(this.trip.id);
+});
+
+Given('「{word}」這一團只存在我的手機', async function (title) {
+  this.draft = usedPhone(this);
+  this.trip = await this.draft.api.trips.create({ title, currency: JPY });
+});
+
+/** 直接改手機裡記的 Google 狀態。 */
+function changeAccount({ draft }, change) {
+  const { localStorage } = draft.window;
+  localStorage.setItem('split_google', JSON.stringify({ ...JSON.parse(localStorage.getItem('split_google')), ...change }));
+}
+
+Given('手機上是以前那種 Google 授權', function () {
+  changeAccount(this, { on: true, grant: undefined });
+});
+
+Given('Google 的權限過期了', function () {
+  changeAccount(this, { until: 1 });
+});
+
+Given('授權在 Google 那邊被取消了', function () {
+  this.services.worker.isRevoked = true;
+});
+
+Given('瀏覽器會擋掉跳出來的視窗', function () {
+  this.services.isPopupBlocked = true;
+});
+
+Given('我在 Google 那邊按了取消', function () {
+  this.services.isDenied = true;
+});
+
+Then('Google 只問過 {int} 次', function (times) {
+  assert.equal(this.services.asked, times);
 });
 
 When('在電腦打開 app', function () {
   return openApp(this, '電腦', { platform: 'Win32' });
 });
 
-Given('現在有 {int} 個人在用', function (count) {
-  this.services.fillSeats(count);
+Given('現在有 {int} 個人自己記帳', function (count) {
+  this.services.fillSeats('solo', count);
 });
 
-Given('後端壞掉了', function () {
+Given('現在有 {int} 個人一起記帳', function (count) {
+  this.services.fillSeats('group', count);
+});
+
+Given(/^(?:一起的團的)?後端壞掉了$/, function () {
   this.services.isServerBroken = true;
+});
+
+When('一起的團的後端好了', function () {
+  this.services.isServerBroken = false;
 });
 
 When('回到 app', async function () {
@@ -230,6 +298,11 @@ async function press(app, name) {
 
 When('點「{}」', function (name) {
   return press(this.app, name);
+});
+
+When('問的都選只存在手機', async function () {
+  await press(this.app, '繼續');
+  await press(this.app, '只存在手機');
 });
 
 When('長按「{}」', async function (name) {

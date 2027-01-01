@@ -11,11 +11,16 @@ export class Door extends DurableObject {
 
   constructor(ctx, env) {
     super(ctx, env);
-    this.#seats = new Seats({ limit: env.SEAT_LIMIT });
+    this.#seats = { solo: new Seats({ limit: env.SOLO_LIMIT }), group: new Seats({ limit: env.GROUP_LIMIT }) };
   }
 
-  take(id, isInside) {
-    return this.#seats.take(id, isInside);
+  /** using 是現在打開的團是哪一種，solo（自己記帳）或 group（一起記帳），都沒有就是空的。回傳兩種各自的情況。 */
+  take(id, { using, isInside }) {
+    const answers = Object.entries(this.#seats).map(([kind, seats]) => [
+      kind,
+      kind === using ? seats.take(id, isInside) : seats.look(id)
+    ]);
+    return Object.fromEntries(answers);
   }
 
   pushKeys() {

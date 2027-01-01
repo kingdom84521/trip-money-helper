@@ -1,5 +1,4 @@
 import { currentTrip } from '../../../../entities/trip/index.js';
-import { renewInBackground } from '../../../../features/connect-google/index.js';
 import { api, shortDate } from '../../../../shared/api/index.js';
 import { flag, h } from '../../../../shared/lib/index.js';
 import {
@@ -74,7 +73,6 @@ function resultLine(repayment, money) {
 async function save(page) {
   const { repayment } = page.state;
   let result = null;
-  renewInBackground();
   const isDone = await page.run(async () => {
     result = await api.debts.saveRepayment(repayment);
   });

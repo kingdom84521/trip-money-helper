@@ -15,7 +15,7 @@ const isSame = (next, previous) =>
  * 一層一層的頁面，以及把現在這一頁畫出來。
  *
  * 每一頁是 { name, start(params), render(page), isLive, onTick(page), onShow(page), onHide(page) }：
- *   start 回傳這一頁一開始的 state；render 回傳 { header, top, main, footer, bottom }。
+ *   start 回傳這一頁一開始的 state；render 回傳 { header, top, main, footer, bottom, look }，look 是中間那一塊的 class。
  *   isLive 是資料在背景更新時可以重畫的頁面，正在填東西的頁面不行，才不會動到輸入框。
  *   按鈕要做的事用 page.state 拿現在的內容。打字的時候不會重畫，所以 render 時拿到的可能已經是舊的。
  * state 和 params 只能放可以變成 JSON 的東西，重新整理時才帶得回來。
@@ -204,11 +204,11 @@ export class Screen {
   }
 
   draw({ keepScroll = false } = {}) {
-    const { header, top, main, footer, bottom, isTight } = this.current.render();
+    const { header, top, main, footer, bottom, look = '' } = this.current.render();
     const { error } = this.current;
     const message = error && h('p', { class: 'error', role: 'alert' }, error);
     const stuck = h('div', { class: 'stuck' }, this.#banner(), header, top);
-    this.#root.replaceChildren(...present([stuck, h('main', { class: isTight ? 'tight' : '' }, message, main), footer, bottom]));
+    this.#root.replaceChildren(...present([stuck, h('main', { class: look }, message, main), footer, bottom]));
     document.documentElement.style.setProperty('--top', `${stuck.offsetHeight}px`);
     if (!keepScroll) scrollTo(0, 0);
   }

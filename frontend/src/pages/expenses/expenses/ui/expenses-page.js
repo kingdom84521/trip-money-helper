@@ -75,7 +75,7 @@ export const expensesPage = {
     return {
       header,
       top: [spentCard(currentTrip.money), tabs(TABS, { value: tab, onPick: key => page.replace('expenses', { tab: key }) })],
-      isTight: true,
+      look: 'tight',
       main: tab === 'analysis' ? analysisView(page) : listView(page),
       bottom
     };

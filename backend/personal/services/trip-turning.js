@@ -1,4 +1,3 @@
-import { ApiError, ErrorKind } from '../../common/api-error.js';
 import { privateKey } from './sync/file-keys.js';
 
 const LEGACY_PARTS = ['', 'buy', 'plan'];
@@ -25,15 +24,11 @@ export class TripTurning {
   /** 「只有我」的團變成一起的團，紀錄全部搬過去。 */
   turn(fromId, toId) {
     const from = this.#contexts.of(fromId);
-    const names = this.#contexts.of(toId).money.names;
-    if (from.money.names.some(name => !names.includes(name)))
-      throw new ApiError(ErrorKind.REJECTED, `試算表的「分帳設定」要選跟這一團一樣的幣別：${from.money.names.join('、')}。`);
     this.#records.moveTrip(fromId, toId);
     this.#purchases.moveTrip(fromId, toId);
     this.#marks.moveTrip(fromId, toId);
     this.#moveFiles(from.trip, this.#trips.find(toId));
     this.#trips.remove(fromId);
-    this.#trips.update({ ...this.#trips.find(toId), local: false });
   }
 
   #moveFiles(from, to) {

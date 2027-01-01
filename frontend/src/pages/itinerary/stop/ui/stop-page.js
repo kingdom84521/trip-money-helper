@@ -38,7 +38,7 @@ export const stopPage = {
     const { entries, purchases } = step;
     return {
       header: pageHeader(page, step.label),
-      isTight: true,
+      look: 'tight',
       main: [
         aboutBox(step, date),
         entries.length > 0 && [

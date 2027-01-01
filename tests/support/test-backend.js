@@ -1,9 +1,7 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { createBackend } from '../../backend/personal/index.js';
+import { SERVER_URL } from './fake-worker.js';
 import { FakeServices } from './fake-services.js';
-
-const TOKEN_SECONDS = 3600;
-const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
 class MemoryStorage {
   getItem(key) {
@@ -18,17 +16,13 @@ class MemoryStorage {
 }
 
 function fakeWindow(services) {
-  const oauth2 = {
-    initTokenClient: options => ({
-      requestAccessToken: () => options.callback({ access_token: 'token', expires_in: TOKEN_SECONDS, scope: SCOPE })
-    })
-  };
+  const oauth2 = { initCodeClient: options => ({ requestCode: () => options.callback({ code: 'code' }) }) };
   return {
     fetch: services.fetch,
     localStorage: new MemoryStorage(),
     indexedDB: new IDBFactory(),
     navigator: { onLine: true },
-    location: { hash: '', origin: 'https://example.com', pathname: '/' },
+    location: { hash: '', search: '', origin: 'https://example.com', pathname: '/' },
     history: { replaceState() {} },
     google: { accounts: { oauth2 } }
   };
@@ -45,7 +39,7 @@ export function createPhone(services = new FakeServices(), start = '2027-02-23T1
       now = Date.parse(text);
     },
     reopen: () => {
-      phone.api = createBackend({ window, now: () => now });
+      phone.api = createBackend({ window, serverUrl: SERVER_URL, now: () => now });
       return phone.api;
     }
   };
