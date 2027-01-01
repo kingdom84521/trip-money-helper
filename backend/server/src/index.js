@@ -1,50 +1,76 @@
+import { answer } from './answer.js';
+import { doorOf } from './door.js';
 import { RequestError } from './errors.js';
+import { Grants } from './google/grants.js';
+import { SignIn } from './google/sign-in.js';
+import { Vault } from './google/vault.js';
+import { createId } from './ids.js';
 export { Door } from './door.js';
-export { TripRoom } from './trip-room.js';
+export { GroupRoom } from './groups/group-room.js';
 
-const room = (env, id) => env.TRIPS.get(env.TRIPS.idFromName(id));
-const randomId = () => crypto.randomUUID().replaceAll('-', '');
+const MAX_TEXT = 4000;
+const OLD_SCRIPT = /^AKfycb[\w-]{20,200}$/; // 原本用 Apps Script 的團，搬過來還是用一樣的代號
+const INCOMPLETE = '網站的版本太舊了，請重新整理。';
 
-const text = (value, problem) => {
+const roomOf = (env, id) => env.GROUPS.get(env.GROUPS.idFromName(id));
+
+const text = (value, problem = INCOMPLETE) => {
   const clean = String(value ?? '').trim();
-  if (!clean || clean.length > 2000) throw new RequestError(problem);
+  if (!clean || clean.length > MAX_TEXT) throw new RequestError(problem);
   return clean;
 };
 
-const ACTIONS = {
-  async create(env, { code, title }) {
-    const [id, key] = [randomId(), randomId()];
-    const details = { code: text(code, '還沒連接 Google。'), title: text(title, '請填名稱。'), key };
-    const answer = await room(env, id).create(details);
-    return answer.error ? answer : { value: { ...answer.value, id, key } };
-  },
-  members: (env, { id, key }) => room(env, text(id, '網址不完整。')).members(key),
-  join: (env, { id, key, name }) => room(env, text(id, '網址不完整。')).join(key, text(name, '請填你的名字。'))
-};
+const grantsOf = env =>
+  new Grants({
+    signIn: new SignIn(env, globalThis.fetch.bind(globalThis)),
+    vault: new Vault(env.GOOGLE_CLIENT_SECRET)
+  });
 
-async function takeSeat(request, env) {
-  const { id, isInside } = await request.json();
-  const door = env.DOOR.get(env.DOOR.idFromName('door'));
-  return { value: await door.take(text(id, '網站的版本太舊了，請重新整理。'), isInside === true) };
+/** 房間回的是 { value } 或 { error, status }。 */
+function unwrap({ value, error, status }) {
+  if (error) throw new RequestError(error, status);
+  return value;
 }
 
+const ROUTES = {
+  'POST /seats': (env, { id, isInside }) => doorOf(env).take(text(id), isInside === true),
+
+  'POST /google/connect': (env, { code, redirect }) => grantsOf(env).connect(text(code), redirect),
+
+  'POST /google/token': (env, { grant }) => grantsOf(env).renew(text(grant)),
+
+  /** 「只有我」的團變成一起的團。sheet 是開團的人自己的試算表。 */
+  async 'POST /groups'(env, { grant, sheet, currencies }) {
+    const [id, key] = [createId(), createId()];
+    const details = { key, sheet: text(sheet), kind: 'new-trip', currencies, grant: await grantsOf(env).open(text(grant)) };
+    unwrap(await roomOf(env, id).create(details));
+    return { id, key };
+  },
+
+  /** 大阪那一團從 Apps Script 搬過來，代號和通行碼都不變，大家的手機就不用做任何事。 */
+  async 'POST /groups/move'(env, { grant, sheet, id, key }) {
+    if (!OLD_SCRIPT.test(id)) throw new RequestError(INCOMPLETE);
+    const details = { key: text(key), sheet: text(sheet), kind: 'osaka-kyoto', grant: await grantsOf(env).open(text(grant)) };
+    return unwrap(await roomOf(env, id).create(details));
+  }
+};
+
+const GROUP_PATH = /^\/groups\/([\w-]{16,220})$/;
+
 async function run(request, env) {
-  if (request.method === 'POST' && new URL(request.url).pathname === '/seats') return takeSeat(request, env);
-  const action = new URL(request.url).pathname.replace('/trial/', '');
-  if (request.method !== 'POST' || !Object.hasOwn(ACTIONS, action)) return { error: '沒有這個功能。', status: 404 };
-  return ACTIONS[action](env, await request.json());
+  const { pathname } = new URL(request.url);
+  const route = ROUTES[`${request.method} ${pathname}`];
+  if (route) return route(env, await request.json());
+  const [, id] = GROUP_PATH.exec(pathname) || [];
+  if (id && request.method === 'GET') return { isHere: await roomOf(env, id).exists() };
+  if (!id || request.method !== 'POST') throw new RequestError('沒有這個功能。', 404);
+  const { key, name, args } = await request.json();
+  return unwrap(await roomOf(env, id).call(key, name, args));
 }
 
 export default {
   async fetch(request, env) {
-    const {
-      value,
-      error,
-      status = 200
-    } = await run(request, env).catch(problem => {
-      if (!problem.status) console.error(problem.stack);
-      return { error: problem.status ? problem.message : '後端出錯了，請再試一次。', status: problem.status || 500 };
-    });
-    return Response.json(error ? { error } : { value }, { status, headers: { 'Access-Control-Allow-Origin': env.SITE_ORIGIN } });
+    const { status = 200, ...body } = await answer(() => run(request, env));
+    return Response.json(body, { status, headers: { 'Access-Control-Allow-Origin': env.SITE_ORIGIN } });
   }
 };

@@ -5,17 +5,17 @@
   "main": "src/index.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
-  "assets": { "directory": "public" },
   // 每一團有自己的一個，所以一團忙不會卡到別團
   "durable_objects": {
     "bindings": [
-      { "name": "TRIPS", "class_name": "TripRoom" },
+      { "name": "GROUPS", "class_name": "GroupRoom" },
       { "name": "DOOR", "class_name": "Door" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["TripRoom"] },
-    { "tag": "v2", "new_sqlite_classes": ["Door"] }
+    { "tag": "v2", "new_sqlite_classes": ["Door"] },
+    { "tag": "v3", "new_sqlite_classes": ["GroupRoom"], "deleted_classes": ["TripRoom"] } // TripRoom 只有試驗用過
   ],
   "vars": {
     // 最多幾個人同時使用。試算表每分鐘只能讀 300 次，一個人最多用 3 次，再留一些給開新的團

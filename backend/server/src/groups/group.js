@@ -1,0 +1,218 @@
+import { RequestError } from '../errors.js';
+import { WRITES } from '../ledger/actions.js';
+import { NewTripBook } from '../ledger/books/new-trip-book.js';
+import { OsakaBook } from '../ledger/books/osaka-book.js';
+import { describeState } from '../ledger/state.js';
+import { Session } from './session.js';
+
+const BOOKS = { 'new-trip': NewTripBook, 'osaka-kyoto': OsakaBook };
+const TIME_ZONE = 'Asia/Taipei';
+const READ_AGAIN_MS = 55_000; // 有人在試算表改，最慢一分鐘看得到
+const WRITE_AGAIN_MS = 2_000; // 寫之前要看最新的。好幾個人剛好同時記，才一起用同一次讀到的
+const LIST_TABS_MS = 600_000;
+const SPARE_MS = 60_000; // Google 的權限快過期的就先換新的
+const BAD_RANGE = 400;
+
+const todayOf = now => new Intl.DateTimeFormat('sv-SE', { timeZone: TIME_ZONE }).format(now);
+
+/**
+ * 一起的團。帳存在開團的人的試算表，這裡只記試算表是哪一份、加密過的授權，和試算表裡看不到的事。
+ * 同一團一次只做一件事，兩個人同時記才不會互相蓋掉。
+ */
+export class Group {
+  #storage;
+  #deps;
+  #token = null;
+  #tabs = null;
+  #session = null;
+  #lastSaved = '';
+  #queue = Promise.resolve();
+
+  /** deps 是 { signIn, sheets, vault, bank, push, pushKeys, createId, now } */
+  constructor(storage, deps) {
+    this.#storage = storage;
+    this.#deps = deps;
+  }
+
+  exists() {
+    return this.#storage.get('group').then(Boolean);
+  }
+
+  /** grant 是開團的人的授權，sheet 是哪一份試算表，prepare 看有哪些分頁，回傳要先建立的。 */
+  create({ key, sheet, kind, grant, prepare = () => [] }) {
+    return this.#inOrder(async () => {
+      if (await this.exists()) throw new RequestError('這一團已經開好了。');
+      const { sheets, vault, signIn } = this.#deps;
+      this.#keepToken(await signIn.refresh(grant));
+      const tabs = await sheets.listTabs(this.#token.value, sheet);
+      const requests = prepare(tabs);
+      if (requests.length) await sheets.write(this.#token.value, sheet, requests);
+      const group = { key, sheet, kind, grant: await vault.lock(grant) };
+      await this.#load(group); // 確定真的讀得懂
+      await this.#storage.put('group', group);
+      await this.#commit(group);
+      return { title: this.#session.book.title };
+    });
+  }
+
+  /** 網站要做的一件事。寫入都會順便回傳整團最新的資料。 */
+  call(key, name, args = []) {
+    return this.#inOrder(async () => {
+      const group = await this.#open(key);
+      if (name === 'webLoad') return this.#read(group);
+      if (Object.hasOwn(PHONE_ACTIONS, name)) return this.#onPhones(group, PHONE_ACTIONS[name], args);
+      if (Object.hasOwn(WRITES, name)) return this.#write(group, WRITES[name], args);
+      throw new RequestError('網站的版本太舊了，請重新整理。');
+    });
+  }
+
+  async #read(group) {
+    await this.#fresh(group, READ_AGAIN_MS);
+    await this.#commit(group);
+    return describeState(this.#session);
+  }
+
+  async #write(group, action, [id, ...args]) {
+    const requestId = String(id).slice(0, 60);
+    const session = await this.#fresh(group, WRITE_AGAIN_MS);
+    const done = session.resultOf(requestId);
+    if (done) return { ...done, state: await describeState(session) };
+    const { version } = session.workbook;
+    try {
+      const result = (await action(session, ...args)) ?? {};
+      await session.book.refresh();
+      session.remember(requestId, result, this.#deps.now());
+      await this.#commit(group);
+      const after = session.book.constructor.hasFormulas ? await this.#fresh(group, 0) : session;
+      const notice = await session.notices.send({ ...after });
+      await this.#save(after.toSave); // 關掉通知的手機已經拿掉了
+      return { ...result, ...(notice && { notice }), state: await describeState(after) };
+    } catch (error) {
+      if (session.workbook.version !== version) this.#session = null; // 改到一半，下次重新讀
+      throw error;
+    }
+  }
+
+  async #onPhones(group, action, args) {
+    const session = await this.#fresh(group, READ_AGAIN_MS);
+    await this.#commit(group); // 剛讀進來的時候可能整理過
+    try {
+      return (await action(session, ...args)) ?? {};
+    } finally {
+      await this.#save(session.toSave);
+    }
+  }
+
+  // ----- 讀寫試算表 -----
+
+  async #fresh(group, maxAge) {
+    const { now } = this.#deps;
+    if (!this.#session || now() - this.#session.loadedAt >= maxAge) await this.#load(group);
+    return this.#session;
+  }
+
+  async #load(group) {
+    const { push, pushKeys, createId, bank, now } = this.#deps;
+    this.#session = null;
+    const Book = BOOKS[group.kind];
+    const workbook = await this.#readWorkbook(group, Book.tabs);
+    const session = new Session({
+      workbook,
+      book: new Book({ workbook, bank, today: todayOf(now()) }),
+      saved: await this.#savedFor(workbook.mark),
+      push,
+      pushKeys: await pushKeys(),
+      createId,
+      now: now()
+    });
+    await session.tidy();
+    this.#session = session;
+  }
+
+  async #readWorkbook(group, wanted) {
+    const { sheets, now } = this.#deps;
+    const token = await this.#accessToken(group);
+    for (let isRetry = false; ; isRetry = true) {
+      if (isRetry || !this.#tabs || now() > this.#tabs.until)
+        this.#tabs = { titles: await sheets.listTabs(token, group.sheet), until: now() + LIST_TABS_MS };
+      const ranges = Object.entries(wanted).filter(([title]) => this.#tabs.titles.includes(title));
+      try {
+        return await sheets.read(token, group.sheet, Object.fromEntries(ranges));
+      } catch (error) {
+        if (isRetry || error.googleStatus !== BAD_RANGE) throw error; // 有分頁剛被刪掉或改名，重新看一次有哪些
+      }
+    }
+  }
+
+  /**
+   * 上次寫到一半斷線的話，看試算表裡的代號就知道到底有沒有寫進去。
+   * 有寫進去，就用那時候準備好的內容；沒有的話就當作沒發生過。
+   */
+  async #savedFor(mark) {
+    const pending = await this.#storage.get('pending');
+    if (!pending) return this.#storage.get('saved');
+    if (pending.mark === mark) await this.#storage.put('saved', pending.saved);
+    await this.#storage.delete('pending');
+    return this.#storage.get('saved');
+  }
+
+  async #commit(group) {
+    const { workbook, toSave: saved } = this.#session;
+    if (!workbook.isChanged) return this.#save(saved);
+    const mark = this.#deps.createId();
+    await this.#storage.put('pending', { mark, saved });
+    try {
+      await this.#deps.sheets.write(await this.#accessToken(group), group.sheet, workbook.takeEdits(mark));
+    } catch (error) {
+      this.#session = null;
+      throw error;
+    }
+    await this.#save(saved);
+    await this.#storage.delete('pending');
+  }
+
+  /** 跟上次一樣就不用再存。 */
+  async #save(saved) {
+    const text = JSON.stringify(saved);
+    if (text === this.#lastSaved) return;
+    await this.#storage.put('saved', saved);
+    this.#lastSaved = text;
+  }
+
+  // ----- 通行碼和 Google 的權限 -----
+
+  async #open(key) {
+    const group = await this.#storage.get('group');
+    if (!group || group.key !== key) throw new RequestError('這個網址不能用了，請跟傳給你的人要新的網址。', 404);
+    return group;
+  }
+
+  async #accessToken({ grant }) {
+    const { now, signIn, vault } = this.#deps;
+    if (!this.#token || this.#token.until < now() + SPARE_MS) this.#keepToken(await signIn.refresh(await vault.unlock(grant)));
+    return this.#token.value;
+  }
+
+  #keepToken({ accessToken, seconds }) {
+    this.#token = { value: accessToken, until: this.#deps.now() + seconds * 1000 };
+  }
+
+  #inOrder(work) {
+    const result = this.#queue.then(work);
+    this.#queue = result.catch(() => {});
+    return result;
+  }
+}
+
+const PHONE_ACTIONS = {
+  webSavePhone: ({ people, phones }, name, subscription) => phones.add(people.tagOf(people.currentName(name)), subscription),
+
+  webRemovePhone: ({ phones }, endpoint) => phones.remove(String(endpoint)),
+
+  async webTestPush({ people, phones }, name) {
+    const message = { title: '通知可以用了', body: '有人給你錢的時候，會像這樣通知你。' };
+    const { status, codes } = await phones.notify(people.tagOf(people.currentName(name)), message);
+    if (status !== 'sent')
+      throw new RequestError(`沒有送出去（${codes.join('、') || '這個人還沒有允許通知'}）。請關掉通知，再重新允許一次。`);
+  }
+};

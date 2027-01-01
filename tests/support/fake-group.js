@@ -1,0 +1,113 @@
+import { Group } from '../../backend/server/src/groups/group.js';
+import { preparing } from '../../backend/server/src/groups/preparing.js';
+import { SheetsGateway } from '../../backend/server/src/google/sheets-gateway.js';
+import { Vault } from '../../backend/server/src/google/vault.js';
+import { createId } from '../../backend/server/src/ids.js';
+import { BankRates } from '../../backend/server/src/ledger/bank-rates.js';
+import { createPushKeys, WebPush } from '../../backend/server/src/push/web-push.js';
+import { FakeSheet, FakeSpreadsheets } from './fake-spreadsheets.js';
+
+/** 用假的 Google 開一個一起的團，跑的是真的後端。 */
+export const BANK_ROWS = [{ date: '2027-02-19', cash_sell: 0.2, spot_sell: 0.198 }];
+const FILE = 'sheet-1';
+const NOW = Date.parse('2027-02-21T04:00:00Z');
+let pushKeys;
+
+class FakeStorage {
+  data = new Map();
+  get = async key => structuredClone(this.data.get(key));
+  put = async (key, value) => void this.data.set(key, structuredClone(value));
+  delete = async key => this.data.delete(key);
+}
+
+export async function openGroup({
+  names = ['小明', '小華'],
+  bankRows = BANK_ROWS,
+  kind = 'new-trip',
+  sheets = [],
+  currencies
+} = {}) {
+  const spreadsheets = new FakeSpreadsheets();
+  const file = spreadsheets.add(FILE, '測試旅行', sheets);
+  const clock = { now: NOW };
+  const sent = [];
+  const storage = new FakeStorage();
+  const answers = { push: 201 };
+  pushKeys ??= await createPushKeys();
+  const fetch = async (url, init) => {
+    if (spreadsheets.handles(url)) return spreadsheets.handle(url, init);
+    if (url.includes('finmind')) {
+      if (!bankRows) throw new Error('連不上');
+      return Response.json({ data: bankRows });
+    }
+    sent.push({ url, ...init });
+    return new Response('', { status: answers.push });
+  };
+  const createGroup = () =>
+    new Group(storage, {
+      signIn: { refresh: async () => ({ accessToken: 'token', seconds: 3600 }) },
+      sheets: new SheetsGateway({ fetch, url: 'https://sheets.test' }),
+      vault: new Vault('測試'),
+      bank: new BankRates({ fetch, now: () => clock.now }),
+      push: new WebPush({ fetch, site: 'https://site.test', now: () => clock.now }),
+      pushKeys: async () => pushKeys,
+      createId,
+      now: () => clock.now
+    });
+  let group = createGroup();
+  const key = createId();
+  const create = () => group.create({ key, sheet: FILE, kind, grant: 'grant', prepare: preparing(kind, currencies) });
+  await create();
+  const sheet = title => file.sheets.find(each => each.title === title) ?? null;
+  const [memberSheet, firstMember] = kind === 'new-trip' ? ['分帳設定', 2] : ['分帳', 3];
+  names.forEach((name, i) => sheet(memberSheet).type(firstMember + i, 1, name));
+  const wait = ms => (clock.now += ms);
+  wait(60_000);
+  let count = 0;
+  const post = (name, ...args) => {
+    wait(3_000); // 每次都重新讀，才看得到測試直接在試算表改的
+    return group.call(key, name, args);
+  };
+  /** 有人在試算表改了東西，過一分鐘大家才會看到。 */
+  const load = () => {
+    wait(60_000);
+    return post('webLoad');
+  };
+  return {
+    key,
+    create,
+    file,
+    storage,
+    spreadsheets,
+    sent,
+    answers,
+    clock,
+    wait,
+    post,
+    load,
+    sheet,
+    write: (name, ...args) => post(name, `w${++count}`, ...args),
+    restart: () => (group = createGroup()),
+    call: (...args) => group.call(...args),
+    spend: details =>
+      post('webSaveExpense', `e${++count}`, {
+        type: '餐飲',
+        pay: '現金',
+        date: '2027-02-21',
+        currency: '日圓',
+        item: '晚餐',
+        ...details
+      }),
+    give: details =>
+      post('webSaveRepayment', `r${++count}`, {
+        method: '現金',
+        date: '2027-02-21',
+        currency: '日圓',
+        by: details.from,
+        ...details
+      }),
+    ungive: details => post('webUndoRepayment', `v${++count}`, { by: details.from, ...details })
+  };
+}
+
+export { FakeSheet };
