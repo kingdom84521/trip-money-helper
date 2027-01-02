@@ -3,6 +3,7 @@ import { preparing } from '../../backend/server/src/trips/preparing.js';
 import { SheetsGateway } from '../../backend/server/src/google/sheets-gateway.js';
 import { Vault } from '../../backend/server/src/google/vault.js';
 import { createId } from '../../backend/server/src/ids.js';
+import { BankBook } from '../../backend/server/src/ledger/rates/bank-book.js';
 import { BankRates } from '../../backend/server/src/ledger/rates/bank-rates.js';
 import { PlacesGateway } from '../../backend/server/src/google/places-gateway.js';
 import { createPushKeys, WebPush } from '../../backend/server/src/push/web-push.js';
@@ -52,12 +53,13 @@ export async function openGroup({
     sent.push({ url, ...init });
     return new Response('', { status: answers.push });
   };
+  const book = new BankBook({ fetch, storage: new FakeStorage(), now: () => clock.now });
   const createGroup = () =>
     new Group(storage, {
       signIn: { refresh: async () => ({ accessToken: 'token', seconds: 3600 }) },
       sheets: new SheetsGateway({ fetch, url: 'https://sheets.test' }),
       vault: new Vault('測試'),
-      bank: new BankRates({ fetch, now: () => clock.now }),
+      bank: new BankRates((code, day) => book.rowFor(code, day)),
       push: new WebPush({ fetch, site: 'https://site.test', now: () => clock.now }),
       pushKeys: async () => pushKeys,
       maps: new PlacesGateway({ fetch, key: 'maps' }),

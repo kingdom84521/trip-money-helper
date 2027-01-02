@@ -22,7 +22,7 @@ export class GroupRoom extends DurableObject {
       signIn: new SignIn(env, fetch),
       sheets: new SheetsGateway({ fetch, url: env.SHEETS_URL }),
       vault: new Vault(env.GOOGLE_CLIENT_SECRET),
-      bank: new BankRates({ fetch }),
+      bank: new BankRates((code, day) => doorOf(env).bankRow(code, day)),
       push: new WebPush({ fetch, site: env.SITE_ORIGIN }),
       pushKeys: () => doorOf(env).pushKeys(),
       maps: new PlacesGateway({ fetch, key: env.MAPS_API_KEY }),
