@@ -125,7 +125,7 @@ export class SyncService {
     for (const trip of this.#syncedTrips()) {
       const isTurnedElsewhere = account.get().was.includes(trip.id);
       if (isTurnedElsewhere || this.#isSettled(trip, { openTrip, removed })) continue;
-      for (const isPublic of VISIBILITIES) await this.#syncFile(trip, isPublic, removed);
+      await this.#syncFiles(trip, removed);
       this.#settled[trip.id] = this.#contentOf(trip);
     }
     account.update(({ removed: all }) => ({ removed: all.filter(id => !removed.includes(id)), at: clock.now() }));
@@ -170,6 +170,13 @@ export class SyncService {
 
   #contentOf(trip) {
     return JSON.stringify([trip.me, trip.member, ...pagesFor(trip).map(page => this.#linesOf(trip, page))]);
+  }
+
+  /** 兩份同時做。其中一份沒有成功，也要等另一份做完，不然再試的時候會撞在一起。 */
+  async #syncFiles(trip, removed) {
+    const results = await Promise.allSettled(VISIBILITIES.map(isPublic => this.#syncFile(trip, isPublic, removed)));
+    const failed = results.find(({ status }) => status === 'rejected');
+    if (failed) throw failed.reason;
   }
 
   async #syncFile(trip, isPublic, removed) {

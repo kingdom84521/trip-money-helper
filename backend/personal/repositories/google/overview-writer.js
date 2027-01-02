@@ -37,8 +37,8 @@ export class OverviewWriter {
 
   async #sourcesOf(file, tabs, id) {
     const own = tabs.filter(tab => tab.about && String(tab.about.id).split(':')[0] === id && SOURCES.includes(partOf(tab)));
-    const headers = new Map();
-    for (const tab of own) headers.set(partOf(tab), { tab, names: ((await this.#sheets.rows(file, tab))[0] || []).map(String) });
+    const describe = async tab => [partOf(tab), { tab, names: ((await this.#sheets.rows(file, tab))[0] || []).map(String) }];
+    const headers = new Map(await Promise.all(own.map(describe)));
     return {
       has: part => headers.has(part),
       range: part => tabRange(headers.get(part).tab.title),

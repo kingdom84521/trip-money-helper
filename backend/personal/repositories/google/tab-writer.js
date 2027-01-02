@@ -8,7 +8,8 @@ import {
   randomSheetId,
   tabRange,
   toCell,
-  uniqueTitle
+  uniqueTitle,
+  updateMark
 } from './sheet-cells.js';
 import { LOOK_VERSION, styleTab } from './sheet-styles.js';
 
@@ -63,8 +64,8 @@ class TabSync {
   }
 
   async #dress() {
-    await this.#change(styleTab(this.tab, this.names, this.page.unit));
     this.tab.about = { ...this.tab.about, look: LOOK_VERSION };
+    await this.#change([...styleTab(this.tab, this.names, this.page.unit), updateMark(this.tab.sheet, this.tab.about)]);
   }
 
   #checkColumns() {
@@ -223,10 +224,10 @@ export class TabWriter {
       sheet: blank?.sheet ?? randomSheetId(),
       height: blank?.height ?? DEFAULT_HEIGHT,
       title,
-      about: page.about,
+      about: { ...page.about, look: LOOK_VERSION },
       rows: [headers]
     };
-    await this.#sheets.change(file, this.#creation(tab, headers, Boolean(blank)));
+    await this.#sheets.change(file, [...this.#creation(tab, headers, Boolean(blank)), ...styleTab(tab, headers, page.unit)]);
     if (blank) return Object.assign(blank, tab);
     tabs.push(tab);
     return tab;

@@ -1,4 +1,4 @@
-import { BACKUP_COLUMN, columnLetter, ID_COLUMN, updateMark } from './sheet-cells.js';
+import { BACKUP_COLUMN, columnLetter, ID_COLUMN } from './sheet-cells.js';
 
 /** 試算表長什麼樣子：欄寬、數字格式和狀態的顏色。每個分頁只在建立時或版本換新時套用一次，之後自己改的不會被蓋掉。 */
 export const LOOK_VERSION = 2;
@@ -194,7 +194,6 @@ export function styleTab(tab, names, unit) {
     ...tableRequests(tab, names.length),
     ...visible.flatMap(({ name, index }) => columnRequests(name, index, { sheetId, unit })),
     ...placeholderRequests(names, sheetId),
-    ...stateRequests(names, sheetId),
-    updateMark(sheetId, { ...tab.about, look: LOOK_VERSION })
+    ...stateRequests(names, sheetId)
   ];
 }
