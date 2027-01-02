@@ -55,6 +55,14 @@ Given('手機不會答應通知', function () {
   prepare(this, fakeNotice, { answer: 'denied', keys: phoneKeys() });
 });
 
+/** Chrome 有時候不跳出視窗，只在網址列放一個小圖示，沒有按就一直沒有答案。 */
+Given('手機把通知的詢問收起來了', function () {
+  prepare(this, () => {
+    const notification = { permission: 'default', requestPermission: () => new Promise(() => {}) };
+    Object.defineProperty(window, 'Notification', { value: notification });
+  });
+});
+
 /** 相機換成一張畫著 QR code 的畫面。 */
 function fakeCamera(rows) {
   const SIZE = 8;

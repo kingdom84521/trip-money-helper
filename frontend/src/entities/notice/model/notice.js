@@ -1,5 +1,5 @@
 import { api, ApiError, ErrorKind } from '../../../shared/api/index.js';
-import { isInstalled, isIPhone } from '../../../shared/lib/index.js';
+import { isInstalled, isIPhone, waitAtMost } from '../../../shared/lib/index.js';
 
 /** 通知現在的狀態：可以問、允許了但是這一團還沒打開、已經打開、要先加到主畫面、被擋住、不支援。 */
 export const NoticeState = Object.freeze({
@@ -12,6 +12,7 @@ export const NoticeState = Object.freeze({
   NONE: 'none'
 });
 
+const PATIENCE_MS = 30_000; // 瀏覽器可能把詢問收起來，不要讓畫面一直卡著
 const states = new Map(); // 每一團問過瀏覽器的結果
 const workers = new Map();
 
@@ -88,7 +89,7 @@ export async function keepRegistered(tripId) {
 
 /** iPhone 規定要在按下按鈕時馬上問，所以前面不能有要等的事。 */
 export async function turnOnNotice(tripId) {
-  const answer = await Notification.requestPermission();
+  const answer = await waitAtMost(PATIENCE_MS, Notification.requestPermission());
   if (answer !== 'granted') {
     await checkNotice(tripId);
     throw new ApiError(ErrorKind.REJECTED, '沒有允許通知，所以還收不到。');

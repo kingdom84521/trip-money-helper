@@ -3,6 +3,7 @@ export { copyText, shareText } from './clipboard.js';
 export { flag, h, present, svg } from './dom.js';
 export { animateMoves } from './motion.js';
 export { isComputer, isInstalled, isIPhone, vibrate } from './platform.js';
+export { waitAtMost } from './patience.js';
 export { shrinkPicture } from './picture.js';
 export { pressable } from './press.js';
 export { repeat } from './repeat.js';
