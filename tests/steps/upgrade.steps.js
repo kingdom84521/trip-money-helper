@@ -73,9 +73,19 @@ function recordInLegacy() {
   return data.title;
 }
 
+/** 有 service worker 的時候，Safari 的核心攔不住網路，會真的連到後端。這裡只測換版，所以別的網站都當作連不上。 */
+const blockOtherSites = context =>
+  context.addInitScript(() => {
+    const { fetch } = window;
+    window.fetch = (address, options) => {
+      const { origin } = new URL(address.url ?? address, location.href);
+      return origin === location.origin ? fetch(address, options) : Promise.reject(new TypeError('Failed to fetch'));
+    };
+  });
+
 Given('手機上裝的是改版以前的 app，在「大阪」記過帳、打過勾、有要買的', async function () {
   this.site = await startServer(extractLegacy());
-  await this.usePhone('我', { serviceWorkers: 'allow', url: this.site.url });
+  await this.usePhone('我', { serviceWorkers: 'allow', url: this.site.url, prepare: blockOtherSites });
   await openInstalled(this);
   await this.app.evaluate(recordInLegacy);
 });
