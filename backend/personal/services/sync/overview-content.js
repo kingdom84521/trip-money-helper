@@ -2,6 +2,7 @@ import { TABLE_ROW } from '../../domain/overview-position.js';
 
 /** 總覽的內容：三張卡片和一張表，全部是公式。 */
 const PROXY = '代購';
+const EMPTY = '還沒有花費';
 const WAITING_STATES = ['等海關確認', '海關已確認'];
 
 function formulasFor({ money, source }) {
@@ -37,7 +38,7 @@ function formulasFor({ money, source }) {
   return {
     column,
     spentAtHome: `=SUM(${eachExpense('part_', money.home)})`,
-    table: `=IFERROR(LET(${table.join(',')}),"還沒有花費")`
+    table: `=IF(COUNTA(${dates})=0,"${EMPTY}",IFERROR(LET(${table.join(',')}),"${EMPTY}"))`
   };
 }
 
