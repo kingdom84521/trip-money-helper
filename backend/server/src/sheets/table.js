@@ -19,6 +19,10 @@ export class Table {
     });
   }
 
+  get lastRow() {
+    return this.#sheet.lastRow;
+  }
+
   link(row, header) {
     return this.#sheet.link(row, this.columnOf(header)) || String(this.#sheet.value(row, this.columnOf(header))).trim();
   }

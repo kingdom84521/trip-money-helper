@@ -1,4 +1,4 @@
-import { Expense, Member, Payment, Repayment } from '../../models/records.js';
+import { Expense, Member, Payment, Repayment, TO_SHOW } from '../../models/records.js';
 import { Formulas } from './formulas.js';
 
 const SHOWN = [Member, Expense, Payment, Repayment];
@@ -21,7 +21,16 @@ export class SheetView {
     return SHOWN;
   }
 
-  beforeCreate({ entity, em }) {
+  beforeCreate(event) {
+    this.#place(event);
+  }
+
+  /** 別的地方直接寫進資料表的，原本沒有排在哪一列。 */
+  beforeUpdate(event) {
+    if (event.entity.place === TO_SHOW) this.#place(event);
+  }
+
+  #place({ entity, em }) {
     if (entity.place) return;
     const { tab, rows } = this.#areaOf(entity);
     const taken = this.#allOf(em, entity.constructor).map(({ place }) => place);
@@ -41,7 +50,8 @@ export class SheetView {
     const formulas = new Formulas(em.getMetadata());
     uow
       .getChangeSets()
-      .filter(({ type, entity }) => type === 'create' && SHOWN.includes(entity.constructor))
+      .filter(({ type, entity }) => type !== 'delete' && SHOWN.includes(entity.constructor))
+      .filter(({ originalEntity }) => !originalEntity?.place)
       .forEach(({ entity }) => this.show(entity, formulas));
   }
 
@@ -56,7 +66,7 @@ export class SheetView {
     const places = removed.map(({ place }) => place).sort((a, b) => b - a);
     places.forEach(place => rows.clear(this.#workbook.sheet(tab), place));
     this.#allOf(em, model)
-      .filter(entity => !removed.includes(entity))
+      .filter(entity => entity.place && !removed.includes(entity))
       .forEach(entity => {
         const place = rows.moved(entity.place, places);
         if (place === entity.place) return;

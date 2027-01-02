@@ -8,10 +8,10 @@ export class BalanceSheet {
   #setting;
   #orders;
   total = 0;
-  skipped = [];
   waiting = [];
 
-  constructor({ members, setting, orders, expenses, repayments }) {
+  constructor({ members, setting, orders, expenses, repayments, incomplete }) {
+    this.skipped = [...incomplete];
     this.#setting = setting;
     this.#orders = orders;
     this.people = Object.fromEntries(members.map(name => [name, { paid: 0, share: 0, back: 0, home: 0, there: 0 }]));

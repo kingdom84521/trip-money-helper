@@ -29,16 +29,65 @@ If the answer is yes, ask for these together, in one message:
    - Google Sheets and Google Drive connected to the Google account the app uses, or 「編輯者」 access to that spreadsheet for the connected account
    - whether existing rows may be changed, or only new ones added
 
-Then open the link and read the tab names and the header rows before writing. If the spreadsheet cannot be opened or edited, say which permission is missing. If you have no way to write to Google Sheets at all, give the rows as tab-separated text in the column order of that tab, ready to paste. If it has neither 「行程」 nor 「分帳消費」, it is the wrong file: say so and ask for the link again.
+Then open the link and read the tab names, hidden tabs included. If the spreadsheet cannot be opened or edited, say which permission is missing. If you have no way to write to Google Sheets at all, list the expenses one by one (date, item, category, amount, currency, payment method, who paid, who shares) so that the user can enter them in the app; pasted rows would not count. If it has neither 「行程」 nor 「資料_消費」, it is the wrong file: say so and ask for the link again.
 
 ### Working in the app's spreadsheet
 
-The app already records expenses, works out who owes whom and handles repayments. Do not build 「消費紀錄」 or 「計算」 in its spreadsheet, and do not add another script. Skip sections 1 to 8 and do only what the user asks for:
+The app already records expenses, works out who owes whom and handles repayments. Do not build 「消費紀錄」 or 「計算」 in its spreadsheet, and do not add another script. Skip sections 1 to 8 and do only what the user asks for.
 
-- **A shared trip** has 「分帳設定」, 「分帳消費」, 「分帳付款」, 「分帳還錢」 and 「分帳結果」. Read the notes on the header cells first; they say how each column is filled. New expenses go into the first empty rows of 「分帳消費」, one row each. Names must match 「分帳設定」. In 「誰要一起分」, separate names with 「、」. When several people paid, write 「大家認領」 in 「誰先付」 and one row per person in 「分帳付款」. Leave 匯率 empty when the date's rate should be used; the app fills it in.
-- 「分帳結果」 is calculated. Never type into it.
-- Never guess who paid. Leave 「誰先付」 empty and list those rows for the user.
-- **A trip of one person** has nothing to split. If others join, the user turns it into a shared trip in the app: 「我的團」, the share icon, 「一起分帳」.
+**A shared trip is a small database.** Every record is one row in a hidden tab whose name starts with 「資料_」. The tabs people see (「分帳消費」, 「分帳付款」, 「分帳還錢」, 「分帳結果」, the members in 「分帳設定」, and in an older file 「消費紀錄」, 「付款紀錄」 and 「分帳」) only show those records through formulas. Never type into them: it breaks the formulas and is not counted. Write to the hidden tabs instead, and keep them hidden.
+
+If the file has expense tabs but no 「資料_消費」, the trip has not been moved to the current version. Ask the person who set it up to open the trip in the app and press 「選試算表」 once, then continue.
+
+#### Tables
+
+Row 1 holds the column names. Find each column by its name, not by its position.
+
+| Table | Columns to fill |
+|---|---|
+| 資料_消費 | 代號, 日期, 項目, 類別, 金額, 幣別, 付款方式, 誰先付, 怎麼結, 哪一站 |
+| 資料_分攤 | 代號, 消費, 成員, 多出, 多出的幣別 |
+| 資料_付款 | 代號, 消費, 誰付, 日期, 金額, 幣別, 付款方式 |
+| 資料_還錢 | 代號, 日期, 誰給, 給誰, 金額, 幣別, 怎麼給 |
+
+- **代號** is the number of a record. Records point to each other with it: 誰先付, 成員, 誰付, 誰給 and 給誰 hold the 代號 of a person in 「資料_成員」, never a name; 消費 holds the 代號 of the expense.
+- **New 代號**: in each table, take the largest 代號 in it, add 100, and count up from there. The gap keeps your numbers apart from records that people are adding in the app at the same moment.
+- **Leave every other column empty**, above all 列 (the app puts the record into the visible tab and fills it in), 匯率 and 匯率來源 (the app looks up the rate of that date), 有人要多出 and 誰說有人要多出.
+- 代號 and 金額 are plain numbers, 日期 is a date such as `2027/2/21`, and everything else is text exactly as listed below.
+- 類別 and 怎麼給 must be one of 「消費類別」 and 「還錢方式」 in 「分帳設定」. 幣別 is the currency name there without the code, such as 日圓 or 台幣. 付款方式 is 現金 or 刷卡. In an older file without 「分帳設定」, use the values of the existing records.
+- 哪一站 is the 地點 of the itinerary row where the money was spent, or empty.
+
+#### One expense
+
+1. One row in 「資料_消費」. How it was paid decides two columns:
+   - One person paid: 誰先付 = that person, 怎麼結 empty.
+   - Everybody paid their own part on the spot: 誰先付 empty, 怎麼結 = 「當場結清」.
+   - Several people paid, or people will say later what they paid: 誰先付 empty, 怎麼結 = 「大家認領」, and one row in 「資料_付款」 for each payment that is known. Give it a 項目 that no other 「大家認領」 expense has.
+2. One row in 「資料_分攤」 for every person who shares it, the payer too if they take part. Without these rows the expense is not counted. 多出 and 多出的幣別 are only for someone who agreed to pay more than the others: how much more, and in which currency. What is left is split equally.
+
+Write the 「資料_分攤」 and 「資料_付款」 rows first and the 「資料_消費」 row last, so that the app never sees half an expense. Add rows at the end of a table, with an append function if your tool has one; never insert, sort or move rows.
+
+Example, with 小明 = 1 and 小華 = 2 in 「資料_成員」 and 12 as the largest 代號 in 「資料_消費」 (30 in 「資料_分攤」): dinner for 3,000 yen in cash, paid by 小明 and shared by both.
+
+| Table | Row |
+|---|---|
+| 資料_分攤 | 代號 130, 消費 112, 成員 1 |
+| 資料_分攤 | 代號 131, 消費 112, 成員 2 |
+| 資料_消費 | 代號 112, 日期 2027/2/21, 項目 晚餐, 類別 餐飲, 金額 3000, 幣別 日圓, 付款方式 現金, 誰先付 1 |
+
+#### Check
+
+Ask the user to open the trip in the app; it reads the spreadsheet about every minute while it is open. Then read your rows again. **列 filled in means the record is accepted** and now shows in the visible tab. Still empty means that something is missing or does not match; in a file with 「分帳結果」, that tab also names it, such as 「資料_消費 代號 112」. Correct your own row, nothing else.
+
+#### Limits
+
+- Never guess who paid or who shares. Do not write those expenses; list them for the user and ask.
+- Before writing, compare date, item and amount with the existing records, so that nothing is recorded twice.
+- Never change or delete a record whose 列 is filled in. Corrections, deletions and paying off particular expenses are done in the app.
+- Never add, rename or remove people. Everybody joins through the link of the trip and changes their own name in the app. If a person is missing from 「資料_成員」, they have to join first.
+- Never touch 「資料_成員」, 「資料_結清」 or 「資料_結果」, and never rename, show, delete or rearrange a 「資料_」 tab or its columns.
+- These are still typed by people, so they may be edited when asked: 消費類別, 還錢方式 and the currency and rate settings in 「分帳設定」, and the itinerary tabs.
+- **A trip of one person** has nothing to split and no 「資料_」 tabs. If others join, the user presses 「找朋友一起」 in the settings of the app.
 - The file whose name ends with 「我的花費」 is a private copy written by the phone. Changes made there do not go back to the phone, so new personal expenses must be entered in the app.
 - Never delete, rename or rearrange the app's own tabs, and never touch the hidden columns 「網站代號」 and 「網站備份」.
 

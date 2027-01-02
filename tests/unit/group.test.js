@@ -6,6 +6,7 @@ import { it as test } from 'node:test';
 import { HEADERS } from '../../backend/server/src/database/sources/new-trip-layout.js';
 import { FakeSheet, openGroup } from '../support/fake-group.js';
 
+const SKILL = new URL('../../frontend/public/skills/expense-split-sheet/SKILL.md', import.meta.url);
 const TEMPLATE = new URL('../../frontend/public/templates/new-trip.json', import.meta.url);
 
 const tw = amount => ({ amount, currency: '台幣' }),
@@ -424,6 +425,104 @@ test('看得到的分頁一列一筆，跟記的順序一樣；拿掉一筆，�
       [3, '飯'],
       [4, '糖']
     ]
+  );
+});
+
+const TEA = { 日期: '2027/2/21', 類別: '餐飲', 金額: 300, 幣別: '日圓', 付款方式: '現金' };
+
+test('AI 把消費寫進資料表，下次打開就會排到看得到的分頁、補匯率、算進分帳', async () => {
+  const g = await openGroup();
+  await g.spend({ amount: 1000, payer: '小明', share: ['小明', '小華'] });
+  g.sheet('資料_消費').typeRecord(3, { ...TEA, 代號: 2, 項目: '茶', 誰先付: 2, 哪一站: '瀑布' });
+  g.sheet('資料_消費').typeRecord(4, { ...TEA, 代號: 3, 項目: '車票', 怎麼結: '大家認領' });
+  [
+    [3, 2, 1],
+    [4, 2, 2],
+    [5, 3, 1],
+    [6, 3, 2]
+  ].forEach(([id, expense, member]) => g.sheet('資料_分攤').typeRecord(id + 1, { 代號: id, 消費: expense, 成員: member }));
+  g.sheet('資料_分攤').typeRecord(5, { 多出: 50, 多出的幣別: '日圓' });
+  g.sheet('資料_付款').typeRecord(2, { ...TEA, 代號: 1, 消費: 3, 誰付: 1, 金額: 100 });
+  const { spends, orders } = await g.load();
+  assert.deepEqual(
+    spends.map(({ row, item, payer, rate, extra }) => [row, item, payer, rate, extra]),
+    [
+      [2, '晚餐', '小明', 0.2, {}],
+      [3, '茶', '小華', 0.2, { 小華: { amount: 50, currency: '日圓' } }],
+      [4, '車票', '大家認領', 0.2, {}]
+    ]
+  );
+  assert.equal(orders.find(({ item }) => item === '車票').left, 200);
+  const shown = g.sheet('分帳消費');
+  assert.deepEqual(
+    [2, 9, 10, 11, 13].map(column => shown.get(3, column)),
+    ['茶', '小華', '小明、小華', '小華 50 日圓', '瀑布']
+  );
+  assert.deepEqual([g.sheet('分帳付款').get(2, 2), g.sheet('資料_消費').get(3, 2)], ['車票', 3]);
+});
+
+test('AI 寫的不完整就先不算，會寫在結果；中間空一列也不會寫錯地方', async () => {
+  const g = await openGroup();
+  g.sheet('資料_消費').typeRecord(3, { ...TEA, 代號: 1, 項目: '沒有人分', 誰先付: 1 });
+  g.sheet('資料_消費').typeRecord(4, { ...TEA, 代號: 2, 項目: '沒有這個人', 誰先付: 9 });
+  g.sheet('資料_分攤').typeRecord(2, { 代號: 1, 消費: 2, 成員: 1 });
+  assert.deepEqual((await g.load()).spends, []);
+  assert(g.sheet('分帳結果').texts.some(text => text.includes('資料_消費 代號 1、資料_消費 代號 2')));
+  await g.spend({ amount: 100, payer: '小明', share: ['小明', '小華'], item: '水' });
+  const table = g.sheet('資料_消費');
+  assert.deepEqual(
+    [2, 3, 4, 5].map(row => table.get(row, table.column('項目'))),
+    ['', '沒有人分', '沒有這個人', '水']
+  );
+  const [water] = (await g.load()).spends;
+  await g.write('webSetStop', water, '瀑布', '小明');
+  await g.write('webUndoExpense', water);
+  assert.deepEqual([(await g.load()).spends, table.lastRow], [[], 4]);
+});
+
+test('給 AI 的說明寫的資料表和欄位，跟程式用的一樣', async () => {
+  const g = await openGroup();
+  const guide = fs.readFileSync(SKILL, 'utf8');
+  const tables = [...guide.matchAll(/^\| (資料_\S+) \| (代號, .+) \|$/gm)];
+  assert.deepEqual(
+    tables.map(([, title]) => title),
+    ['資料_消費', '資料_分攤', '資料_付款', '資料_還錢']
+  );
+  tables.forEach(([, title, columns]) =>
+    columns.split(', ').forEach(header => assert(g.sheet(title).column(header), `${title} 沒有 ${header}`))
+  );
+  const mentioned = new Set([...guide.matchAll(/「(資料_[^」 ]+)」/g)].map(([, title]) => title));
+  mentioned.forEach(title => assert(g.sheet(title), title));
+});
+
+test('AI 寫的付款和還錢也會排進去；亂寫的不算，也不會弄壞原本的帳', async () => {
+  const g = await openGroup();
+  await g.spend({ amount: 900, open: true, by: '小明', share: ['小明', '小華'], item: '車票' });
+  g.sheet('資料_付款').typeRecord(2, { ...TEA, 代號: 101, 消費: 1, 誰付: 2 });
+  g.sheet('資料_付款').typeRecord(3, { ...TEA, 代號: 102, 消費: 77, 誰付: 2 });
+  const back = { 日期: '2027/2/21', 幣別: '台幣', 金額: 20, 怎麼給: '現金' };
+  g.sheet('資料_還錢').typeRecord(2, { ...back, 代號: 101, 誰給: 2, 給誰: 1 });
+  g.sheet('資料_還錢').typeRecord(3, { ...back, 代號: 102, 誰給: 2, 給誰: 2 });
+  const { orders, repays } = await g.load();
+  assert.equal(orders[0].left, 600);
+  assert.deepEqual([repays.length, g.sheet('分帳還錢').get(2, 2)], [1, '小華']);
+
+  const before = JSON.stringify((await g.load()).debts);
+  const tables = ['資料_消費', '資料_分攤', '資料_付款', '資料_還錢', '資料_結清'];
+  const junk = ['代號是文字', 1, 101, 501, 502, -3, 1.5];
+  tables.forEach(title =>
+    junk.forEach((id, i) => {
+      const sheet = g.sheet(title);
+      const headers = Array.from({ length: sheet.rows[0].length }, (_, at) => sheet.get(1, at + 1));
+      const contents = headers.map((header, at) => [header, ['', '看不懂', 999, -1][(i + at) % 4]]);
+      g.sheet(title).typeRecord(10 + i, { ...Object.fromEntries(contents), 代號: id, 列: '' });
+    })
+  );
+  assert.equal(JSON.stringify((await g.load()).debts), before);
+  await g.spend({ amount: 100, payer: '小明', share: ['小明', '小華'], item: '水' });
+  assert.deepEqual(
+    (await g.load()).spends.map(({ item }) => item),
+    ['車票', '水']
   );
 });
 

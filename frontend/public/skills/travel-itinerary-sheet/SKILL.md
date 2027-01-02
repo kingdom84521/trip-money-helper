@@ -14,7 +14,7 @@ Three parts can run on their own, at any point, including on a spreadsheet that 
 
 Whenever you open a spreadsheet that already has a 「移動時間表」 tab, do the version check described in "Travel-time table" first.
 
-For shared expenses (who paid, who owes whom), use the `expense-split-sheet` skill if it is available and add its tabs to the same spreadsheet.
+For shared expenses (who paid, who owes whom), use the `expense-split-sheet` skill if it is available and add its tabs to the same spreadsheet. A spreadsheet made by the travel app (see below) already has shared expenses: never add those tabs there.
 
 **One change updates everything linked to it, in the same turn, without asking.** Adding, renaming or removing a place, hotel or itinerary tab also means updating the travel-time table, the version string, the itinerary tabs and every list that shows it. Before deleting a tab or a column, find the formulas that read it and replace them first, then check that no #REF! or 「還沒查」 is left.
 
@@ -59,6 +59,7 @@ The app's format replaces 「Format (follow the template)」 in Phase 4. Do not 
 - A shared trip also has a hidden tab 「時刻表」. Fill it as described in 「Whole-day timetables」. A trip of one person has no such tab, and the app does not read one.
 - Other tabs from this skill, such as 「想去的地方」 and 「移動時間表」, may be added to the same spreadsheet. The app ignores them.
 - Never delete, rename or rearrange the app's own tabs, and never touch the hidden columns 「網站代號」 and 「網站備份」.
+- In a shared trip, hidden tabs whose names start with 「資料_」 hold the records of the app, and 「分帳消費」, 「分帳付款」, 「分帳還錢」, 「分帳結果」 and the members in 「分帳設定」 only show them through formulas. Leave all of them alone, and keep the hidden tabs hidden. To add expenses, follow the `expense-split-sheet` skill, which the user can copy from the same page of the app.
 
 When done, tell the user to open the trip in the app: it reads the spreadsheet about every minute. Days are locked one by one in the app once they are settled; if a day that is already locked was changed, the app asks the organiser whether to switch to the new version.
 

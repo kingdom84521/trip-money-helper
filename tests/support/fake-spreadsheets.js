@@ -67,6 +67,11 @@ export class FakeSheet {
     contents.forEach((content, i) => this.put(row - 1, column - 1 + i, typed(content)));
   }
 
+  /** 照給 AI 的說明，照欄位名稱填一列。沒有寫到的欄位空著。 */
+  typeRecord(row, record) {
+    Object.entries(record).forEach(([header, content]) => this.type(row, this.column(header), content));
+  }
+
   /** 從第幾列開始，一次填好幾列。 */
   fill(row, lines) {
     lines.forEach((line, i) => this.type(row + i, 1, ...line));

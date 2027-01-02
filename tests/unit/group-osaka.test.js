@@ -117,6 +117,20 @@ test('大阪：搬過來之後，新的一筆放在最上面的空格；拿掉�
   );
 });
 
+test('大阪：AI 寫進資料表的，下次打開就放在最上面的空格，勾好誰要分', async () => {
+  const g = await openOsaka();
+  await g.spend(DINNER);
+  const tea = { 日期: '2027/2/21', 項目: '茶', 類別: '餐飲', 金額: 300, 幣別: '日圓', 付款方式: '現金' };
+  g.sheet('資料_消費').typeRecord(3, { ...tea, 代號: 101, 誰先付: 2 });
+  [2, 3].forEach((member, i) => g.sheet('資料_分攤').typeRecord(4 + i, { 代號: 102 + i, 消費: 101, 成員: member }));
+  await g.load();
+  const shown = g.sheet('消費紀錄');
+  assert.deepEqual(
+    [2, 4, 7, 10, 11, 12, 13].map(column => shown.get(5, column)),
+    ['茶', 300, 0.21, '乙', false, true, true]
+  );
+});
+
 test('大阪：對不起來的會說是哪一列，不會搬一半', async () => {
   const sheets = filledSheets();
   sheets[0].type(4, 10, '沒有這個人');

@@ -49,7 +49,7 @@ export class Sheet {
   }
 
   get width() {
-    return Math.max(0, ...this.#rows.map(row => row?.length || 0));
+    return Math.max(0, ...Array.from(this.#rows, row => row?.length || 0)); // 中間可能有沒讀進來的列
   }
 
   value(row, column) {

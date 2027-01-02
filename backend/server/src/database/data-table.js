@@ -32,6 +32,7 @@ export class DataTable {
   #table;
   #columns;
   #rows = null;
+  #places = []; // 每一筆在第幾列。中間可能有空的列
 
   constructor(sheet, meta) {
     this.#columns = columnsOf(meta);
@@ -42,28 +43,44 @@ export class DataTable {
   }
 
   get rows() {
-    this.#rows ??= this.#table.rows
-      .filter(row => row['代號'] !== '')
-      .map(row => Object.fromEntries(this.#columns.map(({ name, header, kind }) => [name, fromCell(row[header], kind)])));
+    if (!this.#rows) this.#read();
     return this.#rows;
+  }
+
+  /** 代號不是整數的不算，重複的只認第一筆。 */
+  #read() {
+    const records = new Map();
+    this.#table.rows
+      .filter(row => Number.isInteger(row['代號']))
+      .forEach(row => {
+        if (!records.has(row['代號'])) records.set(row['代號'], row);
+      });
+    this.#places = [...records.values()].map(({ row }) => row);
+    this.#rows = [...records.values()].map(row =>
+      Object.fromEntries(this.#columns.map(({ name, header, kind }) => [name, fromCell(row[header], kind)]))
+    );
   }
 
   insert(data) {
     const id = Math.max(0, ...this.rows.map(row => row.id)) + 1;
-    this.#write(this.rows.length + HEADER_ROW + 1, { ...data, id });
+    const place = Math.max(HEADER_ROW, this.#table.lastRow) + 1;
+    this.#write(place, { ...data, id });
+    this.#places.push(place);
     this.#rows.push(Object.fromEntries(this.#columns.map(({ name }) => [name, { ...data, id }[name] ?? null])));
     return id;
   }
 
   update(id, data) {
     const at = this.#indexOf(id);
-    this.#write(at + HEADER_ROW + 1, data);
+    this.#write(this.#places[at], data);
     Object.assign(this.#rows[at], data);
   }
 
   remove(id) {
     const at = this.#indexOf(id);
-    this.#table.remove(at + HEADER_ROW + 1);
+    const [place] = this.#places.splice(at, 1);
+    this.#table.remove(place);
+    this.#places = this.#places.map(each => (each > place ? each - 1 : each));
     this.#rows.splice(at, 1);
   }
 

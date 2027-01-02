@@ -15,8 +15,9 @@ const id = () => p.integer().primary().autoincrement().fieldName('代號');
 const text = name => p.string().fieldName(name).default('');
 const number = name => p.double().fieldName(name);
 const day = name => p.string().fieldName(name).columnType('date');
-/** 在看得到的分頁是第幾列。 */
-const place = () => p.integer().fieldName('列');
+/** 在看得到的分頁是第幾列。別的地方直接寫進資料表的還沒有，齊全的話會改成 TO_SHOW，存的時候就排進去。 */
+const place = () => p.integer().fieldName('列').nullable();
+export const TO_SHOW = 0;
 
 export const MemberSchema = defineEntity({
   class: Member,

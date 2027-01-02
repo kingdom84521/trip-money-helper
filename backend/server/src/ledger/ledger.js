@@ -3,11 +3,11 @@ import { Expense, Member, Payment, Repayment, Settlement, Share } from '../model
 import { BankDay, Debt, PlanDay, Ride, Setting, Wish } from '../models/sources.js';
 import { BalanceSheet } from './balance-sheet.js';
 import { debtsFrom } from './debts.js';
+import { loadRecords } from './load-records.js';
 import { Orders } from './orders.js';
 import { CASH, EVERYONE, NOBODY } from './terms.js';
 
 const SAME = 0.01;
-const WITH_DETAILS = { populate: ['payer', 'askedBy', 'shares.member', 'payments.member'] };
 const nameOf = member => member?.name ?? '';
 const isSame = (a, b) => (typeof b === 'number' ? Math.abs(a - b) < SAME : a === b);
 const isSameRecord = (record, wanted) => Object.entries(wanted).every(([name, value]) => isSame(record[name], value));
@@ -47,6 +47,7 @@ function describeExpense(expense, isDomestic) {
     stop,
     payments: expense.payments
       .getItems()
+      .filter(each => each.place)
       .sort(byId)
       .map(each => ({
         row: each.place,
@@ -105,14 +106,8 @@ export class Ledger {
   async #reload() {
     const em = this.#em;
     em.clear();
-    this.#records = {
-      members: await em.find(Member, {}),
-      expenses: await em.find(Expense, {}, WITH_DETAILS),
-      repayments: await em.find(Repayment, {}, { populate: ['from', 'to', 'settlements'] })
-    };
+    this.#records = await loadRecords(em, this.#setting);
     const { expenses, repayments } = this.#records;
-    expenses.sort((a, b) => a.place - b.place);
-    repayments.sort((a, b) => a.place - b.place);
     this.#shown = {
       expenses: expenses.map(expense => describeExpense(expense, !this.#setting.there)),
       repayments: repayments.map(describeRepayment),
@@ -206,6 +201,7 @@ export class Ledger {
       setting: this.#setting,
       orders: new Orders(this),
       expenses: this.expenses(),
+      incomplete: this.#records.incomplete,
       repayments: this.#records.repayments.map(({ place, rate }, i) => ({ ...this.repayments()[i], row: place, rate }))
     });
   }
