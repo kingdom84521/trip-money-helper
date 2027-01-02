@@ -4,3 +4,4 @@ frontend/public
 tests/golden/answers.json
 *.md
 *.yml
+backend/server/public

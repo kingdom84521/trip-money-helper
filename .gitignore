@@ -4,3 +4,4 @@ dist/
 tests/failures
 .wrangler/
 .dev.vars
+backend/server/public/
