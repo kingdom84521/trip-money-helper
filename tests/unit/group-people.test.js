@@ -86,19 +86,6 @@ test('只能改自己的，不能改成別人現在或以前的名字；可以�
   assert.equal((await rename(g, HUA, '小華')).name, '小華');
 });
 
-test('在試算表直接改名單：改名字、換順序、拿掉，還是同一個人', async () => {
-  const g = await openGroup();
-  const tag = (await join(g, MING, { tag: await tagOf(g, '小明') })).tag;
-  g.sheet('分帳設定').type(2, 1, '阿明');
-  assert.equal((await join(g, MING)).name, '阿明');
-  g.sheet('分帳設定').type(2, 1, '小華');
-  g.sheet('分帳設定').type(3, 1, '阿明');
-  assert.deepEqual({ ...(await join(g, MING)), state: null }, { tag, name: '阿明', state: null });
-  g.sheet('分帳設定').type(3, 1, '');
-  assert.equal((await join(g, MING)).name, '');
-  assert.deepEqual(await people(g), [['小華', false]]);
-});
-
 test('寫到一半斷線：沒寫進去就當作沒發生，其實寫進去了就不會重複', async () => {
   const g = await openGroup();
   await join(g, MING, { tag: await tagOf(g, '小明') });

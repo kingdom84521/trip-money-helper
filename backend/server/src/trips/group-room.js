@@ -6,7 +6,7 @@ import { SheetsGateway } from '../google/sheets-gateway.js';
 import { SignIn } from '../google/sign-in.js';
 import { Vault } from '../google/vault.js';
 import { createId } from '../ids.js';
-import { BankRates } from '../ledger/bank-rates.js';
+import { BankRates } from '../ledger/rates/bank-rates.js';
 import { WebPush } from '../push/web-push.js';
 import { Group } from './group.js';
 import { preparing } from './preparing.js';

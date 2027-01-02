@@ -59,9 +59,8 @@ test('搬到新的後端之後，朋友的手機不用做任何事，還是同�
   const phone = await oldUser('阿德');
   const file = services.google.addOthers('搬過來的旅行');
   const room = services.worker.groups.get(ID);
-  const { error } = await room.create({ key, sheet: file.id, kind: 'new-trip', grant: 'forever' });
+  const { error } = await room.create({ key, sheet: file.id, kind: 'new-trip', grant: 'forever', members: ['阿德', '小美'] });
   assert.equal(error, undefined);
-  ['阿德', '小美'].forEach((name, i) => file.tabs.find(tab => tab.title === '分帳設定').put(i + 1, 0, name));
   services.worker.groups.restart(ID);
   await phone.api.trips.refresh(ID);
   assert.equal(phone.api.trips.find(ID).title, '測試旅行'); // 剛剛才問過，先用原本的

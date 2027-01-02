@@ -1,9 +1,9 @@
-import { Group } from '../../backend/server/src/groups/group.js';
-import { preparing } from '../../backend/server/src/groups/preparing.js';
+import { Group } from '../../backend/server/src/trips/group.js';
+import { preparing } from '../../backend/server/src/trips/preparing.js';
 import { SheetsGateway } from '../../backend/server/src/google/sheets-gateway.js';
 import { Vault } from '../../backend/server/src/google/vault.js';
 import { createId } from '../../backend/server/src/ids.js';
-import { BankRates } from '../../backend/server/src/ledger/bank-rates.js';
+import { BankRates } from '../../backend/server/src/ledger/rates/bank-rates.js';
 import { PlacesGateway } from '../../backend/server/src/google/places-gateway.js';
 import { createPushKeys, WebPush } from '../../backend/server/src/push/web-push.js';
 import { FakePlaces } from './fake-places.js';
@@ -68,11 +68,13 @@ export async function openGroup({
   let group = createGroup();
   const key = createId();
   const owner = createId();
-  const create = () => group.create({ key, owner, sheet: FILE, kind, grant: 'grant', prepare: preparing(kind, currencies) });
-  await create();
   const sheet = title => file.sheets.find(each => each.title === title) ?? null;
-  const [memberSheet, firstMember] = kind === 'new-trip' ? ['分帳設定', 2] : ['分帳', 3];
-  names.forEach((name, i) => sheet(memberSheet).type(firstMember + i, 1, name));
+  const isOsaka = kind === 'osaka-kyoto';
+  if (isOsaka) names.forEach((name, i) => sheet('分帳').type(3 + i, 1, name)); // 本來就填在試算表，搬的時候會讀
+  const members = isOsaka ? [] : names;
+  const create = () =>
+    group.create({ key, owner, sheet: FILE, kind, grant: 'grant', prepare: preparing(kind, currencies), members });
+  await create();
   const wait = ms => (clock.now += ms);
   wait(60_000);
   let count = 0;

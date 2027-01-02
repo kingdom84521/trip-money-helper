@@ -4,15 +4,20 @@ const WITH_DATE_FORMAT = 'userEnteredValue,userEnteredFormat.numberFormat';
 const DATE_FORMAT = { numberFormat: { type: 'DATE', pattern: 'yyyy/m/d' } };
 
 const isDay = content => content?.serial !== undefined;
+const isFormula = content => content?.formula !== undefined;
+const isShownAsDate = content => isDay(content) || content?.isDate === true;
 const isBlank = ({ value }) => value === '' || value === false;
 
 function cellOf(content) {
+  if (isFormula(content)) return { value: content.formula, text: '', link: '' }; // 算出來是多少，下次讀才知道
   if (isDay(content)) return { value: content.serial, text: content.iso, link: '' };
   return { value: content, text: String(content), link: '' };
 }
 
 // 文字一律用 stringValue 寫，試算表才不會當成公式或日期
 function requestValue(content) {
+  if (isFormula(content))
+    return { userEnteredValue: { formulaValue: content.formula }, ...(content.isDate && { userEnteredFormat: DATE_FORMAT }) };
   if (isDay(content)) return { userEnteredValue: { numberValue: content.serial }, userEnteredFormat: DATE_FORMAT };
   if (content === '') return {};
   const kind = { number: 'numberValue', boolean: 'boolValue', string: 'stringValue' }[typeof content];
@@ -81,13 +86,21 @@ export class Sheet {
       updateCells: {
         start: { sheetId: this.#id, rowIndex: row - 1, columnIndex: column - 1 },
         rows: [{ values: contents.map(requestValue) }],
-        fields: contents.some(isDay) ? WITH_DATE_FORMAT : VALUE_ONLY
+        fields: contents.some(isShownAsDate) ? WITH_DATE_FORMAT : VALUE_ONLY
       }
     });
   }
 
-  clear(row, column, width) {
-    this.write(row, column, new Array(width).fill(''));
+  /** 寫同一列的好幾格，cells 是 [[第幾欄, 內容]]。相連的一起寫；日期要帶格式，所以分開，才不會動到旁邊的格式。 */
+  writeCells(row, cells) {
+    const runs = [];
+    for (const [column, content] of cells.toSorted(([a], [b]) => a - b)) {
+      const last = runs.at(-1);
+      const isNext = last && last.column + last.contents.length === column && last.isDate === isShownAsDate(content);
+      if (isNext) last.contents.push(content);
+      else runs.push({ column, contents: [content], isDate: isShownAsDate(content) });
+    }
+    runs.forEach(({ column, contents }) => this.write(row, column, contents));
   }
 
   deleteRow(row) {

@@ -8,7 +8,7 @@ export class Table {
   constructor(sheet, headers) {
     this.#sheet = sheet;
     this.#names = Array.from({ length: sheet.width }, (_, i) => String(sheet.value(1, i + 1)));
-    headers.forEach(header => this.#column(header));
+    headers.forEach(header => this.columnOf(header));
   }
 
   /** 每一列變成 { 欄位名稱: 內容, row: 第幾列 }。 */
@@ -20,27 +20,23 @@ export class Table {
   }
 
   link(row, header) {
-    return this.#sheet.link(row, this.#column(header)) || String(this.#sheet.value(row, this.#column(header))).trim();
+    return this.#sheet.link(row, this.columnOf(header)) || String(this.#sheet.value(row, this.columnOf(header))).trim();
   }
 
-  set(row, header, content) {
-    this.#sheet.write(row, this.#column(header), [content]);
-  }
-
-  /** 加在最後一列有內容的下面，回傳寫在第幾列。 */
-  add(contents) {
-    let row = this.#sheet.lastRow;
-    while (row > 1 && this.#sheet.isBlankRow(row)) row--;
-    row++;
-    Object.entries(contents).forEach(([header, content]) => this.set(row, header, content));
-    return row;
+  /** 改一列裡的幾欄。contents 是 { 欄位名稱: 內容 }。 */
+  set(row, contents) {
+    this.#sheet.writeCells(
+      row,
+      Object.entries(contents).map(([header, content]) => [this.columnOf(header), content])
+    );
   }
 
   remove(row) {
     this.#sheet.deleteRow(row);
   }
 
-  #column(header) {
+  /** 第幾欄，從 1 開始。 */
+  columnOf(header) {
     const at = this.#names.indexOf(header) + 1;
     if (!at) throw new RequestError(`「${this.#sheet.title}」第一列找不到「${header}」，請把欄位名稱改回來。`);
     return at;

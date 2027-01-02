@@ -7,21 +7,21 @@ const SAME = 0.001;
 
 /** 開放訂單：錢還沒付完，或是還有人要多出的消費。這裡算還差多少、能不能分攤。 */
 export class Orders {
-  #book;
+  #ledger;
 
-  constructor(book) {
-    this.#book = book;
+  constructor(ledger) {
+    this.#ledger = ledger;
   }
 
   get #home() {
-    return this.#book.options.currencies.at(-1);
+    return this.#ledger.options.currencies.at(-1);
   }
 
   /** 換成跟這筆的「金額」一樣的幣別。 */
   inOrder(order, { amount, currency }) {
     if (currency === order.currency) return amount;
     if (!(order.rate > 0)) throw new RequestError('現在查不到匯率，請先用跟總金額一樣的幣別。');
-    return currency === this.#book.options.currencies[0].name ? amount * order.rate : amount / order.rate;
+    return currency === this.#ledger.options.currencies[0].name ? amount * order.rate : amount / order.rate;
   }
 
   left(order) {
@@ -41,11 +41,11 @@ export class Orders {
 
   /** 還不能分攤的消費。回傳一個判斷的函式。 */
   waiting(expenses) {
-    const open = new Map(this.#book.orders(expenses).map(order => [order.row, this.isOpen(order)]));
+    const open = new Map(this.#ledger.orders(expenses).map(order => [order.row, this.isOpen(order)]));
     return order => open.get(order.row) ?? (!order.payer || order.payer === EVERYONE || order.flag);
   }
 
-  find(ref, list = this.#book.orders()) {
+  find(ref, list = this.#ledger.orders()) {
     const isSame = order => order.item === ref.item && order.date === ref.date && Math.abs(order.amount - ref.amount) < SAME;
     const order = list.find(each => each.row === ref.row && isSame(each)) || list.find(isSame);
     if (!order) throw new RequestError('找不到這筆，可能已經有人改過了，請重新整理。');
@@ -54,13 +54,13 @@ export class Orders {
 
   /** 開一筆等大家認領的。自己其實已經付滿的話，就是普通的消費。回傳要寫進帳本的內容。 */
   async open(expense, { by, paid }) {
-    const names = this.#book.members.filter(Boolean);
+    const names = this.#ledger.members;
     const payer = pick(cleanText(by, 40), names);
-    const order = { ...expense, rate: await this.#book.rateFor(expense), payer: EVERYONE, payments: [] };
+    const order = { ...expense, rate: await this.#ledger.rateFor(expense), payer: EVERYONE, payments: [] };
     const first = paid && {
       name: payer,
       amount: cleanAmount(paid.amount),
-      currency: pick(cleanText(paid.currency, 20), this.#book.currencyNames),
+      currency: pick(cleanText(paid.currency, 20), this.#ledger.currencyNames),
       pay: expense.pay,
       date: expense.date
     };
@@ -68,7 +68,7 @@ export class Orders {
     const left = this.left(order);
     if (left < -this.tiny(order)) throw new RequestError('你付的錢超過總金額了。');
     if (left <= this.tiny(order)) return { ...expense, payer };
-    if (this.#book.orders().some(other => other.payer === EVERYONE && other.item === expense.item))
+    if (this.#ledger.orders().some(other => other.payer === EVERYONE && other.item === expense.item))
       throw new RequestError(`已經有一筆「${expense.item}」了，請換一個名稱。`);
     return { ...expense, payer: EVERYONE, paid: first };
   }

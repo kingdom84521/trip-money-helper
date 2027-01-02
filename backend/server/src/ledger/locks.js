@@ -5,13 +5,13 @@ import { RequestError } from '../errors.js';
  * 之後有人改試算表也不會突然變。只有開團的人可以鎖定。
  */
 export class Locks {
-  #book;
+  #ledger;
   #days;
   #isOwner;
 
   /** days 是 { 日期: { steps, rides } }。isOwner 看手機送來的是不是開團的人的通行碼。 */
-  constructor({ book, days = {}, isOwner }) {
-    this.#book = book;
+  constructor({ ledger, days = {}, isOwner }) {
+    this.#ledger = ledger;
     this.#days = days;
     this.#isOwner = isOwner;
   }
@@ -24,9 +24,9 @@ export class Locks {
   /** 照試算表現在的樣子鎖定。鎖定過的就換成新的。 */
   lock(date, secret) {
     this.#check(secret);
-    const day = this.#book.plan().find(each => each.date === date);
+    const day = this.#ledger.plan().find(each => each.date === date);
     if (!day) throw new RequestError('這天還沒有行程。');
-    const rides = this.#book.rides().filter(ride => ride.date === date);
+    const rides = this.#ledger.rides().filter(ride => ride.date === date);
     this.#days = { ...this.#days, [date]: { steps: day.steps, rides } };
   }
 

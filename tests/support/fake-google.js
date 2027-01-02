@@ -1,3 +1,5 @@
+import { calculate } from './formulas.js';
+
 /**
  * 假的 Google 雲端硬碟和試算表，行為照著真的 API：標記、分頁、一格一格寫入。
  * 測試只能證明網站自己的邏輯對，不能證明真的 Google 會接受，所以格式錯誤的請求會直接丟錯誤。
@@ -36,7 +38,7 @@ function typedCell(value) {
 /** 寫進去的一格，存成看到的樣子。 */
 function contentOf({ userEnteredValue = {}, userEnteredFormat }) {
   const { numberValue, stringValue, boolValue, formulaValue } = userEnteredValue;
-  if (formulaValue) return 0.2;
+  if (formulaValue) return formulaValue.includes("'資料_") ? { formula: formulaValue } : 0.2; // 查資料表的才算，其他的不重要
   const isDate = userEnteredFormat?.numberFormat?.type === 'DATE';
   return isDate ? slashed(numberValue) : (numberValue ?? boolValue ?? stringValue ?? '');
 }
@@ -61,9 +63,24 @@ class FakeTab {
     return this.marks.length ? JSON.parse(this.marks[0].metadataValue) : null;
   }
 
+  /** 畫面上看到的內容，有公式的格子換成算出來的。 */
+  get shownRows() {
+    return this.rows.map(row => row.map(cell => (cell?.formula ? this.#result(cell.formula) : cell)));
+  }
+
+  #result(formula) {
+    const rowsOf = title => this.file.tabs.find(tab => tab.title === title).rows;
+    const valueOf = cell => (SLASHED_DATE.test(cell) ? serialOf(cell) : (cell ?? null));
+    const value = calculate(formula, {
+      read: (title, row, column) => valueOf(rowsOf(title)[row - 1]?.[column - 1]),
+      readColumn: (title, column) => rowsOf(title).map(row => valueOf(row[column - 1]))
+    });
+    return value ?? '';
+  }
+
   /** 照欄位名稱讀出每一列。 */
   table() {
-    const [names = [], ...rows] = this.rows;
+    const [names = [], ...rows] = this.shownRows;
     return rows
       .filter(row => row.some(cell => cell !== ''))
       .map(row => Object.fromEntries(names.map((name, i) => [name, row[i] ?? ''])));
@@ -128,7 +145,7 @@ export class FakeGoogle {
   addOsaka(name, members) {
     const file = this.addOthers(name);
     const titles = ['消費紀錄', '付款紀錄', '分帳', '計算', '行程', '時刻表'];
-    file.tabs = titles.map((title, i) => new FakeTab({ id: i + 1, title }));
+    file.tabs = titles.map((title, i) => Object.assign(new FakeTab({ id: i + 1, title }), { file }));
     members.forEach((member, i) => this.#tabNamed(file, '分帳').put(i + 2, 0, member));
     const plan = this.#tabNamed(file, '行程');
     plan.put(0, 0, '第3天 (02/23)');
@@ -204,10 +221,11 @@ export class FakeGoogle {
   /** 一起的團的後端一次把需要的分頁全部讀走。 */
   #readTyped(file, ranges) {
     const tabs = ranges.map(range => file.tabs.find(({ title }) => range.startsWith(`'${title}'`)));
+    const isHeader = i => ranges[i].endsWith('!1:1');
     if (tabs.includes(undefined)) return { status: 400, json: { error: 'Unable to parse range' } };
-    const sheets = tabs.map(({ id, title, height, rows }) => ({
+    const sheets = tabs.map(({ id, title, height, shownRows }, i) => ({
       properties: { sheetId: id, title, gridProperties: { rowCount: height } },
-      data: [{ rowData: rows.map(row => ({ values: row.map(typedCell) })) }]
+      data: [{ rowData: shownRows.slice(0, isHeader(i) ? 1 : undefined).map(row => ({ values: row.map(typedCell) })) }]
     }));
     return ok({ properties: { title: file.name }, developerMetadata: clone(file.marks ?? []), sheets });
   }
@@ -286,9 +304,10 @@ export class FakeGoogle {
     actions[name]?.(value);
   }
 
-  #addSheet(file, { sheetId, title, index, gridProperties = {} }) {
+  #addSheet(file, { sheetId, title, index, hidden = false, gridProperties = {} }) {
     if (file.tabs.some(tab => tab.title === title)) throw new Error(`「${title}」分頁重複了`);
     const tab = new FakeTab({ id: sheetId, title, height: gridProperties.rowCount });
+    Object.assign(tab, { file, hidden });
     file.tabs.splice(index ?? file.tabs.length, 0, tab);
   }
 

@@ -1,3 +1,5 @@
+import { calculate } from './formulas.js';
+
 /** 假的 Google 試算表：只做後端會用到的讀取和 batchUpdate，寫進去的規則跟真的一樣（全部成功或全部不做）。 */
 const SERIAL_START = Date.UTC(1899, 11, 30);
 const MS_PER_DAY = 86_400_000;
@@ -40,10 +42,25 @@ export class FakeSheet {
     Object.assign(this, { title, id, rowCount, hidden, rows: [] });
   }
 
-  /** 測試用來看和改內容，列和欄從 1 開始。 */
+  /** 測試用來看和改內容，列和欄從 1 開始。看到的是公式算出來的結果。 */
   get(row, column) {
-    const cell = this.rows[row - 1]?.[column - 1];
-    return cell?.isDate ? isoOf(cell.value) : (cell?.value ?? '');
+    const cell = this.#shown(this.rows[row - 1]?.[column - 1]);
+    return cell?.isDate && cell.value !== '' ? isoOf(cell.value) : (cell?.value ?? '');
+  }
+
+  /** 有公式的格子換成算出來的。 */
+  #shown(cell) {
+    if (!cell?.formula) return cell;
+    const sheetOf = title => this.file.sheets.find(sheet => sheet.title === title);
+    const value = calculate(cell.formula, {
+      read: (title, row, column) => sheetOf(title).rows[row - 1]?.[column - 1]?.value ?? null,
+      readColumn: (title, column) => Array.from(sheetOf(title).rows, row => row?.[column - 1]?.value ?? null)
+    });
+    return { ...cell, value: value ?? '' };
+  }
+
+  get shownRows() {
+    return Array.from(this.rows, row => Array.from(row ?? [], cell => this.#shown(cell)));
   }
 
   type(row, column, ...contents) {
@@ -61,11 +78,11 @@ export class FakeSheet {
   }
 
   get lastRow() {
-    return this.rows.findLastIndex(row => row?.some(cell => cell && cell.value !== '' && cell.value !== undefined)) + 1;
+    return this.shownRows.findLastIndex(row => row?.some(cell => cell && cell.value !== '' && cell.value !== undefined)) + 1;
   }
 
   get texts() {
-    return this.rows.flatMap(row => (row || []).map(cell => shown(cell || {})));
+    return this.shownRows.flatMap(row => row.map(cell => shown(cell || {})));
   }
 
   column(name) {
@@ -73,9 +90,10 @@ export class FakeSheet {
   }
 
   read(area) {
+    const isHeader = area === '1:1';
     const [, from, fromRow, to, toRow] = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(area) || [];
     const [startColumn, startRow] = from ? [columnNumber(from) - 1, Number(fromRow) - 1] : [0, 0];
-    const rows = this.rows.slice(startRow, to ? Number(toRow) : undefined);
+    const rows = this.shownRows.slice(startRow, to ? Number(toRow) : isHeader ? 1 : undefined);
     const rowData = Array.from(rows, row => ({
       values: Array.from((row || []).slice(startColumn, to ? columnNumber(to) : undefined), toApi)
     }));
@@ -91,6 +109,7 @@ export class FakeSpreadsheets {
 
   add(id, title, sheets = []) {
     const file = { title, sheets, metadata: [] };
+    sheets.forEach(sheet => Object.assign(sheet, { file }));
     this.files.set(id, file);
     return file;
   }
@@ -133,7 +152,7 @@ export class FakeSpreadsheets {
     try {
       requests.forEach(request => this.#apply(file, request));
     } catch (error) {
-      file.sheets = backup.map(({ rows, title, ...details }) => Object.assign(new FakeSheet(title, details), { rows }));
+      file.sheets = backup.map(({ rows, title, ...details }) => Object.assign(new FakeSheet(title, details), { rows, file }));
       return Response.json({ error: error.message }, { status: 400 });
     }
     if (how === 'after') throw new Error('連不上');
@@ -150,7 +169,8 @@ export class FakeSpreadsheets {
     const actions = {
       addSheet: ({ properties: { sheetId, title, hidden, gridProperties } }) => {
         if (file.sheets.some(sheet => sheet.title === title || sheet.id === sheetId)) throw new Error('已經有這個分頁');
-        file.sheets.push(new FakeSheet(title, { id: sheetId, rowCount: gridProperties.rowCount, hidden }));
+        const sheet = new FakeSheet(title, { id: sheetId, rowCount: gridProperties.rowCount, hidden });
+        file.sheets.push(Object.assign(sheet, { file }));
       },
       updateCells: ({ start, rows, fields }) => this.#updateCells(sheetOf(start.sheetId), { start, rows, fields }),
       deleteDimension: ({ range }) => {
@@ -176,9 +196,11 @@ export class FakeSpreadsheets {
     rows.forEach(({ values }, i) =>
       values.forEach((cell, j) => {
         const entered = cell.userEnteredValue || {};
-        const value = entered.formulaValue ? 0.2 : (Object.values(entered)[0] ?? '');
+        const isRate = entered.formulaValue?.includes('GOOGLEFINANCE');
+        const formula = isRate ? undefined : entered.formulaValue;
+        const value = isRate ? 0.2 : (Object.values(entered)[0] ?? '');
         const isDate = cell.userEnteredFormat?.numberFormat?.type === 'DATE';
-        sheet.put(start.rowIndex + i, (start.columnIndex || 0) + j, { value, isDate });
+        sheet.put(start.rowIndex + i, (start.columnIndex || 0) + j, { value, isDate, ...(formula && { formula }) });
       })
     );
   }

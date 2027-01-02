@@ -9,7 +9,7 @@ import { createId } from './ids.js';
 import { Places } from './places/places.js';
 import { placeQuery } from './places/place-query.js';
 export { Door } from './door.js';
-export { GroupRoom } from './groups/group-room.js';
+export { GroupRoom } from './trips/group-room.js';
 
 const MAX_TEXT = 4000;
 const OLD_SCRIPT = /^AKfycb[\w-]{20,200}$/; // 原本用 Apps Script 的團，搬過來還是用一樣的代號

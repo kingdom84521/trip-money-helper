@@ -25,7 +25,17 @@ const layer = (files, forbidden, message) => ({
 });
 
 export default [
-  { ignores: ['node_modules', 'dist', 'frontend/public', 'backend/ledger', '**/.wrangler', 'backend/server/public'] },
+  {
+    ignores: [
+      'node_modules',
+      'dist',
+      'frontend/public',
+      'backend/ledger',
+      '**/.wrangler',
+      'backend/server/public',
+      'backend/server/src/database/compiled-functions.js'
+    ]
+  },
   js.configs.recommended,
   { files: ['**/*.js'], languageOptions: { ecmaVersion: 'latest', sourceType: 'module' }, rules: cleanCode },
   {
@@ -54,6 +64,23 @@ export default [
     'service 要用傳進來的 repository，不能自己 import'
   ),
   layer(['backend/personal/controllers/**/*.js'], ['**/repositories/**'], 'controller 只能透過 service'),
+  // 一起的團的後端：controllers → ledger → models，database 是 ORM 的驅動程式，views 負責輸出
+  layer(['backend/server/src/models/**/*.js'], ['../**'], 'Model 只描述資料，不能依賴其他資料夾'),
+  layer(
+    ['backend/server/src/ledger/**/*.js'],
+    ['**/database/**', '**/sheets/**', '**/controllers/**', '**/views/**', '**/trips/**'],
+    '帳的規則只能用 Model，不能知道資料存在試算表'
+  ),
+  layer(
+    ['backend/server/src/controllers/**/*.js'],
+    ['**/database/**', '**/sheets/**', '**/models/**', '**/views/**'],
+    'controller 檢查內容之後交給 ledger，不能自己碰資料'
+  ),
+  layer(
+    ['backend/server/src/database/**/*.js'],
+    ['**/controllers/**', '**/views/**', '**/trips/**', '**/ledger/**'],
+    'ORM 的驅動程式不能依賴帳的規則'
+  ),
   layer(
     ['frontend/**/*.js'],
     [

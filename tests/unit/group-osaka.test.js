@@ -57,13 +57,70 @@ test('大阪：付現金用台灣銀行最新的現金匯率，自己填了就�
   assert.equal(own.sheet('消費紀錄').get(4, 7), 0.25);
 });
 
-test('大阪：自己在試算表填的消費和還錢，打開網站會補匯率', async () => {
-  const g = await openOsaka();
-  g.sheet('消費紀錄').type(4, 1, '2027/2/20', '拉麵', '餐飲', 900, '日圓', '刷卡');
-  g.sheet('分帳').type(11, 1, '2027/2/20', '乙', '甲', 100, '台幣');
-  const [spend] = (await g.load()).spends;
-  assert.deepEqual(spend.share, ['甲', '乙', '丙', '丁']); // 沒有勾任何人，就是大家一起分
-  assert.deepEqual([g.sheet('消費紀錄').get(4, 7), g.sheet('分帳').get(11, 6)], [0.206, 0.21]);
+/** 搬過來以前就記在看得到的分頁的。 */
+function filledSheets() {
+  const sheets = osakaSheets();
+  const [spent, paid, settle] = sheets;
+  spent.type(4, 1, '2027/2/20', '拉麵', '餐飲', 900, '日圓', '刷卡', '', '', '', '甲', true, true, false, true, false);
+  spent.type(4, 16, '', '', 100, '日圓');
+  spent.type(4, 26, false);
+  spent.type(4, 30, '好吃', '看圖', '道頓堀');
+  spent.type(6, 1, '2027/2/20', '飯店', '住宿', 3000, '日圓', '現金', 0.21, '', '', '大家認領', true, true, false, false, false);
+  spent.type(6, 26, true);
+  paid.type(3, 1, '2027/2/20', '飯店', '乙', 1000, '日圓', '現金');
+  settle.type(11, 1, '2027/2/20', '乙', '甲', 100, '台幣', 0.21, '', '', '', '', '', '現金', '2027/2/20 拉麵 300 日圓');
+  return sheets;
+}
+
+/** 每一格看到的內容，右邊的空格不算。 */
+const shownOn = sheets =>
+  sheets.map(({ title, shownRows }) => [
+    title,
+    shownRows.map(row => JSON.stringify(row.map(cell => cell?.value ?? '')).replace(/(,?"")+\]$/, ']'))
+  ]);
+
+test('大阪：搬過來之後，看得到的分頁每一格都一樣，資料都在看不到的資料表', async () => {
+  const before = filledSheets();
+  before[2].fill(3, [['甲'], ['乙'], ['丙'], ['丁']]);
+  before[0].type(4, 7, 0.206); // 只有沒填的匯率會補上
+  const g = await openOsaka({ sheets: filledSheets() });
+  const visible = g.file.sheets.filter(({ hidden }) => !hidden);
+  assert.deepEqual(shownOn(visible), shownOn(before));
+  assert.deepEqual(
+    g.file.sheets.filter(({ hidden }) => hidden).map(({ title }) => title),
+    ['資料_成員', '資料_消費', '資料_分攤', '資料_付款', '資料_還錢', '資料_結清']
+  );
+  const { spends, orders, repays } = await g.load();
+  assert.deepEqual(
+    spends.map(({ row, item, share, extra, stop }) => [row, item, share, extra, stop]),
+    [
+      [4, '拉麵', ['甲', '乙', '丁'], { 乙: { amount: 100, currency: '日圓' } }, '道頓堀'],
+      [6, '飯店', ['甲', '乙'], {}, '']
+    ]
+  );
+  assert.deepEqual([orders.find(({ row }) => row === 6).left, orders.find(({ row }) => row === 6).flag], [2000, true]);
+  assert.deepEqual(repays[0].items, [{ date: '2027-02-20', item: '拉麵', amount: 300, currency: '日圓' }]);
+});
+
+test('大阪：搬過來之後，新的一筆放在最上面的空格；拿掉就空著，別列不會動', async () => {
+  const g = await openOsaka({ sheets: filledSheets() });
+  await g.spend({ ...DINNER, item: '門票' });
+  const sheet = g.sheet('消費紀錄');
+  assert.deepEqual(
+    [4, 5, 6].map(row => sheet.get(row, 2)),
+    ['拉麵', '門票', '飯店']
+  );
+  await g.write('webUndoExpense', { ...DINNER, type: '餐飲', pay: '現金', date: '2027-02-21', currency: '日圓', item: '門票' });
+  assert.deepEqual(
+    [4, 5, 6].map(row => sheet.get(row, 2)),
+    ['拉麵', '', '飯店']
+  );
+});
+
+test('大阪：對不起來的會說是哪一列，不會搬一半', async () => {
+  const sheets = filledSheets();
+  sheets[0].type(4, 10, '沒有這個人');
+  await assert.rejects(() => openOsaka({ sheets }), /「消費紀錄」第 4 列的「沒有這個人」不在名單/);
 });
 
 test('大阪：誰欠誰是試算表的公式算的，網站只讀結果；還錢寫在分帳下面', async () => {
@@ -101,17 +158,15 @@ test('大阪：加入、滿了、改名字連以前的紀錄一起改', async ()
   await join(MING, { tag });
   await join(HUA, { name: '戊' });
   await assert.rejects(() => join('x'.repeat(20), { name: '己' }), new RegExp(`最多 ${MEMBER_ROWS} 個人`));
-  g.sheet('消費紀錄').type(4, 2, '甲');
-  g.sheet('消費紀錄').type(4, 10, '甲');
-  g.sheet('消費紀錄').type(5, 2, '晚餐');
-  g.sheet('消費紀錄').type(5, 10, '乙');
-  g.sheet('付款紀錄').type(2, 2, '甲', '甲', 100);
-  g.sheet('分帳').type(11, 2, '乙', '甲', 50);
+  await g.spend({ ...DINNER, item: '甲' }); // 項目剛好跟名字一樣，不能跟著改
+  await g.spend({ ...DINNER, payer: '乙' });
+  await g.spend({ ...DINNER, item: '飯店', open: true, by: '甲', paid: { amount: 100, currency: '日圓' } });
+  await g.give({ from: '乙', to: '甲', amount: 50 });
   await g.write('webRename', MING, '阿甲');
   const at = (title, row, column) => g.sheet(title).get(row, column);
   assert.deepEqual(
     [at('消費紀錄', 4, 10), at('消費紀錄', 4, 2), at('消費紀錄', 5, 10), at('付款紀錄', 2, 3), at('付款紀錄', 2, 2)],
-    ['阿甲', '甲', '乙', '阿甲', '甲']
+    ['阿甲', '甲', '乙', '阿甲', '飯店']
   );
   assert.deepEqual([at('分帳', 3, 1), at('分帳', 11, 2), at('分帳', 11, 3)], ['阿甲', '乙', '阿甲']);
 });

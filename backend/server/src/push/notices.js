@@ -9,12 +9,12 @@ export class Notices {
   }
 
   /** 回傳 sent 送了、none 還沒允許通知、failed 送失敗；沒有要送的就是 undefined。送不出去不影響記帳。 */
-  async send({ book, people, phones }) {
+  async send({ ledger, people, phones }) {
     if (!this.#repayment) return undefined;
     const { from, to, amount, currency, method, done } = this.#repayment;
     this.#repayment = null;
-    const { currencies } = book.options;
-    const debt = book.debts().find(each => each.from === from && each.to === to);
+    const { currencies } = ledger.options;
+    const debt = ledger.debts().find(each => each.from === from && each.to === to);
     const left = debt
       ? `還要給你 ${currencies.map(each => showMoney(debt.amounts[each.name], each)).join('，或 ')}。`
       : '現在沒有欠你錢了。';

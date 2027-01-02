@@ -3,7 +3,7 @@ import assert from 'node:assert';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { it as test } from 'node:test';
-import { HEADERS } from '../../backend/server/src/ledger/books/new-trip-layout.js';
+import { HEADERS } from '../../backend/server/src/database/sources/new-trip-layout.js';
 import { FakeSheet, openGroup } from '../support/fake-group.js';
 
 const TEMPLATE = new URL('../../frontend/public/templates/new-trip.json', import.meta.url);
@@ -12,9 +12,8 @@ const tw = amount => ({ amount, currency: '台幣' }),
   jp = amount => ({ amount, currency: '日圓' });
 // 丁多出 5,000 日圓（1,000 元），戊多出 2,500 元
 const fakeMixed = async () => {
-  const g = await openGroup(),
-    all = [...'甲乙丙丁戊'];
-  fillNames(g, all);
+  const all = [...'甲乙丙丁戊'],
+    g = await openGroup({ names: all });
   return await g.spend({
     amount: 32000,
     currency: '台幣',
@@ -24,17 +23,17 @@ const fakeMixed = async () => {
     item: '飯店'
   });
 };
-const fillNames = (g, names) => g.sheet('分帳設定') && names.forEach((name, i) => g.sheet('分帳設定').type(i + 2, 1, name));
 const near = (a, b) => assert(Math.abs(a - b) < 0.01, a + ' 應該是 ' + b);
 
 test('空白試算表會建好六個分頁，重複執行不會再建', async () => {
   const g = await openGroup({ names: [] });
   assert.deepEqual(
-    g.file.sheets.map(s => s.title),
+    g.file.sheets.filter(s => !s.title.startsWith('資料_')).map(s => s.title),
     ['分帳設定', '分帳消費', '分帳付款', '分帳還錢', '分帳行程', '時刻表', '分帳結果']
   );
   await assert.rejects(() => g.create(), /已經開好了/);
-  assert.equal(g.file.sheets.length, 7);
+  assert.equal(g.file.sheets.length, 14);
+  assert(g.file.sheets.filter(s => s.title.startsWith('資料_')).every(s => s.hidden)); // 資料表大家看不到
   const s = await g.load();
   assert.deepEqual([...s.names], []);
   assert.equal(s.currencies[0].name, '日圓');
@@ -44,8 +43,7 @@ test('空白試算表會建好六個分頁，重複執行不會再建', async ()
 });
 
 test('範本裡有程式會用到的每一個欄位，選單都找得到內容', async () => {
-  const t = JSON.parse(fs.readFileSync(TEMPLATE, 'utf8')),
-    g = await openGroup();
+  const t = JSON.parse(fs.readFileSync(TEMPLATE, 'utf8'));
   const names = n => t.sheets.find(s => s.name === n).columns.map(c => c.name);
   Object.entries(HEADERS).forEach(([sheet, columns]) =>
     columns.forEach(c => assert(names(sheet).includes(c), sheet + ' 少了 ' + c))
@@ -56,17 +54,11 @@ test('範本裡有程式會用到的每一個欄位，選單都找得到內容',
     .map(x => x && x.choices)
     .filter(Boolean)
     .forEach(c => assert(typeof c === 'string' ? t.lists[c] : names(c.sheet).includes(c.column), JSON.stringify(c)));
-  const s = g.sheet('分帳消費'),
-    at = h => s.column(h);
-  s.type(2, at('備註'), '只寫了備註');
-  await g.spend({ amount: 100, payer: '小明', share: ['小明', '小華'] });
-  assert.equal(s.get(3, at('金額')), 100); // 不會寫到有備註的那一列
 });
 
 test('八個人記帳、部分還錢、還清、取消', async () => {
-  const g = await openGroup(),
-    all = [...'甲乙丙丁戊己庚辛'];
-  fillNames(g, all);
+  const all = [...'甲乙丙丁戊己庚辛'],
+    g = await openGroup({ names: all });
   let r = await g.spend({ amount: 8000, payer: '甲', share: all });
   assert.equal(r.each, 1000);
   assert.equal(r.state.debts.length, 7);
@@ -90,19 +82,15 @@ test('八個人記帳、部分還錢、還清、取消', async () => {
 });
 
 test('說好多出一點的人先多出，剩下的平分', async () => {
-  const g = await openGroup(),
-    all = [...'甲乙丙丁戊'],
+  const all = [...'甲乙丙丁戊'],
+    g = await openGroup({ names: all }),
     x = { amount: 32000, currency: '台幣', payer: '甲', share: all, extra: { 丁: tw(3000) }, item: '飯店' };
-  fillNames(g, all);
   const owe = (s, n, c = '台幣') => s.debts.filter(d => d.from === n).reduce((t, d) => t + d.amounts[c], 0);
   let r = await g.spend(x);
   assert.equal(r.each, 5800);
   near(owe(r.state, '丁'), 8800);
   near(owe(r.state, '乙'), 5800);
   near(owe(r.state, '丁', '日圓'), 44000);
-  g.sheet('分帳設定').type(5, 1, '小丁');
-  near(owe(await g.load(), '小丁'), 8800); // 改名字也會跟著改
-  g.sheet('分帳設定').type(5, 1, '丁');
   await g.post('webUndoExpense', 'u2', { type: '餐飲', pay: '現金', date: '2027-02-21', ...x });
   assert.equal((await g.load()).debts.length, 0);
   r = await g.spend({ ...x, extra: { 丁: tw(3000), 丙: tw(1000) } });
@@ -122,17 +110,11 @@ test('說好多出一點的人先多出，剩下的平分', async () => {
   near(owe(r.state, '戊'), 8200);
   near(owe(r.state, '乙', '日圓'), 28500);
   await assert.rejects(() => g.spend({ ...x, extra: { 丁: tw(-5) } }), /大於 0/);
-  const s = g.sheet('分帳消費'),
-    at = h => s.column(h);
-  s.type(2, at('誰多出多少'), '丁三千');
-  await g.load();
-  assert(g.sheet('分帳結果').texts.some(v => String(v).includes('分帳消費 第 2 列')));
 });
 
 test('開放訂單：各自認領付款和多出，都好了才分攤', async () => {
-  const g = await openGroup(),
-    all = [...'甲乙丙丁戊'];
-  fillNames(g, all);
+  const all = [...'甲乙丙丁戊'],
+    g = await openGroup({ names: all });
   const go = g.write;
   const x = { amount: 30000, share: all, item: '飯店', open: true, by: '甲', paid: jp(20000), flag: true };
   let r = await g.spend(x),
@@ -179,13 +161,6 @@ test('開放訂單：各自認領付款和多出，都好了才分攤', async ()
   );
   assert.equal(r.state.orders[0].left, 4000);
   assert.equal(r.state.debts.length, 0);
-  const s = g.sheet('分帳消費');
-  s.type(ref.row, 2, '旅館');
-  g.sheet('分帳設定').type(2, 1, '小甲');
-  o = (await g.load()).orders[0];
-  assert.equal(o.payments[0].name, '小甲');
-  assert.equal(o.left, 4000);
-  assert.equal(o.item, '旅館');
 });
 
 test('開放訂單：自己全付只標記多出、還沒付、拿回來改', async () => {
@@ -228,14 +203,11 @@ test('每一筆消費都會回傳，還沒分攤的有標記', async () => {
   assert.deepEqual([...s.map(o => o.item + o.open)], ['水false', '茶false', '車票true']);
   assert.equal(s[0].rate, 0.2);
   assert.equal(s[2].payments[0].amount, 100);
-  g.sheet('分帳消費').fill(5, [['2027/2/21', '沒填完', '餐飲', 500]]);
-  assert.equal((await g.load()).spends.length, 3);
 });
 
 test('先結特定幾筆：剛好結清、只給一部分、取消', async () => {
-  const g = await openGroup(),
-    all = [...'甲乙丙'];
-  fillNames(g, all);
+  const all = [...'甲乙丙'],
+    g = await openGroup({ names: all });
   await g.spend({ amount: 3000, currency: '台幣', payer: '甲', share: all, item: '飯店', date: '2027-01-05' });
   await g.spend({ amount: 1000, payer: '甲', share: all, item: '拉麵、餃子' });
   const s = (await g.spend({ amount: 600, payer: '甲', share: all, item: '計程車' })).state;
@@ -263,23 +235,18 @@ test('先結特定幾筆：剛好結清、只給一部分、取消', async () =>
   r = await g.give({ from: '乙', to: '甲', amount: 433, items: ref(['拉麵、餃子']) });
   assert.deepEqual(left(r.state, '乙'), { 飯店: 80.07, '拉麵、餃子': 0, 計程車: 0 });
   await assert.rejects(() => g.give({ from: '丙', to: '甲', amount: 5, by: '甲' }), /只能記自己/);
-  // 改項目名稱，結清的還是結清
-  const e = g.sheet('分帳消費');
-  e.type(4, 2, '的士');
-  assert.equal(left(await g.load(), '乙')['的士'], 0);
 });
 
 test('每一筆還沒結清的加起來，等於每個人的欠款', async () => {
   for (let k = 0; k < 30; k++) {
-    const g = await openGroup(),
-      all = [...'甲乙丙丁戊'],
+    const all = [...'甲乙丙丁戊'],
+      g = await openGroup({ names: all }),
       pick = a => a[Math.floor(Math.random() * a.length)],
       some = () =>
         all
           .filter(() => Math.random() < 0.7)
           .concat(all[0])
           .filter((n, i, a) => a.indexOf(n) === i);
-    fillNames(g, all);
     let s;
     for (let i = 0; i < 6; i++)
       s = (
@@ -385,10 +352,9 @@ test('同一筆送兩次只記一次', async () => {
 
 test('隨機記帳：照結果還完，兩種幣別都歸零', async () => {
   for (let k = 0; k < 40; k++) {
-    const g = await openGroup(),
-      all = [...'甲乙丙丁戊己庚'].slice(0, 2 + (k % 6)),
+    const all = [...'甲乙丙丁戊己庚'].slice(0, 2 + (k % 6)),
+      g = await openGroup({ names: all }),
       pick = a => a[Math.floor(Math.random() * a.length)];
-    fillNames(g, all);
     for (let i = 0; i < 6; i++)
       await g.spend({
         amount: 1 + Math.floor(Math.random() * 9999),
@@ -410,17 +376,6 @@ test('隨機記帳：照結果還完，兩種幣別都歸零', async () => {
   }
 });
 
-test('改名字，之前的紀錄一起改', async () => {
-  const g = await openGroup();
-  await g.spend({ amount: 100, payer: '小明', share: ['小明', '小華'] });
-  await g.give({ from: '小華', to: '小明', amount: 10 });
-  const before = (await g.load()).debts[0].amounts['日圓'];
-  g.sheet('分帳設定').type(3, 1, '王小華');
-  const s = await g.load();
-  assert.equal(s.debts[0].from, '王小華');
-  near(s.debts[0].amounts['日圓'], before);
-});
-
 test('欄位換順序、多加欄位也找得到；改掉名稱會說清楚', async () => {
   const g = await openGroup(),
     s = g.sheet('分帳消費');
@@ -428,17 +383,48 @@ test('欄位換順序、多加欄位也找得到；改掉名稱會說清楚', as
   s.type(1, s.rows[0].length + 1, '我自己加的');
   near((await g.spend({ amount: 200, payer: '小明', share: ['小明', '小華'] })).state.debts[0].amounts['日圓'], 100);
   s.type(1, s.column('金額'), '多少錢');
-  await assert.rejects(() => g.load(), /找不到「金額」/);
+  await assert.rejects(() => g.spend({ amount: 200, payer: '小明', share: ['小明'] }), /找不到「金額」/);
 });
 
-test('自己在試算表填的列，打開網站會補匯率；不完整的列會寫出來', async () => {
+test('查不到匯率的先記著，查得到就補上；還沒補的會寫在結果', async () => {
   const g = await openGroup(),
-    s = g.sheet('分帳消費');
-  s.fill(2, [['2027/2/21', '自己填的', '餐飲', 1000, '日圓', '刷卡', '', '', '小明', '小明、小華']]);
-  near((await g.load()).debts[0].amounts['台幣'], 99);
-  s.fill(3, [['2027/2/21', '沒填完', '餐飲', 500]]);
-  await g.load();
-  assert(g.sheet('分帳結果').texts.some(v => String(v).includes('分帳消費 第 3 列')));
+    setting = g.sheet('分帳設定');
+  setting.type(4, 5, '自己填');
+  await g.spend({ amount: 1000, payer: '小明', share: ['小明', '小華'] });
+  assert.deepEqual((await g.load()).debts, []);
+  assert(g.sheet('分帳結果').texts.some(v => String(v).includes('分帳消費 第 2 列')));
+  setting.type(5, 5, 0.21);
+  near((await g.load()).debts[0].amounts['台幣'], 105);
+  assert.equal(g.sheet('分帳消費').get(2, 7), 0.21);
+});
+
+test('看得到的分頁一列一筆，跟記的順序一樣；拿掉一筆，下面的往上移，備註跟著走', async () => {
+  const g = await openGroup(),
+    sheet = g.sheet('分帳消費'),
+    items = () => [2, 3, 4].map(row => [sheet.get(row, 2), sheet.get(row, 14)]);
+  for (const item of ['水', '茶', '飯']) await g.spend({ amount: 100, payer: '小明', share: ['小明', '小華'], item });
+  sheet.type(3, 14, '無糖');
+  const [water] = (await g.load()).spends;
+  await g.write('webUndoExpense', water);
+  assert.deepEqual(items(), [
+    ['茶', '無糖'],
+    ['飯', ''],
+    ['', '']
+  ]);
+  await g.spend({ amount: 100, payer: '', share: ['小華'], item: '糖' });
+  assert.deepEqual(items()[2], ['糖', '']);
+  assert.deepEqual(
+    [9, 10, 12].map(column => sheet.get(4, column)),
+    ['當場結清', '小華', false]
+  );
+  assert.deepEqual(
+    (await g.load()).spends.map(({ row, item }) => [row, item]),
+    [
+      [2, '茶'],
+      [3, '飯'],
+      [4, '糖']
+    ]
+  );
 });
 
 test('國內旅行只有一種錢；銀行連不上時改用 Google 財經；自己填匯率', async () => {

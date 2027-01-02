@@ -1,12 +1,11 @@
 import { RequestError } from '../errors.js';
-import { WRITES } from '../ledger/actions.js';
-import { NewTripBook } from '../ledger/books/new-trip-book.js';
-import { OsakaBook } from '../ledger/books/osaka-book.js';
-import { describeState } from '../ledger/state.js';
+import { PHONE_ACTIONS } from '../controllers/phone-controller.js';
+import { WRITES } from '../controllers/trip-controller.js';
 import { PlaceKeeper } from '../places/place-keeper.js';
-import { Session } from './session.js';
+import { describeTrip } from '../views/trip-view.js';
+import { KINDS } from './kinds.js';
+import { entityManagerOf, Session } from './session.js';
 
-const BOOKS = { 'new-trip': NewTripBook, 'osaka-kyoto': OsakaBook };
 const TIME_ZONE = 'Asia/Taipei';
 const READ_AGAIN_MS = 55_000; // 有人在試算表改，最慢一分鐘看得到
 const WRITE_AGAIN_MS = 2_000; // 寫之前要看最新的。好幾個人剛好同時記，才一起用同一次讀到的
@@ -41,8 +40,11 @@ export class Group {
     return this.#storage.get('group').then(Boolean);
   }
 
-  /** key 給同團的人，owner 只給開團的人。grant 是他的授權，sheet 是哪一份試算表，prepare 看有哪些分頁，回傳要先建立的。 */
-  create({ key, owner, sheet, kind, grant, prepare = () => [] }) {
+  /**
+   * key 給同團的人，owner 只給開團的人。grant 是他的授權，sheet 是哪一份試算表，
+   * prepare 看有哪些分頁，回傳要先建立的。members 是先填好、等大家認領的名字。
+   */
+  create({ key, owner, sheet, kind, grant, prepare = () => [], members = [] }) {
     return this.#inOrder(async () => {
       if (await this.exists()) throw new RequestError('這一團已經開好了。');
       const { sheets, vault, signIn } = this.#deps;
@@ -51,11 +53,21 @@ export class Group {
       const requests = prepare(tabs);
       if (requests.length) await sheets.write(this.#token.value, sheet, requests);
       const group = { key, owner, sheet, kind, grant: await vault.lock(grant) };
-      await this.#load(group); // 確定真的讀得懂
+      await this.#start(group, members);
       await this.#storage.put('group', group);
-      await this.#commit(group);
-      return { title: this.#session.book.title };
+      return { title: this.#session.ledger.title };
     });
+  }
+
+  /** 資料表剛建好是空的，先放進原本就有的資料。全部存好才算開團。 */
+  async #start(group, members) {
+    const kind = KINDS[group.kind];
+    const workbook = await this.#readWorkbook(group, { ...kind.tabs, ...kind.startTabs });
+    const { createId, sheets } = this.#deps;
+    await kind.start({ workbook, em: entityManagerOf(workbook, kind), members, createId });
+    if (workbook.isChanged) await sheets.write(this.#token.value, group.sheet, workbook.takeEdits(createId()));
+    await this.#load(group); // 再讀一次，確定真的存好了
+    await this.#commit(group);
   }
 
   /** 座標放滿 30 天的時候。 */
@@ -78,26 +90,26 @@ export class Group {
     await this.#fresh(group, READ_AGAIN_MS);
     await this.#commit(group);
     await this.#places.prepare({ ...this.#session, today: todayOf(this.#deps.now()) });
-    return describeState(this.#session);
+    return describeTrip(this.#session);
   }
 
   async #write(group, action, [id, ...args]) {
     const requestId = String(id).slice(0, 60);
     const session = await this.#fresh(group, WRITE_AGAIN_MS);
     const done = session.resultOf(requestId);
-    if (done) return { ...done, state: await describeState(session) };
+    if (done) return { ...done, state: await describeTrip(session) };
     const { version } = session.workbook;
     const locked = session.locks.saved;
     try {
       const result = (await action(session, ...args)) ?? {};
-      await session.book.refresh();
+      await session.settle();
       session.remember(requestId, result, this.#deps.now());
       await this.#commit(group);
-      const after = session.book.constructor.hasFormulas ? await this.#fresh(group, 0) : session;
+      const after = KINDS[group.kind].hasFormulas ? await this.#fresh(group, 0) : session;
       if (after.locks.saved !== locked) await this.#places.prepare({ ...after, today: todayOf(this.#deps.now()) });
       const notice = await session.notices.send({ ...after });
       await this.#save(after.toSave); // 關掉通知的手機已經拿掉了
-      return { ...result, ...(notice && { notice }), state: await describeState(after) };
+      return { ...result, ...(notice && { notice }), state: await describeTrip(after) };
     } catch (error) {
       if (session.workbook.version !== version) this.#session = null; // 改到一半，下次重新讀
       throw error;
@@ -125,11 +137,13 @@ export class Group {
   async #load(group) {
     const { push, pushKeys, createId, bank, now } = this.#deps;
     this.#session = null;
-    const Book = BOOKS[group.kind];
-    const workbook = await this.#readWorkbook(group, Book.tabs);
+    const kind = KINDS[group.kind];
+    const workbook = await this.#readWorkbook(group, kind.tabs);
     const session = new Session({
       workbook,
-      book: new Book({ workbook, bank, today: todayOf(now()) }),
+      kind,
+      bank,
+      today: todayOf(now()),
       saved: await this.#savedFor(workbook.mark),
       push,
       pushKeys: await pushKeys(),
@@ -138,8 +152,7 @@ export class Group {
       isOwner: secret => Boolean(secret) && secret === group.owner,
       places: await this.#places.open()
     });
-    await session.tidy();
-    this.#session = session;
+    this.#session = await session.open();
   }
 
   async #readWorkbook(group, wanted) {
@@ -216,16 +229,3 @@ export class Group {
     return result;
   }
 }
-
-const PHONE_ACTIONS = {
-  webSavePhone: ({ people, phones }, name, subscription) => phones.add(people.tagOf(people.currentName(name)), subscription),
-
-  webRemovePhone: ({ phones }, endpoint) => phones.remove(String(endpoint)),
-
-  async webTestPush({ people, phones }, name) {
-    const message = { title: '通知可以用了', body: '有人給你錢的時候，會像這樣通知你。' };
-    const { status, codes } = await phones.notify(people.tagOf(people.currentName(name)), message);
-    if (status !== 'sent')
-      throw new RequestError(`沒有送出去（${codes.join('、') || '這個人還沒有允許通知'}）。請關掉通知，再重新允許一次。`);
-  }
-};

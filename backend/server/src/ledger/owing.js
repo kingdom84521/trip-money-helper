@@ -6,20 +6,20 @@ const sumOf = (list, valueOf) => list.reduce((sum, each) => sum + valueOf(each),
 
 /** 每一筆消費誰還欠誰多少，以及還錢的時候結掉哪幾筆。 */
 export class Owing {
-  #book;
+  #ledger;
   #orders;
 
-  constructor(book, orders) {
-    this.#book = book;
+  constructor(ledger, orders) {
+    this.#ledger = ledger;
     this.#orders = orders;
   }
 
   get #home() {
-    return this.#book.options.currencies.at(-1);
+    return this.#ledger.options.currencies.at(-1);
   }
 
   /** 還沒分攤的不算。每一行是一筆消費裡，一個人要給另一個人的。 */
-  lines(expenses = this.#book.expenses()) {
+  lines(expenses = this.#ledger.expenses()) {
     const isWaiting = this.#orders.waiting(expenses);
     const lines = expenses
       .filter(expense => expense.date && !isWaiting(expense))
@@ -34,7 +34,7 @@ export class Owing {
   async settle(repayment, refs) {
     if (!refs.length) return { ...repayment, items: [], done: [] };
     const isHome = repayment.currency === this.#home.name;
-    const { digits } = this.#book.options.currencies.find(({ name }) => name === repayment.currency);
+    const { digits } = this.#ledger.options.currencies.find(({ name }) => name === repayment.currency);
     const small = 0.5 / 10 ** digits;
     const picked = this.#pick(repayment, refs);
     const inHome = line => (line.currency === this.#home.name ? line.left : line.left * line.rate);
@@ -67,10 +67,10 @@ export class Owing {
 
   /** 每一筆用自己那天的匯率，合起來的匯率寫在這筆還錢上。不用寫就是 0。 */
   async #mixedRate({ amount, date, settles }, { rest, value, isHome }) {
-    const { currencies } = this.#book.options;
+    const { currencies } = this.#ledger.options;
     if (currencies.length < 2 || settles) return 0;
     if (!rest) return isHome ? amount / value : value / amount;
-    const now = await this.#book.rateFor({ date, currency: currencies[0].name, pay: CASH });
+    const now = await this.#ledger.rateFor({ date, currency: currencies[0].name, pay: CASH });
     if (!now) return 0;
     return isHome ? amount / (value + rest / now) : (value + rest * now) / amount;
   }
@@ -102,7 +102,7 @@ export class Owing {
   }
 
   #debtsOf(expense) {
-    const names = this.#book.members.filter(Boolean);
+    const names = this.#ledger.members;
     const isKnown = expense.payer === EVERYONE || names.includes(expense.payer);
     if (!(expense.rate > 0) || !expense.share.length || !isKnown) return [];
     const net = {};
@@ -126,7 +126,7 @@ export class Owing {
 
   /** 還錢的時候有選哪幾筆的，先扣那幾筆。 */
   #payPicked(lines) {
-    for (const { from, to, items } of this.#book.repayments())
+    for (const { from, to, items } of this.#ledger.repayments())
       for (const { item, date, amount } of items) {
         let money = amount;
         lines
@@ -141,9 +141,9 @@ export class Owing {
 
   /** 每一筆加起來比總欠款多，代表有沒選哪一筆的還錢，從最舊的開始扣。 */
   #payOldest(lines) {
-    const debts = this.#book.debts();
+    const debts = this.#ledger.debts();
     const valueOf = line => (line.currency === this.#home.name ? line.left : line.left * line.rate);
-    for (const name of this.#book.members.filter(Boolean)) {
+    for (const name of this.#ledger.members) {
       const mine = lines.filter(line => line.from === name);
       const owed = sumOf(
         debts.filter(debt => debt.from === name),

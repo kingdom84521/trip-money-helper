@@ -1,4 +1,4 @@
-import { HEADERS, TAB } from '../ledger/books/new-trip-layout.js';
+import { HEADERS, TAB } from '../database/sources/new-trip-layout.js';
 
 /** 照範本（frontend/public/templates/new-trip.json）建立分頁。已經有的分頁不會動。 */
 const ROWS = 1000;

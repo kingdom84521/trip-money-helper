@@ -1,5 +1,6 @@
-import { debtsFrom } from '../balance.js';
-import { showMoney, tinyOf } from '../terms.js';
+import { Formula } from '../sheets/formula.js';
+import { debtsFrom } from '../ledger/debts.js';
+import { showMoney, tinyOf } from '../ledger/terms.js';
 
 const WIDTH = 10;
 const DEBT_COLUMN = 7;
@@ -42,12 +43,36 @@ function linesOf(balance, setting) {
   return [...table, lineOf([]), ...notesOf(balance, setting.home).map(note => lineOf([note]))];
 }
 
-/** 把結果寫到「分帳結果」，讓不開網站的人也看得到。跟原本一樣的列就不寫。 */
-export function writeResult(sheet, balance, setting) {
-  const lines = linesOf(balance, setting);
+const ROWS = 100;
+const FIRST_ROW = 2;
+
+/** 存結果的資料表，和大家看得到的分頁。 */
+export const RESULT = Object.freeze({
+  TABLE: '資料_結果',
+  TAB: '分帳結果',
+  HEADERS: Array.from({ length: WIDTH }, (_, i) => `欄${i + 1}`)
+});
+
+/** 看得到的「分帳結果」每一格都去資料表拿同一格。開團的時候做好，之後不用再碰。 */
+export function showResult(workbook) {
+  const sheet = workbook.sheet(RESULT.TAB);
+  for (let row = FIRST_ROW; row < FIRST_ROW + ROWS; row++) {
+    const cells = Array.from({ length: WIDTH }, (_, at) => `'${RESULT.TABLE}'!${String.fromCharCode(65 + at)}${row}`);
+    sheet.write(
+      row,
+      1,
+      cells.map(cell => new Formula(`=IF(${cell}="",,${cell})`))
+    );
+  }
+}
+
+/** 把結果存進資料表，讓不開網站的人在試算表也看得到。跟原本一樣的列就不寫。 */
+export function saveResult(workbook, ledger) {
+  const sheet = workbook.sheet(RESULT.TABLE);
+  const lines = linesOf(ledger.balance(), ledger.currencies).slice(0, ROWS);
   const height = Math.max(lines.length, sheet.lastRow - 1);
   for (let i = 0; i < height; i++) {
     const line = lines[i] ?? lineOf([]);
-    if (!line.every((text, at) => sheet.value(i + 2, at + 1) === text)) sheet.write(i + 2, 1, line);
+    if (!line.every((text, at) => sheet.value(i + FIRST_ROW, at + 1) === text)) sheet.write(i + FIRST_ROW, 1, line);
   }
 }

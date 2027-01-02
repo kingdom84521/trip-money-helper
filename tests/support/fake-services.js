@@ -11,7 +11,6 @@ const SCRIPT = /^https:\/\/script\.google\.com\/macros\/s\/([\w-]+)\/exec$/;
 const GROUP = /\/groups\/([\w-]{16,})$/;
 const LIMITS = { SOLO_LIMIT: 40, GROUP_LIMIT: 80, PLACE_LIMIT: 100 };
 const PAGE_SIZE = 100;
-const SETTING = '分帳設定';
 
 /** 一起的團，測試用來看和直接改試算表。intercept 可以把手機收到的回答換成別的。 */
 class SharedLedger {
@@ -72,10 +71,11 @@ export class FakeServices {
   async openLedger(names) {
     const file = this.google.addOthers('測試旅行');
     const [id, key, owner] = [GROUP_ID, createId(), createId()];
-    const { error } = await this.worker.groups.get(id).create({ key, owner, sheet: file.id, kind: 'new-trip', grant: 'forever' });
+    const { error } = await this.worker.groups
+      .get(id)
+      .create({ key, owner, sheet: file.id, kind: 'new-trip', grant: 'forever', members: names });
     if (error) throw new Error(error);
     const ledger = new SharedLedger({ worker: this.worker, file, id, key, owner });
-    names.forEach((name, i) => ledger.type(SETTING, i + 1, 0, name));
     this.ledgers.set(id, ledger);
     return { id, key, ledger };
   }

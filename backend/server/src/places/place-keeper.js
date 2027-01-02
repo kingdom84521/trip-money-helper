@@ -26,9 +26,9 @@ export class PlaceKeeper {
   }
 
   /** 新的地點去問 Google 地圖。讀的時候才問，記帳不用等它。 */
-  async prepare({ book, locks, today }) {
+  async prepare({ ledger, locks, today }) {
     const trip = await this.open();
-    await trip.prepare({ plan: book.plan(), locks: locks.saved, wishes: book.wishes(), today });
+    await trip.prepare({ plan: ledger.plan(), locks: locks.saved, wishes: ledger.wishes(), today });
     await this.#save(trip.saved);
   }
 

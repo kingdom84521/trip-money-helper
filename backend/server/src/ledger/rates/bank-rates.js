@@ -1,4 +1,4 @@
-import { CARD } from './terms.js';
+import { CARD } from '../terms.js';
 
 const SOURCE = 'https://api.finmindtrade.com/api/v4/data?dataset=TaiwanExchangeRate';
 const KEEP_MS = 3_600_000;

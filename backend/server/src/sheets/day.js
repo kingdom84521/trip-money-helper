@@ -27,6 +27,3 @@ export function readTime(value) {
   const found = /^(\d{1,2}):(\d{2})/.exec(String(value).trim());
   return found ? `${found[1].padStart(2, '0')}:${found[2]}` : '';
 }
-
-/** 2027-02-21 變成 2027/2/21。 */
-export const slashed = iso => iso.split('-').map(Number).join('/');

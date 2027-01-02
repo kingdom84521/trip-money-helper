@@ -75,9 +75,10 @@ test('有人給錢，收錢的人每一支手機都會收到，寫著還剩多�
 
 test('改了名字還是收得到；後端重新啟動也記得', async () => {
   const g = await openGroup();
+  const ming = 'm'.repeat(20);
   await g.post('webSavePhone', '小明', new Phone().subscription);
-  g.sheet('分帳設定').type(2, 1, '阿明');
-  await g.load();
+  await g.write('webJoin', { id: ming, tag: (await g.load()).people[0].tag });
+  await g.write('webRename', ming, '阿明');
   g.restart();
   assert.equal((await g.give({ from: '小華', to: '阿明', amount: 100 })).notice, 'sent');
 });
